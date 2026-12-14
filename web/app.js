@@ -38,13 +38,13 @@ function slider(box, label, lo, hi, v, fmt) {
 
 // ---------- Anmeldung / Songs ----------
 function login() {
-  const box = h('div', {}, h('p', { class: 'hint' }, 'SoundClaude im Browser nutzt deine Nextcloud. Gleiche Songs wie in der Handy-App (Ordner „SoundClaude“). App-Passwort: Nextcloud → Einstellungen → Sicherheit → „Neues App-Passwort erstellen“.'));
+  const box = h('div', {}, h('p', { class: 'hint' }, 'SoundClaude im Browser nutzt deine Nextcloud – gleiche Songs wie in der Handy-App (Ordner „SoundClaude“). App-Passwort: Nextcloud → Einstellungen → Sicherheit → „Neues App-Passwort erstellen“.'));
   const f = (t, type, v) => { const i = h('input', { type, value: v || '', placeholder: t }); box.append(h('label', { class: 'f' }, t, i)); return i; };
-  const srv = f('Nextcloud-Adresse', 'url', pref('server', location.origin)), usr = f('Benutzername', 'text', pref('user', '')), pw = f('App-Passwort', 'password', '');
+  const usr = f('Nextcloud-Benutzername', 'text', pref('user', '')), pw = f('App-Passwort', 'password', '');
   app.replaceChildren(h('h2', {}, 'Anmelden'), box, btn('Anmelden', 'main', async () => {
-    const c = new E.CloudSongs(new E.Nextcloud(srv.value.trim(), usr.value.trim(), pw.value.trim()));
+    const c = new E.CloudSongs(new E.Nextcloud(usr.value.trim(), pw.value.trim()));
     try { await c.index(); } catch (e) { alert('Anmeldung fehlgeschlagen: ' + e.message); return; }
-    setPref('server', srv.value.trim()); setPref('user', usr.value.trim());
+    setPref('user', usr.value.trim());
     // shortcut: App-Passwort im Browser gespeichert (nur dieses Gerät); „Abmelden“ löscht es
     setPref('pass', pw.value.trim());
     start(c);
@@ -407,5 +407,5 @@ document.getElementById('metro').onclick = () => {
 addEventListener('beforeunload', e => { if (dirty) { persist(); e.preventDefault(); } });
 
 // ---------- Start ----------
-if (pref('pass', '')) start(new E.CloudSongs(new E.Nextcloud(pref('server', ''), pref('user', ''), pref('pass', '')))).catch(e => { alert('Nextcloud: ' + e.message); login(); });
+if (pref('pass', '')) start(new E.CloudSongs(new E.Nextcloud(pref('user', ''), pref('pass', '')))).catch(e => { alert('Nextcloud: ' + e.message); login(); });
 else login();

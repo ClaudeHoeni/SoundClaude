@@ -205,15 +205,16 @@ export function wav(stereo) {
 }
 
 // ---------- Abgleich (wie Sync.kt): index.json, <id>/song.json, <id>/*.pcm ----------
+/** Zugriff über dav.php auf derselben Domain (Browser darf nicht direkt zur Nextcloud-Domain). */
 export class Nextcloud {
-  constructor(server, user, pass, folder = 'SoundClaude') {
+  constructor(user, pass) {
     const enc = encodeURIComponent;
-    this.base = server.replace(/\/+$/, '') + '/remote.php/dav/files/' + enc(user) + '/' + enc(folder) + '/';
+    this.base = 'remote.php/dav/files/' + enc(user) + '/SoundClaude/';
     this.auth = 'Basic ' + btoa(unescape(enc(`${user}:${pass}`)));
   }
   async req(path, method, body) {
-    const r = await fetch(this.base + path.split('/').map(encodeURIComponent).join('/'),
-      { method, body, headers: { Authorization: this.auth, 'X-NC-WebDAV-AutoMkcol': '1' } });
+    const p = this.base + path.split('/').map(encodeURIComponent).join('/');
+    const r = await fetch('dav.php?p=' + encodeURIComponent(p), { method, body, headers: { 'X-SC-Auth': this.auth } });
     if (r.status === 401) throw new Error('Nextcloud: Benutzer oder App-Passwort falsch');
     return r;
   }
