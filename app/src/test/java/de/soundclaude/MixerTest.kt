@@ -148,4 +148,30 @@ class MixerTest {
         val back = Song.fromJson(JSONObject(s.toJson().toString()))
         assertEquals(200L, back.tracks[0].holes[0][1])
     }
+
+    @Test fun metronomeOnlyLive() {
+        val s = Song("t").apply { bpm = 120 }
+        val out = FloatArray(20)
+        Live.metronome = true
+        try {
+            Mixer(s, dir, live = true).use { it.render(22050, out, 10) } // 2. Schlag
+            assertEquals(Drums.CLICK_LO[0], out[0], 1e-6f)
+            Mixer(s, dir).use { it.render(0, out, 10) }                 // Export: kein Klick
+            assertTrue(out.all { it == 0f })
+        } finally { Live.metronome = false }
+    }
+
+    @Test fun silentPlayerSkipsTracks() {
+        val s = Song("t")
+        ramp(s.tracks[0], 100)
+        val out = FloatArray(20)
+        Mixer(s, dir, only = NONE).use { it.render(10, out, 10) }
+        assertTrue(out.all { it == 0f })
+    }
+
+    @Test fun midSideSplit() {
+        val l = shortArrayOf(100, 0); val r = shortArrayOf(100, 50)
+        assertEquals(100.toShort(), half(l, r, 1)[0]); assertEquals(0.toShort(), half(l, r, -1)[0])
+        assertEquals((-25).toShort(), half(l, r, -1)[1])
+    }
 }

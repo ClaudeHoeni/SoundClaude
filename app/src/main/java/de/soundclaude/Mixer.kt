@@ -14,9 +14,13 @@ fun audioFile(dir: File, t: Track) = File(dir, t.file)
 
 fun toPcm16(f: Float): Short = (f.coerceIn(-1f, 1f) * 32767).toInt().toShort()
 
+const val ALL = -1
+const val NONE = -2
+
 /** Mischt alle Spuren blockweise; liest Aufnahmen direkt aus den Dateien (12 Spuren passen nicht in den RAM).
  *  countIn > 0: Vorzähler-Klicks im Bereich [-countIn, 0). */
-class Mixer(private val song: Song, dir: File, skip: Int = -1, private val countIn: Long = 0, private val only: Int = -1) : Closeable {
+class Mixer(private val song: Song, dir: File, skip: Int = -1, private val countIn: Long = 0, private val only: Int = ALL,
+            private val live: Boolean = false) : Closeable {
     private val files = song.tracks.mapIndexed { i, t ->
         val f = audioFile(dir, t)
         if (i != skip && t.kind == Kind.AUDIO && t.file.isNotEmpty() && f.exists()) RandomAccessFile(f, "r") else null
@@ -49,7 +53,7 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
         out.fill(0f, 0, frames * 2)
         if (tmp.size < frames * 2) tmp = FloatArray(frames * 2)
         song.tracks.forEachIndexed { i, t ->
-            if (t.kind == Kind.EMPTY || (only >= 0 && i != only) || (t.mute && only < 0)) return@forEachIndexed
+            if (t.kind == Kind.EMPTY || (only != ALL && i != only) || (t.mute && only == ALL)) return@forEachIndexed
             tmp.fill(0f, 0, frames * 2)
             if (t.kind == Kind.AUDIO) audio(i, t, pos, tmp, frames) else pattern(t, pos, tmp, frames)
             for (h in t.holes) { // vor den Effekten: Echo/Hall von davor klingt natürlich aus
@@ -61,16 +65,19 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
             val r = t.vol * min(1f, 1 + t.pan)
             for (k in 0 until frames) { out[2 * k] += tmp[2 * k] * l; out[2 * k + 1] += tmp[2 * k + 1] * r }
         }
-        if (pos < 0) clicks(pos, out, frames)
+        val metro = live && Live.metronome // Metronom nur beim Hören, nie im Export
+        if (pos < 0 || metro) clicks(pos, out, frames, metro)
     }
 
-    private fun clicks(pos: Long, out: FloatArray, frames: Int) {
+    /** Klicks auf jedem Schlag: im Vorzähler (< 0) immer, danach nur mit Metronom. */
+    private fun clicks(pos: Long, out: FloatArray, frames: Int, metro: Boolean) {
         val beat = 4 * song.stepFrames()
-        var b = 0
+        var b = max(0L, floor((pos - Drums.CLICK_HI.size) / beat).toLong()) // Schlag-Nr. ab Songbeginn
+        if (pos < 0) b = -(countIn / beat).toLong().coerceAtLeast(0)
         while (true) {
-            val at = -countIn + (b * beat).toLong()
-            if (at >= 0 || at >= pos + frames) break
-            add(if (b % 4 == 0) Drums.CLICK_HI else Drums.CLICK_LO, at, pos, out, frames)
+            val at = (b * beat).toLong()
+            if (at >= pos + frames || (!metro && at >= 0)) break
+            if (at >= -countIn) add(if (Math.floorMod(b, 4L) == 0L) Drums.CLICK_HI else Drums.CLICK_LO, at, pos, out, frames)
             b++
         }
     }
@@ -161,6 +168,11 @@ private class TrackFx(stepFrames: Double) {
 }
 
 /** Linear auf RATE umrechnen (für importierte Dateien mit 48 kHz usw.). */
+fun writePcm(f: File, s: ShortArray) = f.outputStream().buffered().use { o -> for (v in s) { o.write(v.toInt()); o.write(v.toInt() shr 8) } }
+
+/** (a + sign·b) / 2: sign 1 = Mitte (meist Gesang), -1 = Seiten (Begleitung, Raum). */
+fun half(a: ShortArray, b: ShortArray, sign: Int) = ShortArray(min(a.size, b.size)) { ((a[it] + sign * b[it]) / 2).toShort() }
+
 fun resample(src: ShortArray, from: Int): ShortArray {
     if (from == RATE || src.isEmpty()) return src
     val n = (src.size.toLong() * RATE / from).toInt()

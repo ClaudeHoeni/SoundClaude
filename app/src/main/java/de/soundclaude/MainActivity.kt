@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     private lateinit var tempoBtn: Button
     private lateinit var latBtn: Button
     private lateinit var ciBtn: Button
+    private lateinit var alongBtn: Button
     private lateinit var playBtn: Button
     private lateinit var stopBtn: Button
 
@@ -65,6 +66,7 @@ class MainActivity : Activity() {
         actionBar?.setBackgroundDrawable(ColorDrawable(C.MAIN))
         window.statusBarColor = C.MAIN_DARK
         openSong(prefs().getString("current", null))
+        Live.metronome = prefs().getBoolean("metronome", false)
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(24)) }
         fun add(v: View, top: Int = 8) = root.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(top) })
@@ -108,6 +110,9 @@ class MainActivity : Activity() {
         add(latBtn, 0)
         ciBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("countIn", !countIn()).apply(); refresh() }
         add(ciBtn)
+        alongBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("playAlong", !playAlong()).apply(); refresh() }
+        add(alongBtn)
+        add(hint("Ohne Kopfhörer aus lassen: Sonst nimmt das Mikrofon den Song aus dem Lautsprecher mit auf."), 4)
         add(button3d("App-Update-Token  ·  v${BuildConfig.VERSION_NAME}", C.SLATE) { tokenDialog() })
 
         setContentView(ScrollView(this).apply {
@@ -120,6 +125,21 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() { stopAll(); super.onDestroy() }
+
+    // --- Metronom-Schalter oben rechts ---
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add(0, 1, 0, if (Live.metronome) "♩ Metronom: an" else "♩ Metronom: aus")
+            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId != 1) return super.onOptionsItemSelected(item)
+        Live.metronome = !Live.metronome // wirkt sofort, auch während der Wiedergabe
+        prefs().edit().putBoolean("metronome", Live.metronome).apply()
+        invalidateOptionsMenu()
+        return true
+    }
 
     // --- Song-Speicher: filesDir/songs/<id>/song.json + Aufnahmen (*.pcm) ---
     private fun prefs() = getSharedPreferences("sc", MODE_PRIVATE)
@@ -175,6 +195,7 @@ class MainActivity : Activity() {
         tempoBtn.text = "Tempo: ${song.bpm} BPM"
         latBtn.text = "Aufnahme-Ausgleich: ${latency()} ms"
         ciBtn.text = "Vorzähler vor Aufnahme: " + if (countIn()) "an" else "aus"
+        alongBtn.text = "Song beim Aufnehmen mitspielen: " + if (playAlong()) "an" else "aus"
         songLength = songLen()
         seek.max = max(1, (songLength * 10 / RATE).toInt())
         seek.progress = (seekPos * 10 / RATE).toInt()
@@ -182,7 +203,30 @@ class MainActivity : Activity() {
         tracksBox.removeAllViews()
         waves.clear()
         song.tracks.forEachIndexed { i, t ->
-            tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+            if (t.kind != Kind.EMPTY || recTrack == i)
+                tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+        // leere Spuren nicht einzeln zeigen, sondern über ein Aufklappmenü belegen
+        val free = song.tracks.indices.firstOrNull { song.tracks[it].kind == Kind.EMPTY && it != recTrack }
+        val nFree = song.tracks.indices.count { song.tracks[it].kind == Kind.EMPTY && it != recTrack }
+        if (free != null) {
+            lateinit var b: Button
+            b = button3d("＋  Neue Spur  ($nFree frei)  ▾", C.MAIN) {
+                PopupMenu(this, b).apply {
+                    menu.add(0, 0, 0, "🎤  Mit Mikrofon aufnehmen")
+                    menu.add(0, 1, 1, "📂  Datei importieren (Audio oder Video)")
+                    menu.add(0, 2, 2, "🥁  Schlagzeug programmieren")
+                    menu.add(0, 3, 3, "🎹  Melodie programmieren")
+                    setOnMenuItemClickListener {
+                        when (it.itemId) {
+                            0 -> record(free); 1 -> pickImport(free)
+                            2 -> newPattern(free, Kind.DRUMS, "Rock"); else -> newPattern(free, Kind.MELODY, "Kleine Melodie")
+                        }
+                        true
+                    }
+                }.show()
+            }
+            tracksBox.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
         }
     }
 
@@ -216,12 +260,6 @@ class MainActivity : Activity() {
         }
         when {
             recTrack == i -> box.addView(row(small("■  Aufnahme stoppen", C.RED) { stopAll() }))
-            t.kind == Kind.EMPTY -> {
-                box.addView(row(small("🎤 Aufnehmen", C.RED) { record(i) }, small("📂 Datei", C.SLATE) { pickImport(i) }))
-                box.addView(row(
-                    small("🥁 Schlagzeug", C.MAIN) { newPattern(i, Kind.DRUMS, "Rock") },
-                    small("🎹 Melodie", C.MAIN) { newPattern(i, Kind.MELODY, "Kleine Melodie") }))
-            }
             else -> box.addView(row(
                 if (t.kind == Kind.AUDIO) small("● Neu", C.RED) { record(i) } else small("Raster", C.MAIN) { patternEditor(i) },
                 small(if (t.mute) "Ton an" else "Stumm", C.SLATE) { change { t.mute = !t.mute } },
@@ -311,6 +349,7 @@ class MainActivity : Activity() {
     private fun tmpFile() = File(dir, "aufnahme.tmp")
 
     private fun countIn() = prefs().getBoolean("countIn", true)
+    private fun playAlong() = prefs().getBoolean("playAlong", false)
 
     private fun startRecording(i: Int) {
         val r = try { Recorder(tmpFile()) } catch (e: Exception) { toast("${e.message}"); return }
@@ -318,7 +357,9 @@ class MainActivity : Activity() {
         recFrom = seekPos
         recCount = if (countIn()) (STEPS * song.stepFrames()).toLong() else 0L // 1 Takt
         // die anderen Spuren laufen mit, damit man passend einspielen kann
-        player = Player(song, dir, skip = i, countIn = recCount).also { it.start(recFrom - recCount) {} }
+        // Standard: nur Mikrofon; Song mitspielen nur auf Wunsch (mit Kopfhörern)
+        if (playAlong() || recCount > 0 || Live.metronome)
+            player = Player(song, dir, skip = i, countIn = recCount, silent = !playAlong()).also { it.start(recFrom - recCount) {} }
         r.start()
         recorder = r
         refresh()
@@ -362,20 +403,43 @@ class MainActivity : Activity() {
     private fun pickImport(i: Int) {
         stopAll()
         importTrack = i
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 3)
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*")), 3)
     }
 
     private fun doImport(uri: Uri) {
-        val i = importTrack
-        val name = "a${System.currentTimeMillis()}.pcm"
+        val modes = arrayOf("Als eine Spur", "Links und rechts getrennt (2 Spuren)", "Gesang/Mitte und Begleitung getrennt (2 Spuren)")
+        AlertDialog.Builder(this).setTitle("Wie importieren?").setItems(modes) { _, m -> doImport(uri, m) }.show()
+    }
+
+    private fun doImport(uri: Uri, mode: Int) {
+        val first = importTrack
+        val free = song.tracks.indices.filter { it != first && song.tracks[it].kind == Kind.EMPTY }
+        if (mode > 0 && free.isEmpty()) { toast("Für 2 Spuren muss noch eine weitere Spur frei sein"); return }
         toast("Lade Datei … bitte warten")
         thread {
+            val files = ArrayList<String>()
             try {
-                importAudio(this, uri, File(dir, name))
-                runOnUiThread {
-                    change { song.tracks[i].apply { kind = Kind.AUDIO; file = name; start = seekPos; cutStart = 0; cutEnd = 0 } }
+                val (l, r) = decodeStereo(this, uri)
+                val parts = when (mode) {
+                    0 -> listOf("Import" to half(l, r, 1))
+                    1 -> listOf("Links" to l, "Rechts" to r)
+                    // shortcut: Mitte/Seiten trennt nur, was im Stereo-Bild mittig liegt; echtes Gesang/Instrument-Trennen bräuchte ein KI-Modell
+                    else -> listOf("Mitte (Gesang)" to half(l, r, 1), "Seiten (Begleitung)" to half(l, r, -1))
                 }
-            } catch (e: Exception) { File(dir, name).delete(); toast("Import fehlgeschlagen: ${e.message}") }
+                parts.forEachIndexed { k, (_, pcm) -> val n = "a${System.currentTimeMillis()}_$k.pcm"; writePcm(File(dir, n), pcm); files += n }
+                runOnUiThread {
+                    change {
+                        val targets = listOf(first) + free
+                        parts.forEachIndexed { k, (label, _) ->
+                            song.tracks[targets[k]].apply {
+                                kind = Kind.AUDIO; file = files[k]; start = seekPos; cutStart = 0; cutEnd = 0
+                                if (mode > 0) name = label
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) { files.forEach { File(dir, it).delete() }; toast("Import fehlgeschlagen: ${e.message}") }
         }
     }
 
