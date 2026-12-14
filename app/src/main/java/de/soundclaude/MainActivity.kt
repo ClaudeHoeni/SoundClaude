@@ -31,6 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -791,7 +792,11 @@ class MainActivity : Activity() {
                     else -> listOf("Mitte (Gesang)" to half(l, r, 1), "Seiten (Begleitung)" to half(l, r, -1))
                 }
                 parts.forEachIndexed { k, (_, pcm) -> val n = "a${System.currentTimeMillis()}_$k.pcm"; writePcm(File(dir, n), pcm); files += n }
+                val bpm = if (parts[0].second.size > 8 * RATE) Dsp.detectBpm(parts[0].second) else null
                 runOnUiThread {
+                    if (bpm != null && abs(bpm - song.bpm) >= 2) AlertDialog.Builder(this).setTitle("Tempo erkannt: etwa $bpm BPM")
+                        .setMessage("Dein Song steht auf ${song.bpm} BPM. Song-Tempo übernehmen? Dann passen Schlagzeug, Raster und Metronom zur importierten Musik.")
+                        .setPositiveButton("Übernehmen") { _, _ -> change { song.bpm = bpm } }.setNegativeButton("Nein", null).show()
                     change {
                         val targets = listOf(first) + free
                         parts.forEachIndexed { k, (label, _) ->
@@ -1006,7 +1011,20 @@ class MainActivity : Activity() {
                 previewCache[name] ?: run { lib.download(name, tmp); decodeStereo(this, Uri.fromFile(tmp)).let { (l, r) -> half(l, r, 1) } }
             } catch (e: Exception) { toast("Einfügen fehlgeschlagen: ${e.message}"); tmp.delete(); return@thread }
             tmp.delete(); previewCache[name] = pcm
+            val bpm = loopBpm(name, pcm)
             runOnUiThread {
+                if (bpm != null && abs(bpm - song.bpm) >= 2) AlertDialog.Builder(this).setTitle("Tempo anpassen?")
+                    .setMessage("Der Sound hat etwa $bpm BPM, dein Song ${song.bpm} BPM. An das Song-Tempo anpassen, damit er im Takt bleibt? (Tonhöhe bleibt gleich)")
+                    .setPositiveButton("Anpassen") { _, _ -> toast("Rechnet …"); thread { val fit = Dsp.stretch(pcm, bpm.toDouble() / song.bpm); runOnUiThread { insertAsk(i, name, at, fit) } } }
+                    .setNegativeButton("So lassen") { _, _ -> insertAsk(i, name, at, pcm) }.show().lined()
+                else insertAsk(i, name, at, pcm)
+            }
+        }
+    }
+
+    /** Fragt, wie oft der Sound wiederholt wird, und fügt ihn als eigene Spur ein. */
+    private fun insertAsk(i: Int, name: String, at: Long, pcm: ShortArray) {
+            run {
                 val len = pcm.size.toDouble() / RATE
                 fun f(x: Double) = "%d:%04.1f".format(Locale.GERMANY, (x / 60).toInt(), x % 60)
                 val toEnd = max(1, kotlin.math.ceil((songLength - at).toDouble() / max(1, pcm.size)).toInt())
@@ -1018,9 +1036,8 @@ class MainActivity : Activity() {
                         writePcm(File(dir, file), pcm)
                         change { song.tracks[i].apply { clear(); kind = Kind.AUDIO; this.file = file; start = at; repeat = counts[w]; this.name = name.substringAfterLast('/').substringBeforeLast('.') } }
                     }
-                    .setNegativeButton("Abbrechen", null).show()
+                    .setNegativeButton("Abbrechen", null).show().lined()
             }
-        }
     }
 
     /** Langer Druck auf eine Wellenform (ohne Ziehen): Menü an dieser Stelle. */
@@ -1217,7 +1234,10 @@ class MainActivity : Activity() {
         val rep = if (audio) slider(box, "Wiederholungen (Loop)", 1, 64, t.repeat) { if (it == 1) "einmal" else "$it×" } else null
         val startBar = if (!audio) slider(box, "Beginnt bei Takt", 0, 64, t.startBar) { "${it + 1}" } else null
         val bars = if (!audio) slider(box, "Anzahl Takte", 1, 64, t.bars) { "$it" } else null
-        AlertDialog.Builder(this).setTitle("Spur ${i + 1} bearbeiten").setView(ScrollView(this).apply { addView(box) })
+        var dlg: AlertDialog? = null
+        if (audio) box.addView(small("🎚  Tempo / Tonhöhe ändern …", C.MAIN) { dlg?.dismiss(); tempoPitchDialog(i) },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        dlg = AlertDialog.Builder(this).setTitle("Spur ${i + 1} bearbeiten").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("OK") { _, _ ->
                 change {
                     t.name = name.text.toString().trim().ifEmpty { "Spur ${i + 1}" }
@@ -1243,6 +1263,47 @@ class MainActivity : Activity() {
                 change { t.clear() }
             }.show()
     }
+
+    /** Hörbaren Teil einer Aufnahme lesen (ohne Abschnitte vorn/hinten). */
+    private fun audible(t: Track): ShortArray {
+        val raw = readPcm(audioFile(dir, t))
+        return raw.copyOfRange(min(t.cutStart.toInt(), raw.size), max(min(t.cutStart.toInt(), raw.size), raw.size - t.cutEnd.toInt()))
+    }
+
+    /** Aufnahme schneller/langsamer (Tonhöhe bleibt) und/oder höher/tiefer; ergibt eine neue Datei, Rückgängig geht. */
+    private fun tempoPitchDialog(i: Int) {
+        val t = song.tracks[i]
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val info = hint("Tempo der Aufnahme wird erkannt …").also { box.addView(it) }
+        val tempo = slider(box, "Tempo", 50, 200, 100) { if (it == 100) "unverändert" else "$it %" }
+        val pitch = slider(box, "Tonhöhe", -12, 12, 0) { if (it == 0) "unverändert" else if (it > 0) "+$it Halbtöne" else "$it Halbtöne" }
+        box.addView(hint("12 Halbtöne = eine Oktave. Tempo 50 % = halb so schnell."))
+        thread {
+            val bpm = try { Dsp.detectBpm(audible(t)) } catch (e: Exception) { null }
+            runOnUiThread {
+                if (bpm == null) info.text = "Kein klarer Takt erkannt."
+                else {
+                    info.text = "Erkannt: etwa $bpm BPM, Song: ${song.bpm} BPM"
+                    box.addView(small("An Song-Tempo anpassen (${song.bpm * 100 / bpm} %)", C.SLATE) { tempo.progress = song.bpm * 100 / bpm }, 1)
+                }
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Tempo / Tonhöhe").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Anwenden") { _, _ ->
+                if (tempo.progress == 100 && pitch.progress == 0) return@setPositiveButton
+                toast("Rechnet …")
+                thread {
+                    val out = Dsp.tempoPitch(audible(t), tempo.progress / 100.0, pitch.progress)
+                    val file = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, file), out)
+                    runOnUiThread { change { t.file = file; t.cutStart = 0; t.cutEnd = 0; t.holes.clear(); t.gains.clear() } }
+                }
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Loop-Tempo aus dem Namen („… 90 bpm …“) oder, bei kurzen Sounds, aus dem Klang. */
+    private fun loopBpm(name: String, pcm: ShortArray): Int? =
+        Classify.nameTags(name.substringAfterLast('/')).firstOrNull { it.endsWith("BPM") }?.substringBefore(' ')?.toIntOrNull()
+            ?: if (pcm.size in 2 * RATE..30 * RATE) Dsp.detectBpm(pcm) else null
 
     // --- Song-Einstellungen ---
     private fun latency() = prefs().getInt("latency", 120)

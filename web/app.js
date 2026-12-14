@@ -658,6 +658,13 @@ async function insertSound(i, name, at) {
   if (busy()) return;
   let snd;
   try { status('lädt …'); snd = await soundPcm(name); status(''); } catch (e) { status(''); return alert('Einfügen fehlgeschlagen: ' + e.message); }
+  // Loop-Tempo aus dem Namen („… 90 bpm …“) oder bei kurzen Sounds aus dem Klang; auf Wunsch ans Song-Tempo anpassen
+  const bpm = +(E.nameTags(label(name)).find(x => x.endsWith('BPM')) || '').split(' ')[0] || (snd.length >= 2 * RATE && snd.length <= 30 * RATE ? E.detectBpm(snd) : null);
+  if (bpm && Math.abs(bpm - song.bpm) >= 2 && await new Promise(ok => dialog('Tempo anpassen?', h('p', { class: 'hint' },
+    `Der Sound hat etwa ${bpm} BPM, dein Song ${song.bpm} BPM. Anpassen, damit er im Takt bleibt? (Tonhöhe bleibt gleich)`),
+    [['Anpassen', 'main', () => ok(true)], ['So lassen', '', () => ok(false)]]).addEventListener('cancel', () => ok(false)))) {
+    status('rechnet …'); await new Promise(r => setTimeout(r, 20)); snd = E.stretch(snd, bpm / song.bpm); status('');
+  }
   const len = snd.length / RATE, toEnd = Math.max(1, Math.ceil((songLength - at) / Math.max(1, snd.length)));
   const opts = [1, 2, 4, 8, 16].map(n => [`${n}×  (${fmtS(n * len)})`, () => place(n)]);
   if (songLength > at && toEnd > 1) opts.push([`bis Songende  (${toEnd}×)`, () => place(toEnd)]);
@@ -782,6 +789,8 @@ async function doImport(first, file, mode) {
       Object.assign(song.tracks[targets[k]], { kind: 'AUDIO', file: name, start: seekPos, cutStart: 0, cutEnd: 0 }, mode > 0 ? { name: label } : {});
     }));
     status('');
+    const bpm = parts[0][1].length > 8 * RATE ? E.detectBpm(parts[0][1]) : null;
+    if (bpm && Math.abs(bpm - song.bpm) >= 2) ask(`Tempo erkannt: etwa ${bpm} BPM (Song: ${song.bpm}). Song-Tempo übernehmen? Dann passen Schlagzeug, Raster und Metronom.`, () => change(() => { song.bpm = bpm; }));
   } catch (e) { status(''); alert('Import fehlgeschlagen: ' + e.message); }
 }
 
@@ -909,6 +918,7 @@ function editDialog(i) {
   const rep = audio && slider(box, 'Wiederholungen (Loop)', 1, 64, t.repeat || 1, v => v === 1 ? 'einmal' : v + '×');
   const startBar = !audio && slider(box, 'Beginnt bei Takt', 0, 64, t.startBar, v => v + 1);
   const bars = !audio && slider(box, 'Anzahl Takte', 1, 64, t.bars, v => v);
+  if (audio) box.append(btn('🎚  Tempo / Tonhöhe ändern …', 'main', () => { d.close(); tempoPitchDialog(i); }));
   if (t.holes.length) box.append(btn(`Gelöschte Bereiche wiederherstellen (${t.holes.length})`, '', () => { change(() => { t.holes = []; }); d.close(); }));
   const d = dialog(`Spur ${i + 1} bearbeiten`, box, [
     ['OK', 'main', () => change(() => {
@@ -919,6 +929,23 @@ function editDialog(i) {
     })],
     ['Spur leeren', 'red', () => change(() => E.clearTrack(t))],
     ['Abbrechen', '', null]]);
+}
+
+/** Aufnahme schneller/langsamer (Tonhöhe bleibt) und/oder höher/tiefer – neue Datei, Rückgängig geht. */
+function tempoPitchDialog(i) {
+  const t = song.tracks[i], raw = cloud.pcm.get(t.file); if (!raw) return;
+  const pcm = raw.subarray(Math.min(t.cutStart, raw.length), Math.max(Math.min(t.cutStart, raw.length), raw.length - t.cutEnd));
+  const bpm = E.detectBpm(pcm), box = h('div', {}, h('p', { class: 'hint' }, bpm ? `Erkannt: etwa ${bpm} BPM, Song: ${song.bpm} BPM` : 'Kein klarer Takt erkannt.'));
+  const tempo = slider(box, 'Tempo', 50, 200, 100, v => v === 100 ? 'unverändert' : v + ' %');
+  const pitch = slider(box, 'Tonhöhe', -12, 12, 0, v => v === 0 ? 'unverändert' : (v > 0 ? '+' : '') + v + ' Halbtöne');
+  if (bpm) box.insertBefore(btn(`An Song-Tempo anpassen (${Math.round(song.bpm * 100 / bpm)} %)`, '', () => { tempo.value = Math.round(song.bpm * 100 / bpm); tempo.oninput(); }), box.children[1]);
+  box.append(h('p', { class: 'hint' }, '12 Halbtöne = eine Oktave. Tempo 50 % = halb so schnell.'));
+  dialog('Tempo / Tonhöhe', box, [['Anwenden', 'main', () => {
+    if (+tempo.value === 100 && +pitch.value === 0) return;
+    status('rechnet …');
+    setTimeout(() => { const out = E.tempoPitch(pcm, tempo.value / 100, +pitch.value), file = `a${Date.now()}.pcm`; cloud.pcm.set(file, out);
+      status(''); change(() => Object.assign(t, { file, cutStart: 0, cutEnd: 0, holes: [], gains: [] })); }, 20);
+  }], ['Abbrechen', '', null]]);
 }
 
 function tempoDialog() {
