@@ -115,6 +115,7 @@ class MainActivity : Activity() {
         add(hint("Ohne Kopfhörer aus lassen: Sonst nimmt das Mikrofon den Song aus dem Lautsprecher mit auf."), 4)
         add(button3d("☁  Nextcloud-Abgleich einrichten", C.SLATE) { cloudDialog() })
         add(button3d("App-Update-Token  ·  v${BuildConfig.VERSION_NAME}", C.SLATE) { tokenDialog() })
+        add(TextView(this).apply { text = "v${BuildConfig.VERSION_NAME}"; textSize = 11f; setTextColor(C.SLATE); gravity = Gravity.END })
 
         setContentView(ScrollView(this).apply {
             addView(root); fitsSystemWindows = true
@@ -181,8 +182,17 @@ class MainActivity : Activity() {
                     .putString("ncUser", user.text.toString().trim()).putString("ncPass", pass.text.toString().trim()).apply()
                 runSync(loud = true)
             }
-            .setNeutralButton("Abgleich aus") { _, _ -> p.edit().remove("ncServer").apply() }
+            .setNeutralButton("Passwort vergessen?") { _, _ -> forgotPassword(server.text.toString().trim().ifEmpty { "https://nextcloudy.3dib.de" }) }
             .setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun forgotPassword(server: String) {
+        val base = if (server.startsWith("http")) server.trimEnd('/') else "https://$server"
+        AlertDialog.Builder(this).setTitle("Passwort vergessen?")
+            .setMessage("App-Passwort vergessen: Es lässt sich nicht anzeigen. Einfach in der Nextcloud ein neues erstellen (Einstellungen → Sicherheit) und das alte dort löschen.\n\nNextcloud-Passwort vergessen: Auf der Nextcloud-Anmeldeseite „Passwort vergessen?“ wählen, der Link kommt per E-Mail.\n\nAbgleich ganz ausschalten: Adresse leeren und speichern.")
+            .setPositiveButton("Neues App-Passwort") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/settings/user/security"))) }
+            .setNeutralButton("Anmeldeseite") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/login"))) }
+            .setNegativeButton("Schließen", null).show()
     }
 
     // --- Metronom-Schalter oben rechts ---
@@ -298,6 +308,8 @@ class MainActivity : Activity() {
             }
             tracksBox.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
         }
+        if (song.tracks.count { it.kind != Kind.EMPTY } >= 2)
+            tracksBox.addView(button3d("⧉  Spuren zusammenfassen", C.SLATE) { mergeDialog() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
     private fun showTime() { timeView.text = "${time(seekPos)} / ${time(max(songLength, seekPos))}" }
@@ -322,9 +334,15 @@ class MainActivity : Activity() {
             text = "${i + 1}. ${t.name}   ($info)"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
         })
         if (t.kind != Kind.EMPTY) {
+            val alen = if (t.kind == Kind.AUDIO) max(0L, audioFrames(t) - t.cutStart - t.cutEnd) else 0L
+            val c0 = if (t.kind == Kind.AUDIO) t.start else (t.startBar * STEPS * song.stepFrames()).toLong()
+            val c1 = if (t.kind == Kind.AUDIO) t.start + alen else c0 + (t.bars * STEPS * song.stepFrames()).toLong()
+            val len = max(1L, songLength).toFloat()
             val view = TrackView(this, peaksFor(i), head(),
                 onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
-                onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) })
+                onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) },
+                clip = floatArrayOf(c0 / len, c1 / len), trimmable = t.kind == Kind.AUDIO,
+                onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, (by * songLength).toLong(), alen) })
             waves += view
             box.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(4) })
         }
@@ -458,15 +476,65 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    /** Ergebnis von Ziehen auf der Wellenform: 0 = verschieben, 1 = Anfang kürzen, 2 = Ende kürzen. */
+    private fun applyDrag(t: Track, mode: Int, by: Long, alen: Long) {
+        if (kotlin.math.abs(by) < RATE / 100) { refresh(); return }
+        change {
+            when {
+                t.kind != Kind.AUDIO -> t.startBar = max(0, t.startBar + kotlin.math.round(by / (STEPS * song.stepFrames())).toInt()) // Raster rastet auf Takte ein
+                mode == 0 -> { val d = max(-t.start, by); t.start += d; t.holes.forEach { it[0] += d; it[1] += d } }
+                mode == 1 -> { val d = maxOf(-t.cutStart, -t.start, min(alen - RATE / 10, by)); t.cutStart += d; t.start += d }
+                else -> t.cutEnd = max(0L, min(t.cutEnd - by, t.cutEnd + alen - RATE / 10))
+            }
+        }
+    }
+
     private fun deleteRange(i: Int, a: Long, b: Long) {
         if (busy() || b - a < RATE / 50) { refresh(); return }
         fun t(f: Long) = "%d:%04.1f".format(Locale.GERMANY, f / RATE / 60, f % (60L * RATE) / RATE.toDouble())
-        AlertDialog.Builder(this)
-            .setMessage("Bereich ${t(a)} – ${t(b)} in Spur ${i + 1} löschen?\nEr wird still, alles andere bleibt an seinem Platz.")
-            .setPositiveButton("Löschen") { _, _ -> change { song.tracks[i].holes += longArrayOf(a, b) } }
+        val tr = song.tracks[i]
+        val audio = tr.kind == Kind.AUDIO
+        fun ripple(cut: Boolean) {
+            val (pcm, start, holes) = rippleEdit(readPcm(audioFile(dir, tr)), tr, a, b, cut)
+            val file = "a${System.currentTimeMillis()}.pcm"
+            writePcm(File(dir, file), pcm)
+            change { tr.file = file; tr.start = start; tr.cutStart = 0; tr.cutEnd = 0; tr.holes.clear(); tr.holes.addAll(holes) }
+        }
+        val opts = listOf("Still machen (Rest bleibt an seinem Platz)") +
+            (if (audio) listOf("Herausschneiden ⇤ (Rest rückt nach vorne)", "Lücke einfügen ⇥ (Rest rückt nach hinten)") else emptyList())
+        AlertDialog.Builder(this).setTitle("Bereich ${t(a)} – ${t(b)} in Spur ${i + 1}")
+            .setItems(opts.toTypedArray()) { _, w ->
+                when (w) { 0 -> change { tr.holes += longArrayOf(a, b) }; 1 -> ripple(true); else -> ripple(false) }
+            }
             .setNegativeButton("Abbrechen", null)
             .setOnDismissListener { refresh() } // Markierung entfernen
             .show()
+    }
+
+    /** Mehrere Spuren zu einer Aufnahme mischen; die übrigen werden geleert. */
+    private fun mergeDialog() {
+        stopAll()
+        val used = song.tracks.indices.filter { song.tracks[it].kind != Kind.EMPTY }
+        val checked = BooleanArray(used.size) { true }
+        AlertDialog.Builder(this).setTitle("Spuren zusammenfassen")
+            .setMultiChoiceItems(used.map { "${it + 1}. ${song.tracks[it].name}" }.toTypedArray(), checked) { _, w, on -> checked[w] = on }
+            .setPositiveButton("Zusammenfassen") { _, _ ->
+                val idx = used.filterIndexed { k, _ -> checked[k] }
+                if (idx.size < 2) { toast("Mindestens 2 Spuren wählen"); return@setPositiveButton }
+                toast("Mische …")
+                thread {
+                    val (pcm, start) = bounce(song, dir, idx)
+                    val file = "a${System.currentTimeMillis()}.pcm"
+                    writePcm(File(dir, file), pcm)
+                    runOnUiThread {
+                        change {
+                            idx.drop(1).forEach { song.tracks[it].clear() }
+                            song.tracks[idx[0]].apply { clear(); name = "Zusammengefasst"; kind = Kind.AUDIO; this.file = file; this.start = start; vol = 1f }
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Abbrechen", null).show()
     }
 
     // --- Datei importieren ---
@@ -681,9 +749,12 @@ class MainActivity : Activity() {
         thread {
             var ok = 0
             val report = ArrayList<String>()
+            val have = try { lib.list().associateBy({ it.substringAfterLast('/').lowercase() }, { if ('/' in it) it.substringBefore('/') else "Eigene" }).toMutableMap() } catch (e: Exception) { mutableMapOf() }
             for (u in uris) {
                 val name = contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "sound${System.currentTimeMillis()}.m4a"
+                val dup = have[name.lowercase()]
+                if (dup != null) { report += "$name: schon in der Bibliothek ($dup) – übersprungen"; continue }
                 val tmp = File(cacheDir, "upload.tmp")
                 try {
                     contentResolver.openInputStream(u)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
@@ -695,6 +766,7 @@ class MainActivity : Activity() {
                     lib.upload("$cat/$name", tmp); ok++
                     Classify.nameTags(name).takeIf { it.isNotEmpty() }?.let { lib.setMeta("$cat/$name", it, "") }
                     report += "$name → $cat$why"
+                    have[name.lowercase()] = cat
                 } catch (e: Exception) { report += "$name: Fehler – ${e.message}" }
                 tmp.delete()
             }
@@ -995,7 +1067,10 @@ class MainActivity : Activity() {
 /** Wellenform einer Spur wie in Audacity, alle Spuren auf derselben Zeitachse; rote Linie = Abspielposition.
  *  Antippen setzt die Position. */
 class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, private val onSeek: (Float) -> Unit,
-                private val onSelect: (Float, Float) -> Unit) : View(ctx) {
+                private val onSelect: (Float, Float) -> Unit, private val clip: FloatArray, private val trimmable: Boolean,
+                private val onDrag: (Int, Float) -> Unit) : View(ctx) {
+    private var drag = -1   // -1 nichts, 0 verschieben, 1 Anfang, 2 Ende
+    private var dragBy = 0f
     private var sel: FloatArray? = null // markierter Bereich (Anteile 0..1)
     private var downX = 0f
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
@@ -1030,6 +1105,11 @@ class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, priva
             p.color = 0x55D9534F
             c.drawRect(min(s[0], s[1]) * w, 0f, max(s[0], s[1]) * w, h, p)
         }
+        if (drag >= 0) { // Vorschau: neue Lage des Clips
+            val l = (if (drag == 2) clip[0] else clip[0] + dragBy) * w
+            val r = (if (drag == 1) clip[1] else clip[1] + dragBy) * w
+            p.color = 0x406A3DE8; c.drawRect(l, 0f, r, h, p)
+        }
         p.color = C.RED
         val x = head * w
         c.drawRect(x - 1, 0f, x + 1, h, p)
@@ -1040,18 +1120,34 @@ class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, priva
         if (width == 0) return true
         val f = (e.x / width).coerceIn(0f, 1f)
         when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; sel = null; postDelayed(longPress, 400) }
+            android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; sel = null; drag = -1; postDelayed(longPress, 400) }
             android.view.MotionEvent.ACTION_MOVE -> {
                 val s = sel
                 if (s != null) { s[1] = f; invalidate() }
-                else if (kotlin.math.abs(e.x - downX) > slop) removeCallbacks(longPress)
+                else if (drag >= 0) { dragBy = f - downX / width; invalidate() }
+                else if (kotlin.math.abs(e.x - downX) > slop) {
+                    removeCallbacks(longPress)
+                    // Clip greifen: Rand = kürzen, Mitte = verschieben
+                    val x0 = downX / width; val edge = 24f / width
+                    drag = when {
+                        trimmable && kotlin.math.abs(x0 - clip[0]) < edge -> 1
+                        trimmable && kotlin.math.abs(x0 - clip[1]) < edge -> 2
+                        x0 >= clip[0] - edge && x0 <= clip[1] + edge -> 0
+                        else -> -1
+                    }
+                    if (drag >= 0) parent.requestDisallowInterceptTouchEvent(true)
+                }
             }
             android.view.MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
                 val s = sel
-                if (s != null) onSelect(min(s[0], s[1]), max(s[0], s[1])) else onSeek(f)
+                when {
+                    s != null -> onSelect(min(s[0], s[1]), max(s[0], s[1]))
+                    drag >= 0 -> { val d = drag; drag = -1; onDrag(d, dragBy) }
+                    else -> onSeek(f)
+                }
             }
-            android.view.MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); sel = null; invalidate() }
+            android.view.MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); sel = null; drag = -1; invalidate() }
         }
         return true
     }

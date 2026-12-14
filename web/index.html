@@ -10,7 +10,14 @@
   body { margin: 0; font-family: system-ui, sans-serif; color: var(--text); background: linear-gradient(#F0EBFD, #F8F7FB) fixed; }
   header { background: var(--main); color: #fff; display: flex; align-items: center; padding: 10px 16px; position: sticky; top: 0; z-index: 5; }
   header h1 { font-size: 20px; margin: 0; flex: 1; }
-  main { max-width: 900px; margin: 0 auto; padding: 12px 14px 40px; }
+  main { padding: 12px 14px 40px; }
+  .cols { display: flex; gap: 18px; max-width: 1500px; margin: 0 auto; align-items: flex-start; }
+  .mainc { flex: 1; min-width: 0; max-width: 950px; }
+  aside { width: 400px; flex: none; position: sticky; top: 70px; max-height: calc(100vh - 80px); overflow: auto; }
+  details.side { background: rgba(255,255,255,.5); border-radius: 14px; padding: 4px 8px; margin-bottom: 10px; }
+  details.side > summary { font-size: 15px; color: var(--slate); text-transform: uppercase; letter-spacing: .05em; padding: 8px 2px; }
+  @media (max-width: 1000px) { .cols { flex-direction: column; } aside { width: auto; position: static; max-height: none; } .mainc { max-width: none; } }
+  #version { position: fixed; right: 8px; bottom: 4px; font-size: 11px; color: var(--slate); opacity: .7; pointer-events: none; }
   button { font: inherit; border: 0; border-radius: 12px; padding: 10px 12px; color: #fff; background: var(--slate); cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
   button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
   button.green { background: var(--green); } button.red { background: var(--red); } button.main { background: var(--main); }

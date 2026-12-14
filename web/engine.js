@@ -364,3 +364,44 @@ export function nameTags(name) {
   const key = n.match(/(?:^|[\s\-(])([A-G][b#]?m?)(?=[\s).]|$)/); if (key && bpm) tags.push(key[1]);
   return tags;
 }
+
+// ---------- Bereich herausschneiden / Lücke einfügen / Spuren zusammenfassen ----------
+/** Aufnahme-Spur ändern: mode 'cut' = [a,b) entfernen, Rest rückt nach vorne; 'gap' = (b-a) Stille bei a, Rest rückt nach hinten.
+ *  Rückgabe: { pcm, start, holes } – neue Datei ohne Schnitte (cutStart/cutEnd = 0). */
+export function rippleEdit(old, t, a, b, mode) {
+  const S = t.start, L = old ? Math.max(0, old.length - t.cutStart - t.cutEnd) : 0, d = b - a;
+  const aud = old ? old.subarray(t.cutStart, t.cutStart + L) : new Int16Array(0);
+  let pcm, start, holes = [];
+  if (mode === 'cut') {
+    const keep = Math.max(0, Math.min(L, a - S)), from = Math.max(0, Math.min(L, b - S));
+    pcm = new Int16Array(keep + L - from); pcm.set(aud.subarray(0, keep)); pcm.set(aud.subarray(from), keep);
+    start = S >= b ? S - d : S > a ? a : S;
+    for (const [h0, h1] of t.holes) {
+      if (h1 <= a) holes.push([h0, h1]);
+      else if (h0 >= b) holes.push([h0 - d, h1 - d]);
+      else { if (h0 < a) holes.push([h0, a]); if (h1 > b) holes.push([a, h1 - d]); }
+    }
+  } else {
+    if (a <= S) { pcm = aud.slice(); start = S + d; }
+    else if (a >= S + L) { pcm = aud.slice(); start = S; }
+    else { pcm = new Int16Array(L + d); pcm.set(aud.subarray(0, a - S)); pcm.set(aud.subarray(a - S), a - S + d); start = S; }
+    for (const [h0, h1] of t.holes) {
+      if (h1 <= a) holes.push([h0, h1]);
+      else if (h0 >= a) holes.push([h0 + d, h1 + d]);
+      else holes.push([h0, a], [a + d, h1 + d]);
+    }
+  }
+  return { pcm, start, holes };
+}
+
+/** Spuren idx zu einer Aufnahme mischen (Lautstärke, Effekte, Löschbereiche eingerechnet). Rückgabe { pcm (mono), start }. */
+export function bounce(song, pcm, idx) {
+  const tmp = parseSong(songJson(song));
+  tmp.tracks.forEach((t, i) => { if (!idx.includes(i)) t.kind = 'EMPTY'; else t.mute = false; });
+  const m = new Mixer(tmp, pcm);
+  const starts = idx.map(i => { const t = tmp.tracks[i]; return t.kind === 'AUDIO' ? t.start : m.patStart(t); });
+  const A = Math.max(0, Math.min(...starts)), B = Math.max(...idx.map(i => m.end(i)));
+  const st = renderAll(m, A, Math.max(0, B - A)), out = new Int16Array(st.length / 2);
+  for (let k = 0; k < out.length; k++) out[k] = Math.trunc(Math.max(-1, Math.min(1, (st[2 * k] + st[2 * k + 1]) / 2)) * 32767);
+  return { pcm: out, start: A };
+}

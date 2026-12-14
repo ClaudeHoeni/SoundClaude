@@ -1,5 +1,8 @@
 import * as E from './engine.js';
 const { RATE, STEPS, ROWS } = E;
+const VERSION = '__VERSION__'; // vom Build ersetzt
+const NEXTCLOUD = 'https://nextcloudy.3dib.de'; // wie in dav.php
+document.body.append(Object.assign(document.createElement('div'), { id: 'version', textContent: VERSION.startsWith('__') ? 'dev' : 'v' + VERSION }));
 
 // ---------- Zustand ----------
 const LS = localStorage;
@@ -50,7 +53,15 @@ function login() {
     // shortcut: App-Passwort im Browser gespeichert (nur dieses Gerät); „Abmelden“ löscht es
     setPref('pass', pw.value.trim());
     start(c);
-  }));
+  }), h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); forgotPassword(); } }, 'Passwort vergessen?')));
+}
+
+function forgotPassword() {
+  dialog('Passwort vergessen?', h('div', {},
+    h('p', {}, h('b', {}, 'App-Passwort vergessen: '), 'Es lässt sich nicht anzeigen – einfach ein neues erstellen und das alte dort löschen.'),
+    h('p', {}, h('a', { href: NEXTCLOUD + '/settings/user/security', target: '_blank', rel: 'noopener' }, '→ Nextcloud: Einstellungen → Sicherheit → „Neues App-Passwort erstellen“')),
+    h('p', {}, h('b', {}, 'Nextcloud-Passwort vergessen: '), 'auf der Nextcloud-Anmeldeseite „Passwort vergessen?“ wählen; der Link zum Zurücksetzen kommt per E-Mail.'),
+    h('p', {}, h('a', { href: NEXTCLOUD + '/login', target: '_blank', rel: 'noopener' }, '→ Nextcloud-Anmeldeseite'))), [['OK', 'main', null]]);
 }
 
 async function start(c) {
@@ -119,21 +130,22 @@ function refresh() {
     dropSound(nb, () => seekPos, -1);
     tracks.append(nb, menu);
   }
-  app.replaceChildren(
+  if (song.tracks.filter(t => t.kind !== 'EMPTY').length >= 2) tracks.append(btn('⧉  Spuren zusammenfassen', '', mergeDialog));
+  const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
+  app.replaceChildren(h('div', { class: 'cols' }, h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
     h('div', { class: 'row' }, playBtn, btn('↶  Zurück', '', undoLast)),
     seek, timeEl,
     h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
-    h('h3', {}, 'Bibliothek'), libPanel(),
-    h('h3', {}, 'Link-Bibliothek'), linksPanel(),
     h('h3', {}, 'Fertigen Song speichern'), btn('Als WAV herunterladen', 'main', exportWav),
     h('h3', {}, 'Einstellungen'),
     h('div', { class: 'row' },
       btn(`Vorzähler: ${pref('countIn', true) ? 'an' : 'aus'}`, '', () => { setPref('countIn', !pref('countIn', true)); refresh(); }),
       btn(`Song beim Aufnehmen mitspielen: ${pref('playAlong', false) ? 'an' : 'aus'}`, '', () => { setPref('playAlong', !pref('playAlong', false)); refresh(); })),
     h('div', { class: 'row' }, btn(`Aufnahme-Ausgleich: ${pref('latency', 120)} ms`, '', latencyDialog), btn('Abmelden', '', () => { setPref('pass', ''); location.reload(); })),
-    h('p', { class: 'hint' }, 'Mitspielen ohne Kopfhörer aus lassen, sonst nimmt das Mikrofon den Song mit auf. Wellenform: antippen = Position setzen, lange drücken und ziehen = Bereich löschen.'));
+    h('p', { class: 'hint' }, 'Mitspielen ohne Kopfhörer aus lassen, sonst nimmt das Mikrofon den Song mit auf. Wellenform: antippen = Position setzen, Clip greifen und ziehen = verschieben, Clip-Rand ziehen = kürzen, lange drücken und ziehen = Bereich löschen.')),
+    h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel()))));
   showTime();
   document.getElementById('metro').textContent = `♩ Metronom: ${metronome ? 'an' : 'aus'}`;
 }
@@ -168,27 +180,99 @@ function wave(i, t) {
     g.fillStyle = '#6A3DE8';
     if (p) p.forEach((v, k) => { const y = Math.min(1, v) * (mid - 2); if (y >= 0.5) g.fillRect(k * w / p.length, mid - y, Math.max(1, w / p.length), 2 * y); });
     if (sel) { g.fillStyle = 'rgba(217,83,79,.35)'; g.fillRect(Math.min(...sel) * w, 0, Math.abs(sel[1] - sel[0]) * w, hh); }
+    if (drag && songLength) { // Vorschau: neue Lage des Clips
+      const L = drag.mode === 'right' ? c0 : c0 + drag.by, R = drag.mode === 'left' ? c1 : c1 + drag.by;
+      g.fillStyle = 'rgba(106,61,232,.25)'; g.fillRect(L / songLength * w, 0, (R - L) / songLength * w, hh);
+      g.strokeStyle = '#4E25C4'; g.lineWidth = 2; g.strokeRect(L / songLength * w, 1, (R - L) / songLength * w, hh - 2);
+    }
     g.fillStyle = '#D9534F'; g.fillRect(head() * w - 1, 0, 2 * devicePixelRatio, hh);
   };
   const frac = e => Math.min(1, Math.max(0, (e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth));
-  cv.onpointerdown = e => { downX = e.clientX; sel = null; cv.setPointerCapture(e.pointerId); timer = setTimeout(() => { sel = [frac(e), frac(e)]; navigator.vibrate?.(30); cv.draw(); }, 400); };
-  cv.onpointermove = e => { if (sel) { sel[1] = frac(e); cv.draw(); } else if (Math.abs(e.clientX - downX) > 8) clearTimeout(timer); };
+  // Clip-Bereich auf der Zeitachse (Anteile): zum Greifen, Verschieben, Kürzen
+  const audio = t.kind === 'AUDIO', alen = audio ? Math.max(0, (cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd) : 0;
+  const sf = E.stepFrames(song), c0 = audio ? t.start : Math.trunc(t.startBar * STEPS * sf), c1 = audio ? t.start + alen : c0 + Math.trunc(t.bars * STEPS * sf);
+  let drag = null; // { mode: 'move' | 'left' | 'right', from: Frame beim Greifen, by: Verschiebung in Frames }
+  cv.onpointerdown = e => {
+    downX = e.clientX; sel = null; drag = null; cv.setPointerCapture(e.pointerId);
+    timer = setTimeout(() => { sel = [frac(e), frac(e)]; navigator.vibrate?.(30); cv.draw(); }, 400);
+  };
+  cv.onpointermove = e => {
+    if (sel) { sel[1] = frac(e); cv.draw(); return; }
+    if (!drag && Math.abs(e.clientX - downX) > 8 && !busy() && songLength) {
+      clearTimeout(timer);
+      const x0 = (downX - cv.getBoundingClientRect().left) / cv.clientWidth * songLength, edge = 10 / cv.clientWidth * songLength;
+      const mode = audio && Math.abs(x0 - c0) < edge ? 'left' : audio && Math.abs(x0 - c1) < edge ? 'right' : x0 >= c0 - edge && x0 <= c1 + edge ? 'move' : null;
+      if (mode) drag = { mode, from: x0, by: 0 };
+    }
+    if (drag) { drag.by = Math.trunc(frac(e) * songLength - drag.from); cv.draw(); }
+  };
   cv.onpointerup = e => {
     clearTimeout(timer);
     if (sel) { const [a, b] = [Math.min(...sel), Math.max(...sel)]; sel = null; deleteRange(i, Math.floor(a * songLength), Math.floor(b * songLength)); }
+    else if (drag) { const d = drag; drag = null; applyDrag(t, d, alen); }
     else if (!busy()) { seekPos = Math.floor(frac(e) * songLength); showTime(); moveHead(); }
   };
-  cv.onpointercancel = () => { clearTimeout(timer); sel = null; cv.draw(); };
+  cv.onpointercancel = () => { clearTimeout(timer); sel = null; drag = null; cv.draw(); };
   dropSound(cv, e => Math.floor(frac(e) * songLength), i);
   ui.waves.push(cv); requestAnimationFrame(cv.draw);
   return cv;
 }
 
+/** Ergebnis eines Zieh-Vorgangs übernehmen. */
+function applyDrag(t, d, alen) {
+  if (Math.abs(d.by) < RATE / 100) return refresh();
+  change(() => {
+    if (t.kind !== 'AUDIO') { // Raster rastet auf Takte ein
+      t.startBar = Math.max(0, t.startBar + Math.round(d.by / (STEPS * E.stepFrames(song))));
+    } else if (d.mode === 'move') {
+      const by = Math.max(-t.start, d.by); t.start += by; t.holes = t.holes.map(([a, b]) => [a + by, b + by]);
+    } else if (d.mode === 'left') { // Anfang kürzen (oder wieder verlängern), Rest bleibt stehen
+      const by = Math.max(-t.cutStart, Math.min(alen - RATE / 10, d.by), -t.start); t.cutStart += by; t.start += by;
+    } else {
+      t.cutEnd = Math.max(0, Math.min(t.cutEnd - d.by, t.cutEnd + alen - RATE / 10));
+    }
+  });
+}
+
 function deleteRange(i, a, b) {
   if (busy() || b - a < RATE / 50) return refresh();
   const t = f => `${Math.floor(f / RATE / 60)}:${(f % (60 * RATE) / RATE).toFixed(1).padStart(4, '0')}`;
-  dialog(`Bereich ${t(a)} – ${t(b)} in Spur ${i + 1} löschen?`, h('p', { class: 'hint' }, 'Er wird still, alles andere bleibt an seinem Platz.'),
-    [['Löschen', 'red', () => change(() => song.tracks[i].holes.push([a, b]))], ['Abbrechen', '', () => refresh()]]);
+  const tr = song.tracks[i], audio = tr.kind === 'AUDIO';
+  const ripple = mode => {
+    const r = E.rippleEdit(cloud.pcm.get(tr.file), tr, a, b, mode), file = `a${Date.now()}.pcm`;
+    cloud.pcm.set(file, r.pcm);
+    change(() => Object.assign(tr, { file, start: r.start, cutStart: 0, cutEnd: 0, holes: r.holes }));
+  };
+  dialog(`Bereich ${t(a)} – ${t(b)} in Spur ${i + 1}`, h('p', { class: 'hint' }, audio
+    ? 'Still machen: Rest bleibt an seinem Platz. Herausschneiden: Rest rückt nach vorne. Lücke einfügen: Rest rückt um die Länge nach hinten.'
+    : 'Der Bereich wird still, alles andere bleibt an seinem Platz.'),
+    [['Still machen', 'red', () => change(() => tr.holes.push([a, b]))],
+      ...(audio ? [['Herausschneiden ⇤', 'red', () => ripple('cut')], ['Lücke einfügen ⇥', '', () => ripple('gap')]] : []),
+      ['Abbrechen', '', () => refresh()]]);
+}
+
+/** Mehrere Spuren zu einer Aufnahme mischen; die übrigen werden geleert. */
+function mergeDialog() {
+  stopAll();
+  const used = song.tracks.map((t, i) => i).filter(i => song.tracks[i].kind !== 'EMPTY');
+  const boxes = used.map(i => h('input', { type: 'checkbox', checked: true, value: i }));
+  dialog('Spuren zusammenfassen', h('div', {},
+    h('p', { class: 'hint' }, 'Die gewählten Spuren werden zu einer Aufnahme gemischt – mit Lautstärke, Effekten und Löschbereichen. Links/Rechts geht dabei verloren (eine Mono-Spur). Rückgängig geht.'),
+    used.map((i, k) => h('label', { class: 'f' }, boxes[k], ` ${i + 1}. ${song.tracks[i].name}`))), [
+    ['Zusammenfassen', 'main', () => {
+      const idx = boxes.filter(b => b.checked).map(b => +b.value);
+      if (idx.length < 2) { alert('Mindestens 2 Spuren wählen'); return false; }
+      status('mischt …');
+      setTimeout(() => {
+        const r = E.bounce(song, cloud.pcm, idx), file = `a${Date.now()}.pcm`;
+        cloud.pcm.set(file, r.pcm);
+        change(() => {
+          idx.slice(1).forEach(i => E.clearTrack(song.tracks[i]));
+          Object.assign(song.tracks[idx[0]], E.newTrack('Zusammengefasst'), { kind: 'AUDIO', file, start: r.start, vol: 1 });
+        });
+        status('');
+      }, 20);
+    }], ['Abbrechen', '', null]]);
 }
 
 // ---------- Bibliothek ----------
@@ -307,8 +391,11 @@ async function loadLib() {
 /** Hochladen; bei „auto“ wird jeder Sound per Name und Klang einsortiert. */
 async function upload(files, cat) {
   const report = [];
+  const have = new Map(libList.map(s => [s.name.split('/').pop().toLowerCase(), s.cat]));
   for (const f of files) {
     status(`importiert: ${f.name}`);
+    const dup = have.get(f.name.toLowerCase());
+    if (dup) { report.push(`${f.name}: schon in der Bibliothek (${dup}) – übersprungen`); continue; }
     try {
       let c = cat, why = '', tags = E.nameTags(f.name);
       if (cat === 'auto') {
@@ -319,10 +406,11 @@ async function upload(files, cat) {
       await lib.put(`${c}/${f.name}`, f);
       if (tags.length) await lib.setMeta(`${c}/${f.name}`, tags, '');
       report.push(`${f.name} → ${c}${why ? ` (${why})` : ''}`);
+      have.set(f.name.toLowerCase(), c);
     } catch (e) { report.push(`${f.name}: Fehler – ${e.message}`); }
   }
   status(''); await loadLib();
-  if (cat === 'auto') dialog('Importiert', h('pre', { style: 'white-space:pre-wrap;font-size:13px' }, report.join('\n') + '\n\nFalsch einsortiert? Mit ✎ am Sound verschieben.'), [['OK', 'main', null]]);
+  if (cat === 'auto' || report.some(r => r.includes('übersprungen'))) dialog('Importiert', h('pre', { style: 'white-space:pre-wrap;font-size:13px' }, report.join('\n') + '\n\nFalsch einsortiert? Mit ✎ am Sound verschieben.'), [['OK', 'main', null]]);
 }
 
 async function soundPcm(name) {

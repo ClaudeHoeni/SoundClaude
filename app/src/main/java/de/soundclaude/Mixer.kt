@@ -34,7 +34,7 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
         return files[i]?.let { max(0L, it.length() / 2 - t.cutStart - t.cutEnd) } ?: 0L
     }
 
-    private fun drumStart(t: Track) = (t.startBar * STEPS * song.stepFrames()).toLong()
+    fun drumStart(t: Track) = (t.startBar * STEPS * song.stepFrames()).toLong()
 
     fun end(i: Int): Long {
         val t = song.tracks[i]
@@ -234,4 +234,56 @@ fun trackPeaks(song: Song, dir: File, i: Int, len: Long, buckets: Int): FloatArr
         }
     }
     return res
+}
+
+fun readPcm(f: File): ShortArray {
+    val b = f.readBytes()
+    return ShortArray(b.size / 2) { ((b[2 * it].toInt() and 0xFF) or (b[2 * it + 1].toInt() shl 8)).toShort() }
+}
+
+/** Wie web/engine.js rippleEdit: "cut" entfernt [a,b) (Rest rückt vor), "gap" fügt b-a Stille bei a ein (Rest rückt nach hinten).
+ *  old = ganze Datei der Spur; Ergebnis: neue Datei ohne Schnitte, neuer Start, verschobene Löschbereiche. */
+fun rippleEdit(old: ShortArray, t: Track, a: Long, b: Long, cut: Boolean): Triple<ShortArray, Long, List<LongArray>> {
+    val s = t.start; val l = max(0L, old.size - t.cutStart - t.cutEnd); val d = b - a
+    val aud = old.copyOfRange(t.cutStart.toInt(), (t.cutStart + l).toInt())
+    val holes = ArrayList<LongArray>()
+    if (cut) {
+        val keep = (a - s).coerceIn(0, l).toInt(); val from = (b - s).coerceIn(0, l).toInt()
+        val pcm = aud.copyOfRange(0, keep) + aud.copyOfRange(from, l.toInt())
+        val start = if (s >= b) s - d else if (s > a) a else s
+        for (h in t.holes) when {
+            h[1] <= a -> holes += h.clone()
+            h[0] >= b -> holes += longArrayOf(h[0] - d, h[1] - d)
+            else -> { if (h[0] < a) holes += longArrayOf(h[0], a); if (h[1] > b) holes += longArrayOf(a, h[1] - d) }
+        }
+        return Triple(pcm, start, holes)
+    }
+    val (pcm, start) = when {
+        a <= s -> aud to s + d
+        a >= s + l -> aud to s
+        else -> (aud.copyOfRange(0, (a - s).toInt()) + ShortArray(d.toInt()) + aud.copyOfRange((a - s).toInt(), l.toInt())) to s
+    }
+    for (h in t.holes) when {
+        h[1] <= a -> holes += h.clone()
+        h[0] >= a -> holes += longArrayOf(h[0] + d, h[1] + d)
+        else -> { holes += longArrayOf(h[0], a); holes += longArrayOf(a + d, h[1] + d) }
+    }
+    return Triple(pcm, start, holes)
+}
+
+/** Spuren idx zu einer Mono-Aufnahme mischen (Lautstärke, Effekte, Löschbereiche eingerechnet). Rückgabe (pcm, start). */
+fun bounce(song: Song, dir: File, idx: List<Int>): Pair<ShortArray, Long> {
+    val tmp = Song.fromJson(song.toJson())
+    tmp.tracks.forEachIndexed { i, t -> if (i !in idx) t.kind = Kind.EMPTY else t.mute = false }
+    return Mixer(tmp, dir).use { m ->
+        val a = max(0L, idx.minOf { i -> tmp.tracks[i].let { t -> if (t.kind == Kind.AUDIO) t.start else m.drumStart(t) } })
+        val n = max(0L, idx.maxOf { m.end(it) } - a).toInt()
+        val out = ShortArray(n); val f = FloatArray(8192 * 2); var p = 0
+        while (p < n) {
+            val c = min(8192, n - p); m.render(a + p, f, c)
+            for (k in 0 until c) out[p + k] = toPcm16((f[2 * k] + f[2 * k + 1]) / 2)
+            p += c
+        }
+        out to a
+    }
 }

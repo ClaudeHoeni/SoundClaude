@@ -102,6 +102,7 @@ if ($m === 'GET') {
     header('Content-Length: ' . filesize($path));
     readfile($path);
 } elseif ($m === 'PUT') {
+    if (is_file($path)) { http_response_code(409); exit('Gibt es schon in der Bibliothek'); } // nicht doppelt importieren
     $len = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
     if ($len <= 0 || $len > MAX) { http_response_code(413); exit('Datei zu groß (max. 100 MB)'); }
     $tmp = "$path.part";

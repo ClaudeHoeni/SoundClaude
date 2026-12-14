@@ -174,4 +174,23 @@ class MixerTest {
         assertEquals(100.toShort(), half(l, r, 1)[0]); assertEquals(0.toShort(), half(l, r, -1)[0])
         assertEquals((-25).toShort(), half(l, r, -1)[1])
     }
+
+    @Test fun rippleCutAndGap() {
+        val old = ShortArray(100) { (it + 1).toShort() }
+        val t = Track("x").apply { start = 1000; holes += longArrayOf(1080, 1090) }
+        val (pcm, start, holes) = rippleEdit(old, t, 1010, 1020, true)
+        assertEquals(90, pcm.size); assertEquals(21.toShort(), pcm[10]); assertEquals(1000L, start); assertEquals(1070L, holes[0][0])
+        val g = rippleEdit(old, t, 1010, 1015, false)
+        assertEquals(105, g.first.size); assertEquals(0.toShort(), g.first[10]); assertEquals(11.toShort(), g.first[15]); assertEquals(1085L, g.third[0][0])
+        assertEquals(1100L, rippleEdit(old, t, 500, 600, false).second)
+    }
+
+    @Test fun bounceMixesSelected() {
+        val s = Song("b")
+        ramp(s.tracks[0], 50); s.tracks[0].apply { vol = 1f; start = 10 }
+        ramp(s.tracks[1], 50); s.tracks[1].apply { vol = 1f; start = 40; mute = true }
+        val (pcm, start) = bounce(s, dir, listOf(0, 1))
+        assertEquals(10L, start); assertEquals(80, pcm.size)
+        assertTrue(kotlin.math.abs(pcm[35] - 40) <= 2) // Spur 0 Sample 35 + Spur 1 Sample 5
+    }
 }
