@@ -282,3 +282,27 @@ export class CloudSongs {
   /** rev der Cloud – um Änderungen vom Handy zu erkennen. */
   async revOf(id) { return (await this.index())[id]?.rev ?? -1; }
 }
+
+// ---------- Bibliothek ----------
+/** Sound `sound` bei Songzeit `at` in die Aufnahme von Spur t mischen. Ergebnis: neue Datei ab `start`, ohne Schnitte. */
+export function overlay(old, t, sound, at) {
+  const S = t.start, L = old ? Math.max(0, old.length - t.cutStart - t.cutEnd) : 0;
+  const A = Math.min(S, at), B = Math.max(S + L, at + sound.length), out = new Int16Array(B - A);
+  for (let k = 0; k < L; k++) out[S - A + k] = old[t.cutStart + k];
+  for (let k = 0; k < sound.length; k++) { const j = at - A + k; out[j] = Math.max(-32768, Math.min(32767, out[j] + sound[k])); }
+  return { pcm: out, start: A };
+}
+
+/** Sounds im Ordner „bibliothek“ auf dem Webspace, Zugriff über lib.php mit Nextcloud-Login. */
+export class Library {
+  constructor(auth) { this.auth = auth; }
+  async req(q, method = 'GET', body) {
+    const r = await fetch('lib.php' + q, { method, body, headers: { 'X-SC-Auth': this.auth } });
+    if (!r.ok) throw new Error((await r.text()) || 'Bibliothek antwortet ' + r.status);
+    return r;
+  }
+  async list() { return (await this.req('')).json(); }
+  async get(name) { return (await this.req('?f=' + encodeURIComponent(name))).arrayBuffer(); }
+  async put(name, file) { await this.req('?f=' + encodeURIComponent(name), 'PUT', file); }
+  async remove(name) { await this.req('?f=' + encodeURIComponent(name), 'DELETE'); }
+}

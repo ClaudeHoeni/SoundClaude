@@ -285,10 +285,12 @@ class MainActivity : Activity() {
                     menu.add(0, 1, 1, "📂  Datei importieren (Audio oder Video)")
                     menu.add(0, 2, 2, "🥁  Schlagzeug programmieren")
                     menu.add(0, 3, 3, "🎹  Melodie programmieren")
+                    menu.add(0, 4, 4, "📚  Aus der Bibliothek")
                     setOnMenuItemClickListener {
                         when (it.itemId) {
                             0 -> record(free); 1 -> pickImport(free)
-                            2 -> newPattern(free, Kind.DRUMS, "Rock"); else -> newPattern(free, Kind.MELODY, "Kleine Melodie")
+                            2 -> newPattern(free, Kind.DRUMS, "Rock"); 3 -> newPattern(free, Kind.MELODY, "Kleine Melodie")
+                            else -> libraryDialog(free)
                         }
                         true
                     }
@@ -511,6 +513,75 @@ class MainActivity : Activity() {
         }
     }
 
+    // --- Sound-Bibliothek (Ordner „bibliothek“ auf musik.3dib.de, gleiche wie im Browser) ---
+    private fun library(): Library? {
+        val p = prefs()
+        if ((p.getString("ncServer", "") ?: "").isEmpty()) { toast("Bitte zuerst den Nextcloud-Abgleich einrichten (gleicher Zugang)"); return null }
+        return Library(p.getString("libSite", "https://musik.3dib.de")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
+    }
+
+    private fun libraryDialog(i: Int) {
+        stopAll()
+        val lib = library() ?: return
+        toast("Lade Bibliothek …")
+        thread {
+            val names = try { lib.list() } catch (e: Exception) { toast("${e.message}"); return@thread }
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("Bibliothek (${names.size})")
+                    .setItems(names.toTypedArray()) { _, w -> insertFromLibrary(lib, i, names[w]) }
+                    .setPositiveButton("＋ Sound hochladen") { _, _ ->
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*")).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
+                    }
+                    .setNeutralButton("Adresse") { _, _ ->
+                        val input = EditText(this).apply { setText(prefs().getString("libSite", "https://musik.3dib.de")) }
+                        AlertDialog.Builder(this).setTitle("Adresse der Bibliothek").setView(input)
+                            .setPositiveButton("OK") { _, _ -> prefs().edit().putString("libSite", input.text.toString().trim()).apply() }.show()
+                    }
+                    .setNegativeButton("Schließen", null).show()
+            }
+        }
+    }
+
+    /** Sound als neue Spur an der roten Linie einfügen. */
+    private fun insertFromLibrary(lib: Library, i: Int, name: String) {
+        toast("Hole „$name“ …")
+        val at = seekPos
+        thread {
+            val tmp = File(cacheDir, "lib_" + name.replace(Regex("[^\\p{L}\\p{N}._-]"), "_"))
+            val file = "a${System.currentTimeMillis()}.pcm"
+            try {
+                lib.download(name, tmp)
+                val (l, r) = decodeStereo(this, Uri.fromFile(tmp))
+                writePcm(File(dir, file), half(l, r, 1))
+                runOnUiThread {
+                    change { song.tracks[i].apply { kind = Kind.AUDIO; this.file = file; start = at; cutStart = 0; cutEnd = 0; this.name = name.substringBeforeLast('.') } }
+                }
+            } catch (e: Exception) { File(dir, file).delete(); toast("Einfügen fehlgeschlagen: ${e.message}") }
+            tmp.delete()
+        }
+    }
+
+    private fun uploadToLibrary(data: Intent) {
+        val lib = library() ?: return
+        val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+        toast("Lade ${uris.size} Datei(en) hoch …")
+        thread {
+            var ok = 0
+            for (u in uris) {
+                val name = contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "sound${System.currentTimeMillis()}.m4a"
+                val tmp = File(cacheDir, "upload.tmp")
+                try {
+                    contentResolver.openInputStream(u)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                    lib.upload(name, tmp); ok++
+                } catch (e: Exception) { toast("$name: ${e.message}") }
+                tmp.delete()
+            }
+            toast("$ok von ${uris.size} in der Bibliothek ✔")
+        }
+    }
+
     // --- Raster für Schlagzeug und Melodie ---
     private fun newPattern(i: Int, kind: Kind, preset: String) {
         change { song.tracks[i].apply { this.kind = kind; Drums.preset(this, preset) } }
@@ -720,6 +791,7 @@ class MainActivity : Activity() {
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        if (req == 4) { if (res == RESULT_OK && data != null) uploadToLibrary(data); return } // auch Mehrfachauswahl
         val uri = data?.data
         if (res != RESULT_OK || uri == null) return
         if (req == 3) { doImport(uri); return }

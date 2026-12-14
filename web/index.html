@@ -34,6 +34,11 @@
   .head { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--red); display: none; pointer-events: none; }
   .menu { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
   .menu[hidden] { display: none; }
+  .drop { border: 2px dashed #B7AEDB; border-radius: 14px; padding: 10px; }
+  .drop.over, .over { background: #E3DCF7; }
+  .chip { display: flex; align-items: center; gap: 6px; background: #fff; border-radius: 10px; padding: 6px 8px; margin: 5px 0; cursor: grab; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.mini { padding: 4px 10px; box-shadow: none; flex: none; }
   #status { font-size: 13px; opacity: .85; margin-right: 10px; }
   label.f { display: block; margin-top: 10px; }
   input[type=text], input[type=password], input[type=url] { width: 100%; padding: 8px; font: inherit; margin-top: 4px; }

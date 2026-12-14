@@ -168,3 +168,46 @@ class Sync(private val root: File, private val remote: Remote) {
         return true
     }
 }
+
+/** Sound-Bibliothek auf dem Webspace (lib.php), Login mit denselben Nextcloud-Daten. */
+class Library(site: String, user: String, pass: String) {
+    private val base = site.trimEnd('/') + "/lib.php"
+    private val auth = "Basic " + Base64.getEncoder().encodeToString("$user:$pass".toByteArray())
+
+    private fun conn(name: String?, method: String) =
+        (URL(base + (name?.let { "?f=" + URLEncoder.encode(it, "UTF-8") } ?: "")).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            setRequestProperty("X-SC-Auth", auth)
+            connectTimeout = 15_000; readTimeout = 60_000
+        }
+
+    private fun ok(c: HttpURLConnection, vararg codes: Int) {
+        val code = c.responseCode
+        if (code == 401) error("Bibliothek: Nextcloud-Zugang falsch oder nicht eingerichtet")
+        if (code !in codes) error("Bibliothek antwortet $code")
+    }
+
+    fun list(): List<String> {
+        val c = conn(null, "GET")
+        try {
+            ok(c, 200)
+            val a = org.json.JSONArray(c.inputStream.bufferedReader().readText())
+            return (0 until a.length()).map { a.getJSONObject(it).getString("name") }
+        } finally { c.disconnect() }
+    }
+
+    fun download(name: String, to: File) {
+        val c = conn(name, "GET")
+        try { ok(c, 200); c.inputStream.use { i -> to.outputStream().use { i.copyTo(it) } } } finally { c.disconnect() }
+    }
+
+    fun upload(name: String, from: File) {
+        val c = conn(name, "PUT")
+        try {
+            c.doOutput = true
+            c.setFixedLengthStreamingMode(from.length())
+            from.inputStream().use { i -> c.outputStream.use { i.copyTo(it) } }
+            ok(c, 200, 201, 204)
+        } finally { c.disconnect() }
+    }
+}

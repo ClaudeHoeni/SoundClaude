@@ -11,6 +11,8 @@ let undo = [], seekPos = 0, songLength = 0;
 let player = null, rec = null, recTrack = -1, recFrom = 0, recCount = 0;
 const peaks = new Map(); // Schlüssel aus Spurzustand -> Float32Array
 let metronome = pref('metronome', false);
+let lib = null, libList = [];
+const sounds = new Map(); // Bibliotheks-Sound -> Mono-PCM
 const ctx = new AudioContext({ sampleRate: RATE });
 const app = document.getElementById('app');
 
@@ -53,6 +55,8 @@ function login() {
 
 async function start(c) {
   cloud = c;
+  lib = new E.Library(cloud.r.auth);
+  loadLib();
   const list = await cloud.list();
   const last = pref('song', null);
   await openSong(list.find(s => s.id === last)?.id ?? list[0]?.id ?? null);
@@ -111,7 +115,9 @@ function refresh() {
       btn('📂  Datei importieren (Audio oder Video)', '', () => pickImport(free)),
       btn('🥁  Schlagzeug programmieren', 'main', () => newPattern(free, 'DRUMS', 'Rock')),
       btn('🎹  Melodie programmieren', 'main', () => newPattern(free, 'MELODY', 'Kleine Melodie')));
-    tracks.append(btn(`＋  Neue Spur  (${nFree} frei)  ▾`, 'main', () => { menu.hidden = !menu.hidden; }), menu);
+    const nb = btn(`＋  Neue Spur  (${nFree} frei)  ▾`, 'main', () => { menu.hidden = !menu.hidden; });
+    dropSound(nb, () => seekPos, -1);
+    tracks.append(nb, menu);
   }
   app.replaceChildren(
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
@@ -119,6 +125,7 @@ function refresh() {
     seek, timeEl,
     h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
+    h('h3', {}, 'Bibliothek'), libPanel(),
     h('h3', {}, 'Fertigen Song speichern'), btn('Als WAV herunterladen', 'main', exportWav),
     h('h3', {}, 'Einstellungen'),
     h('div', { class: 'row' },
@@ -171,6 +178,7 @@ function wave(i, t) {
     else if (!busy()) { seekPos = Math.floor(frac(e) * songLength); showTime(); moveHead(); }
   };
   cv.onpointercancel = () => { clearTimeout(timer); sel = null; cv.draw(); };
+  dropSound(cv, e => Math.floor(frac(e) * songLength), i);
   ui.waves.push(cv); requestAnimationFrame(cv.draw);
   return cv;
 }
@@ -180,6 +188,89 @@ function deleteRange(i, a, b) {
   const t = f => `${Math.floor(f / RATE / 60)}:${(f % (60 * RATE) / RATE).toFixed(1).padStart(4, '0')}`;
   dialog(`Bereich ${t(a)} – ${t(b)} in Spur ${i + 1} löschen?`, h('p', { class: 'hint' }, 'Er wird still, alles andere bleibt an seinem Platz.'),
     [['Löschen', 'red', () => change(() => song.tracks[i].holes.push([a, b]))], ['Abbrechen', '', () => refresh()]]);
+}
+
+// ---------- Bibliothek ----------
+/** Element nimmt Sounds aus der Bibliothek an; pos(e) = Songzeit an der Ablegestelle. */
+function dropSound(el, pos, i) {
+  el.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/sc-sound')) { e.preventDefault(); el.classList.add('over'); } });
+  el.addEventListener('dragleave', () => el.classList.remove('over'));
+  el.addEventListener('drop', e => {
+    const name = e.dataTransfer.getData('text/sc-sound');
+    el.classList.remove('over');
+    if (name) { e.preventDefault(); insertSound(i, name, pos(e)); }
+  });
+}
+
+function libPanel() {
+  const list = h('div');
+  const fileIn = h('input', { type: 'file', accept: 'audio/*,video/*', multiple: true, hidden: true, onchange: () => upload([...fileIn.files]) });
+  const zone = h('div', { class: 'drop' },
+    h('p', { class: 'hint' }, 'Sounds hierher ziehen oder per Knopf hinzufügen. Dann einen Sound auf eine Spur ziehen: auf eine Aufnahme = hineinmischen, sonst neue Spur. ＋ = an der roten Linie als neue Spur.'),
+    btn('＋ Dateien hinzufügen', '', () => fileIn.click()), fileIn, list);
+  zone.ondragover = e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } };
+  zone.ondragleave = () => zone.classList.remove('over');
+  zone.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); zone.classList.remove('over'); upload([...e.dataTransfer.files]); };
+  if (!libList.length) list.append(h('p', { class: 'hint' }, 'Noch keine Sounds in der Bibliothek.'));
+  for (const s of libList) {
+    const c = h('div', { class: 'chip', draggable: true }, h('span', { title: s.name }, '🎵 ' + s.name),
+      btn('▶', 'mini', () => previewSound(s.name)),
+      btn('＋', 'mini main', () => insertSound(-1, s.name, seekPos)),
+      btn('🗑', 'mini red', () => ask(`„${s.name}“ aus der Bibliothek löschen?`, async () => { await lib.remove(s.name); sounds.delete(s.name); loadLib(); })));
+    c.ondragstart = e => { e.dataTransfer.setData('text/sc-sound', s.name); e.dataTransfer.effectAllowed = 'copy'; };
+    list.append(c);
+  }
+  return zone;
+}
+
+async function loadLib() {
+  try { libList = await lib.list(); } catch (e) { libList = []; status('Bibliothek: ' + e.message); }
+  if (song) refresh();
+}
+
+async function upload(files) {
+  for (const f of files) {
+    status(`lädt hoch: ${f.name}`);
+    try { await lib.put(f.name, f); } catch (e) { alert(`${f.name}: ${e.message}`); }
+  }
+  status(''); loadLib();
+}
+
+async function soundPcm(name) {
+  if (!sounds.has(name)) {
+    const ab = await ctx.decodeAudioData(await lib.get(name));
+    const l = E.toInt16(ab.getChannelData(0)), r = ab.numberOfChannels > 1 ? E.toInt16(ab.getChannelData(1)) : l;
+    sounds.set(name, E.half(l, r, 1));
+  }
+  return sounds.get(name);
+}
+
+function playPcm(p) {
+  const f = new Float32Array(p.length); for (let k = 0; k < p.length; k++) f[k] = p[k] / 32768;
+  const b = ctx.createBuffer(1, f.length, RATE); b.copyToChannel(f, 0);
+  const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start();
+}
+
+async function previewSound(name) { try { playPcm(await soundPcm(name)); } catch (e) { alert('Abspielen fehlgeschlagen: ' + e.message); } }
+
+/** Auf Aufnahme-Spur i: hineinmischen. Sonst (i = -1, Schlagzeug, Melodie): neue Spur ab `at`. */
+async function insertSound(i, name, at) {
+  if (busy()) return;
+  status('fügt ein …');
+  try {
+    const snd = await soundPcm(name), file = `a${Date.now()}.pcm`, t = song.tracks[i];
+    if (t && t.kind === 'AUDIO') {
+      const { pcm, start } = E.overlay(cloud.pcm.get(t.file), t, snd, at);
+      cloud.pcm.set(file, pcm);
+      change(() => Object.assign(t, { file, start, cutStart: 0, cutEnd: 0 }));
+    } else {
+      const free = song.tracks.findIndex(x => x.kind === 'EMPTY');
+      if (free < 0) { status(''); return alert('Keine Spur mehr frei'); }
+      cloud.pcm.set(file, snd);
+      change(() => Object.assign(song.tracks[free], { kind: 'AUDIO', file, start: at, cutStart: 0, cutEnd: 0, name: name.replace(/\.[^.]+$/, '') }));
+    }
+    status('');
+  } catch (e) { status(''); alert('Einfügen fehlgeschlagen: ' + e.message); }
 }
 
 // ---------- Abspielen / Aufnehmen ----------
