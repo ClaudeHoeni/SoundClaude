@@ -1,0 +1,265 @@
+// SoundClaude Web: Klänge, Mixer, Effekte, Song-Format und Abgleich – gleiche Logik wie die Android-App (Mixer.kt, Drums.kt, Sync.kt).
+export const RATE = 44100, STEPS = 16, TRACKS = 12, ROWS = 10, ALL = -1, NONE = -2;
+export const DRUM_NAMES = ['Bassdrum', 'Snare', 'Hi-Hat zu', 'Hi-Hat auf', 'Klatschen', 'Tom'];
+export const INSTR = ['Klavier', 'Bass', 'Synthesizer', 'Glocke'];
+
+// ---------- Song-Modell (JSON identisch zur App) ----------
+export function newTrack(name) {
+  return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+}
+export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
+export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
+export function parseSong(text) {
+  const o = JSON.parse(text), s = newSong(o.name || 'Song');
+  s.bpm = o.bpm || 100; s.rev = o.rev || 0;
+  (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
+    const t = Object.assign(s.tracks[i], j);
+    t.holes = j.holes || [];
+    t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(STEPS, '.').slice(0, STEPS));
+    if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
+  });
+  return s;
+}
+export const songJson = s => JSON.stringify(s);
+export const stepOn = (t, r, k) => t.steps[r][k] === 'x';
+export function setStep(t, r, k, on) { const row = t.steps[r]; t.steps[r] = row.slice(0, k) + (on ? 'x' : '.') + row.slice(k + 1); }
+export const stepFrames = s => RATE * 60 / s.bpm / 4;
+export const rowsOf = t => t.kind === 'MELODY' ? ROWS : DRUM_NAMES.length;
+
+// ---------- Klänge ----------
+let seed = 1;
+const noise = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 1073741824 - 1; };
+const buf = (sec, f) => { const a = new Float32Array(Math.floor(sec * RATE)); for (let i = 0; i < a.length; i++) a[i] = f(i / RATE); return a; };
+function kick() { let ph = 0; return buf(0.5, t => { ph += 2 * Math.PI * (50 + 100 * Math.exp(-t * 30)) / RATE; return Math.sin(ph) * Math.exp(-t * 8); }); }
+const snare = () => buf(0.25, t => (noise() * 0.6 + Math.sin(2 * Math.PI * 185 * t) * 0.4) * Math.exp(-t * 18));
+function hat(len) { let prev = 0; return buf(len, t => { const n = noise(), hp = n - prev; prev = n; return hp * 0.3 * Math.exp(-t * 4 / len); }); }
+const clap = () => buf(0.3, t => noise() * 0.6 * (t < 0.03 ? Math.exp(-(t % 0.01) * 300) : Math.exp(-(t - 0.03) * 25)));
+function tom() { let ph = 0; return buf(0.4, t => { ph += 2 * Math.PI * (90 + 60 * Math.exp(-t * 20)) / RATE; return Math.sin(ph) * 0.8 * Math.exp(-t * 9); }); }
+export const DRUMS = [kick(), snare(), hat(0.06), hat(0.35), clap(), tom()];
+export const CLICK_HI = buf(0.03, t => Math.sin(2 * Math.PI * 1500 * t) * 0.6 * Math.exp(-t * 100));
+export const CLICK_LO = buf(0.03, t => Math.sin(2 * Math.PI * 1000 * t) * 0.5 * Math.exp(-t * 100));
+
+const SCALE = [0, 2, 4, 7, 9], BASE = [261.63, 65.41, 261.63, 523.25], noteCache = {};
+function tone(instr, f) {
+  const len = 1.0;
+  return buf(len, t => {
+    const w = 2 * Math.PI * f * t;
+    const v = instr === 0 ? (Math.sin(w) + 0.5 * Math.sin(2 * w) + 0.25 * Math.sin(3 * w)) * Math.exp(-t * 5) * 0.4
+      : instr === 1 ? (Math.sin(w) + 0.3 * Math.sin(2 * w)) * Math.exp(-t * 4) * 0.8
+      : instr === 2 ? (Math.sin(w) >= 0 ? 1 : -1) * 0.2 * Math.exp(-t * 3)
+      : (Math.sin(w) + 0.4 * Math.sin(4.1 * w)) * Math.exp(-t * 6) * 0.4;
+    return v * Math.min(1, t * 200) * Math.min(1, (len - t) * 20);
+  });
+}
+/** Zeile 0 = höchster Ton der Pentatonik. */
+export function notes(instr) {
+  return noteCache[instr] ||= Array.from({ length: ROWS }, (_, r) => {
+    const idx = ROWS - 1 - r;
+    return tone(instr, BASE[instr] * 2 ** ((SCALE[idx % 5] + 12 * Math.floor(idx / 5)) / 12));
+  });
+}
+export const soundsOf = t => t.kind === 'MELODY' ? notes(t.instr) : DRUMS;
+
+export const DRUM_PRESETS = {
+  'Rock': ['x.......x.x.....', '....x.......x...', 'x.x.x.x.x.x.x.x.'],
+  'Pop / Disco': ['x...x...x...x...', '', '', '..x...x...x...x.', '....x.......x...'],
+  'Hip-Hop': ['x......x..x.....', '....x.......x...', 'x.x.x.x.x.x.x.x.'],
+  'Reggae': ['........x.......', '........x.......', 'x.x.x.x.x.x.x.x.'],
+  'Ballade (langsam)': ['x.........x.....', '........x.......', 'x...x...x...x...'],
+  'Leer': [],
+};
+export const MELODY_PRESETS = {
+  'Treppe hoch': ['', '', '', '', '', '', '............x...', '........x.......', '....x...........', 'x...............'],
+  'Bass-Linie': ['', '', '', '', '', '', '', '......x.....x...', '', 'x.x.....x.x.....'],
+  'Kleine Melodie': ['', '', '', '', '....x...........', '..x...x.....x...', 'x.......x.......', '..........x.....', '', '..............x.'],
+  'Leer': [],
+};
+export function preset(t, name) {
+  const rows = (t.kind === 'MELODY' ? MELODY_PRESETS : DRUM_PRESETS)[name];
+  if (rows) t.steps = Array.from({ length: ROWS }, (_, r) => (rows[r] || '').padEnd(STEPS, '.'));
+}
+
+// ---------- Mixer ----------
+class TrackFx {
+  constructor(sf) {
+    this.echo = new Float32Array(Math.max(2, Math.floor(3 * sf) * 2)); this.ep = 0;
+    this.combs = [1116, 1188, 1277, 1356].map(n => new Float32Array(n)); this.ci = [0, 0, 0, 0];
+    this.aps = [556, 441].map(n => new Float32Array(n)); this.ai = [0, 0];
+  }
+  process(t, b, n) {
+    if (t.echo > 0) for (let k = 0; k < n; k++) {
+      for (let c = 0; c < 2; c++) { const d = this.echo[this.ep + c]; this.echo[this.ep + c] = b[2 * k + c] + d * 0.45; b[2 * k + c] += d * t.echo; }
+      this.ep = (this.ep + 2) % this.echo.length;
+    }
+    if (t.hall > 0) for (let k = 0; k < n; k++) {
+      const x = (b[2 * k] + b[2 * k + 1]) * 0.5; let s = 0;
+      for (let c = 0; c < 4; c++) { const d = this.combs[c], y = d[this.ci[c]]; d[this.ci[c]] = x + y * 0.82; this.ci[c] = (this.ci[c] + 1) % d.length; s += y; }
+      s *= 0.25;
+      for (let a = 0; a < 2; a++) { const d = this.aps[a], y = d[this.ai[a]]; d[this.ai[a]] = s + y * 0.5; this.ai[a] = (this.ai[a] + 1) % d.length; s = y - s; }
+      b[2 * k] += s * t.hall; b[2 * k + 1] += s * t.hall;
+    }
+  }
+}
+
+/** pcm: Map Dateiname -> Int16Array (mono, RATE). Optionen wie in der App. */
+export class Mixer {
+  constructor(song, pcm, { skip = -1, countIn = 0, only = ALL, metronome = false } = {}) {
+    Object.assign(this, { song, countIn, only, metronome });
+    this.data = song.tracks.map((t, i) => (i !== skip && t.kind === 'AUDIO' && t.file && pcm.get(t.file)) || null);
+    this.fx = song.tracks.map(() => null);
+    this.tmp = new Float32Array(0);
+  }
+  audioLen(i) { const t = this.song.tracks[i], d = this.data[i]; return d ? Math.max(0, d.length - t.cutStart - t.cutEnd) : 0; }
+  patStart(t) { return Math.floor(t.startBar * STEPS * stepFrames(this.song)); }
+  end(i) {
+    const t = this.song.tracks[i]; let e;
+    if (t.kind === 'AUDIO' && this.data[i]) e = t.start + this.audioLen(i);
+    else if (t.kind === 'DRUMS' || t.kind === 'MELODY') e = this.patStart(t) + Math.floor(t.bars * STEPS * stepFrames(this.song));
+    else return 0;
+    return t.echo > 0 || t.hall > 0 ? e + 2 * RATE : e;
+  }
+  length() { return Math.max(0, ...this.song.tracks.map((_, i) => this.end(i))); }
+  render(pos, out, frames) {
+    out.fill(0, 0, frames * 2);
+    if (this.tmp.length < frames * 2) this.tmp = new Float32Array(frames * 2);
+    const tmp = this.tmp;
+    this.song.tracks.forEach((t, i) => {
+      if (t.kind === 'EMPTY' || (this.only !== ALL && i !== this.only) || (t.mute && this.only === ALL)) return;
+      tmp.fill(0, 0, frames * 2);
+      if (t.kind === 'AUDIO') this.audio(i, t, pos, tmp, frames); else this.pattern(t, pos, tmp, frames);
+      for (const [a0, b0] of t.holes) { const a = Math.max(pos, a0), b = Math.min(pos + frames, b0); if (a < b) tmp.fill(0, (a - pos) * 2, (b - pos) * 2); }
+      if (t.echo > 0 || t.hall > 0) (this.fx[i] ||= new TrackFx(stepFrames(this.song))).process(t, tmp, frames);
+      const l = t.vol * Math.min(1, 1 - t.pan), r = t.vol * Math.min(1, 1 + t.pan);
+      for (let k = 0; k < frames; k++) { out[2 * k] += tmp[2 * k] * l; out[2 * k + 1] += tmp[2 * k + 1] * r; }
+    });
+    if (pos < 0 || this.metronome) this.clicks(pos, out, frames);
+  }
+  clicks(pos, out, frames) {
+    const beat = 4 * stepFrames(this.song);
+    let b = pos < 0 ? -Math.floor(this.countIn / beat) : Math.max(0, Math.floor((pos - CLICK_HI.length) / beat));
+    for (; ; b++) {
+      const at = Math.trunc(b * beat);
+      if (at >= pos + frames || (!this.metronome && at >= 0)) break;
+      if (at >= -this.countIn) add(((b % 4) + 4) % 4 === 0 ? CLICK_HI : CLICK_LO, at, pos, out, frames);
+    }
+  }
+  audio(i, t, pos, out, frames) {
+    const d = this.data[i];
+    const from = Math.max(pos, t.start), to = Math.min(pos + frames, t.start + this.audioLen(i));
+    for (let x = from; x < to; x++) { const s = d[t.cutStart + x - t.start] / 32768, o = x - pos; out[2 * o] += s; out[2 * o + 1] += s; }
+  }
+  pattern(t, pos, out, frames) {
+    const sf = stepFrames(this.song), st = this.patStart(t), sounds = soundsOf(t);
+    const maxLen = Math.max(...sounds.map(s => s.length));
+    const k0 = Math.max(0, Math.floor((pos - st - maxLen) / sf)), k1 = Math.min(t.bars * STEPS - 1, Math.floor((pos + frames - 1 - st) / sf));
+    for (let k = k0; k <= k1; k++) {
+      const at = st + Math.trunc(k * sf);
+      for (let d = 0; d < rowsOf(t); d++) if (stepOn(t, d, k % STEPS)) add(sounds[d], at, pos, out, frames);
+    }
+  }
+}
+function add(s, at, pos, out, frames) {
+  const a = Math.max(pos, at), b = Math.min(pos + frames, at + s.length);
+  for (let x = a; x < b; x++) { const v = s[x - at], o = x - pos; out[2 * o] += v; out[2 * o + 1] += v; }
+}
+
+/** Ganzen Bereich [from, from+len) als Stereo-Float rendern. */
+export function renderAll(mixer, from, len) {
+  const out = new Float32Array(len * 2), blk = new Float32Array(8192 * 2);
+  for (let p = 0; p < len; p += 8192) {
+    const c = Math.min(8192, len - p);
+    mixer.render(from + p, blk, c); out.set(blk.subarray(0, c * 2), p * 2);
+  }
+  return out;
+}
+
+export function trackPeaks(song, pcm, i, len, buckets) {
+  const res = new Float32Array(buckets);
+  if (len <= 0) return res;
+  const m = new Mixer(song, pcm, { only: i }), n = 8192, f = new Float32Array(n * 2);
+  for (let p = 0; p < len; p += n) {
+    const c = Math.min(n, len - p); m.render(p, f, c);
+    for (let k = 0; k < c; k++) { const v = Math.max(Math.abs(f[2 * k]), Math.abs(f[2 * k + 1])), b = Math.min(buckets - 1, Math.floor((p + k) * buckets / len)); if (v > res[b]) res[b] = v; }
+  }
+  return res;
+}
+
+export function resample(src, from) {
+  if (from === RATE || !src.length) return src;
+  const n = Math.floor(src.length * RATE / from), out = new Int16Array(n);
+  for (let j = 0; j < n; j++) { const x = j * from / RATE, k = Math.floor(x), f = x - k; out[j] = k + 1 < src.length ? Math.trunc(src[k] * (1 - f) + src[k + 1] * f) : src[Math.min(k, src.length - 1)]; }
+  return out;
+}
+export const toInt16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.trunc(Math.max(-1, Math.min(1, f[i])) * 32767); return o; };
+export const half = (a, b, sign) => { const n = Math.min(a.length, b.length), o = new Int16Array(n); for (let i = 0; i < n; i++) o[i] = Math.trunc((a[i] + sign * b[i]) / 2); return o; };
+
+export function wav(stereo) {
+  const frames = stereo.length / 2, data = frames * 4, b = new DataView(new ArrayBuffer(44 + data));
+  const str = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); b.setUint32(4, 36 + data, true); str(8, 'WAVE'); str(12, 'fmt ');
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 2, true); b.setUint32(24, RATE, true);
+  b.setUint32(28, RATE * 4, true); b.setUint16(32, 4, true); b.setUint16(34, 16, true); str(36, 'data'); b.setUint32(40, data, true);
+  for (let i = 0; i < stereo.length; i++) b.setInt16(44 + 2 * i, Math.trunc(Math.max(-1, Math.min(1, stereo[i])) * 32767), true);
+  return new Blob([b.buffer], { type: 'audio/wav' });
+}
+
+// ---------- Abgleich (wie Sync.kt): index.json, <id>/song.json, <id>/*.pcm ----------
+export class Nextcloud {
+  constructor(server, user, pass, folder = 'SoundClaude') {
+    const enc = encodeURIComponent;
+    this.base = server.replace(/\/+$/, '') + '/remote.php/dav/files/' + enc(user) + '/' + enc(folder) + '/';
+    this.auth = 'Basic ' + btoa(unescape(enc(`${user}:${pass}`)));
+  }
+  async req(path, method, body) {
+    const r = await fetch(this.base + path.split('/').map(encodeURIComponent).join('/'),
+      { method, body, headers: { Authorization: this.auth, 'X-NC-WebDAV-AutoMkcol': '1' } });
+    if (r.status === 401) throw new Error('Nextcloud: Benutzer oder App-Passwort falsch');
+    return r;
+  }
+  async get(path) { const r = await this.req(path, 'GET'); if (r.status === 404) return null; if (!r.ok) throw new Error('Nextcloud antwortet ' + r.status); return new Uint8Array(await r.arrayBuffer()); }
+  async put(path, bytes) { const r = await this.req(path, 'PUT', bytes); if (!r.ok) throw new Error('Nextcloud antwortet ' + r.status); }
+  async delete(path) { await this.req(path, 'DELETE'); }
+}
+
+const files = song => new Set(song.tracks.map(t => t.file).filter(Boolean));
+const dec = b => new TextDecoder().decode(b), encTxt = s => new TextEncoder().encode(s);
+
+/** Browser arbeitet direkt in der Cloud: Song laden / speichern / löschen und index.json pflegen. */
+export class CloudSongs {
+  constructor(remote) { this.r = remote; this.pcm = new Map(); }
+  async index() { const b = await this.r.get('index.json'); return b ? JSON.parse(dec(b)) : {}; }
+  async list() {
+    const idx = await this.index(), out = [];
+    for (const [id, e] of Object.entries(idx)) {
+      if (e.deleted) continue;
+      const b = await this.r.get(`${id}/song.json`);
+      if (b) out.push({ id, name: JSON.parse(dec(b)).name || id, rev: e.rev });
+    }
+    return out.sort((a, b) => b.rev - a.rev);
+  }
+  async load(id) {
+    const b = await this.r.get(`${id}/song.json`);
+    if (!b) throw new Error('Song nicht gefunden');
+    const s = parseSong(dec(b));
+    for (const f of files(s)) if (!this.pcm.has(f)) {
+      const p = await this.r.get(`${id}/${f}`);
+      if (p) this.pcm.set(f, new Int16Array(p.buffer, p.byteOffset, Math.floor(p.byteLength / 2)));
+    }
+    return s;
+  }
+  /** Neue Aufnahmen zuerst, dann song.json, zuletzt index.json (wie die App). */
+  async save(id, song, uploaded) {
+    for (const f of files(song)) if (!uploaded.has(f) && this.pcm.has(f)) {
+      const d = this.pcm.get(f); await this.r.put(`${id}/${f}`, new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); uploaded.add(f);
+    }
+    await this.r.put(`${id}/song.json`, encTxt(songJson(song)));
+    const idx = await this.index(); idx[id] = { rev: song.rev }; await this.r.put('index.json', encTxt(JSON.stringify(idx)));
+  }
+  async remove(id) {
+    const idx = await this.index(); idx[id] = { rev: Date.now(), deleted: true };
+    await this.r.delete(`${id}/`); await this.r.put('index.json', encTxt(JSON.stringify(idx)));
+  }
+  /** rev der Cloud – um Änderungen vom Handy zu erkennen. */
+  async revOf(id) { return (await this.index())[id]?.rev ?? -1; }
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundClaude</title>
+<style>
+  :root { --main: #6A3DE8; --dark: #4E25C4; --green: #2E9E5B; --red: #D9534F; --slate: #607D8B; --text: #263238; --a: #E3DCF7; --b: #F2EFFA; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; color: var(--text); background: linear-gradient(#F0EBFD, #F8F7FB) fixed; }
+  header { background: var(--main); color: #fff; display: flex; align-items: center; padding: 10px 16px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 20px; margin: 0; flex: 1; }
+  main { max-width: 900px; margin: 0 auto; padding: 12px 14px 40px; }
+  button { font: inherit; border: 0; border-radius: 12px; padding: 10px 12px; color: #fff; background: var(--slate); cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  button.green { background: var(--green); } button.red { background: var(--red); } button.main { background: var(--main); }
+  header button { background: rgba(255,255,255,.18); box-shadow: none; }
+  .row { display: flex; gap: 6px; margin: 6px 0; } .row > * { flex: 1; }
+  h2 { font-size: 22px; margin: 8px 0; cursor: pointer; }
+  h3 { color: var(--slate); font-size: 15px; margin: 20px 0 6px; text-transform: uppercase; letter-spacing: .05em; }
+  .card { background: #fff; border-radius: 14px; padding: 10px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .card.muted { opacity: .55; }
+  .card b { display: block; margin-bottom: 4px; }
+  canvas.wave { width: 100%; height: 64px; display: block; border-radius: 6px; touch-action: pan-y; cursor: text; }
+  .hint { color: var(--slate); font-size: 13px; }
+  input[type=range] { width: 100%; }
+  dialog { border: 0; border-radius: 16px; max-width: 640px; width: 94vw; padding: 18px; }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  .grid { position: relative; }
+  .grid .line { display: flex; align-items: center; margin: 3px 0; }
+  .grid .lab { width: 80px; font-size: 13px; cursor: pointer; }
+  .grid .cell { flex: 1; height: 32px; margin: 1px; cursor: pointer; }
+  .grid .cell.g { margin-left: 4px; }
+  .head { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--red); display: none; pointer-events: none; }
+  .menu { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .menu[hidden] { display: none; }
+  #status { font-size: 13px; opacity: .85; margin-right: 10px; }
+  label.f { display: block; margin-top: 10px; }
+  input[type=text], input[type=password], input[type=url] { width: 100%; padding: 8px; font: inherit; margin-top: 4px; }
+</style>
+</head>
+<body>
+<header><h1>SoundClaude</h1><span id="status"></span><button id="metro">♩ Metronom: aus</button></header>
+<main id="app"></main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

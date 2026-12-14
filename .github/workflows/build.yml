@@ -29,4 +29,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk soundclaude.apk
-          gh release create "v1.0.${{ github.run_number }}" soundclaude.apk --repo "${{ github.repository }}" --title "SoundClaude 1.0.${{ github.run_number }}" --notes "Debug-APK, automatisch gebaut"
+          (cd web && zip -q ../soundclaude-web.zip index.html app.js engine.js)
+          gh release create "v1.0.${{ github.run_number }}" soundclaude.apk soundclaude-web.zip --repo "${{ github.repository }}" --title "SoundClaude 1.0.${{ github.run_number }}" --notes "App (APK) und Web-Version (ZIP), automatisch gebaut"
+      # Web-Version per FTPS auf den Webspace laden – nur wenn die Secrets FTP_HOST, FTP_USER, FTP_PASSWORD, FTP_DIR gesetzt sind
+      - name: Web-Version hochladen
+        if: github.ref == 'refs/heads/main' && env.FTP_HOST != ''
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_DIR }}
+        run: |
+          for f in index.html app.js engine.js; do
+            curl -sS --ssl-reqd --ftp-create-dirs -T "web/$f" --user "$FTP_USER:$FTP_PASSWORD" "ftp://$FTP_HOST/$FTP_DIR/$f"
+          done
