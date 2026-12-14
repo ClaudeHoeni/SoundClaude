@@ -170,7 +170,7 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
         val k1 = min(t.bars * STEPS - 1, floor((pos + frames - 1 - st) / sf).toInt())
         for (k in k0..k1) {
             val at = st + (k * sf).toLong()
-            for (d in 0 until t.rows()) if (t.steps[d][k % STEPS]) add(sounds[d], at, pos, out, frames)
+            for (d in 0 until t.rows()) if (t.steps[d][k % t.steps[d].size]) add(sounds[d], at, pos, out, frames)
         }
     }
 

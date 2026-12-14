@@ -8,6 +8,7 @@ const val RATE = 44100
 const val STEPS = 16 // Kästchen pro Takt (Sechzehntel)
 const val TRACKS = 12
 const val ROWS = 10  // Raster-Zeilen: Melodie nutzt alle, Schlagzeug die ersten 6
+const val MAX_PAT = 8 // Muster höchstens 8 Takte lang
 
 enum class Kind { EMPTY, AUDIO, DRUMS, MELODY }
 
@@ -33,6 +34,13 @@ class Track(var name: String) {
     var fadeOut = 0L      // Ausblenden am Ende, in Frames
     var note = ""         // Beschriftung
     var steps = Array(ROWS) { BooleanArray(STEPS) }
+
+    /** Länge des Musters in Takten (1–8); es wiederholt sich, bis „bars“ Takte gespielt sind. */
+    fun patBars() = steps[0].size / STEPS
+    fun setPatBars(n: Int) { // längeres Muster: vorhandenes wird wiederholt
+        val len = n.coerceIn(1, MAX_PAT) * STEPS
+        steps = Array(ROWS) { r -> BooleanArray(len) { k -> steps[r][k % steps[r].size] } }
+    }
 
     fun rows() = if (kind == Kind.MELODY) ROWS else Drums.NAMES.size
     fun sounds() = if (kind == Kind.MELODY) Synth.notes(instr) else Drums.SOUNDS
@@ -86,8 +94,11 @@ class Song(var name: String) {
                     j.optJSONArray("gains")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { gains += doubleArrayOf(it.getDouble(0), it.getDouble(1), it.getDouble(2)) } }
                     instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()
                     val s = j.optJSONArray("steps")
-                    if (s != null) for (r in 0 until minOf(s.length(), steps.size))
-                        s.getString(r).forEachIndexed { k, c -> if (k < STEPS) steps[r][k] = c == 'x' }
+                    if (s != null) {
+                        val longest = (0 until s.length()).maxOfOrNull { s.getString(it).length } ?: STEPS
+                        steps = Array(ROWS) { BooleanArray(((longest + STEPS - 1) / STEPS).coerceIn(1, MAX_PAT) * STEPS) }
+                        for (r in 0 until minOf(s.length(), steps.size)) s.getString(r).forEachIndexed { k, c -> if (k < steps[r].size) steps[r][k] = c == 'x' }
+                    }
                 }
             }
         }

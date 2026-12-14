@@ -53,7 +53,7 @@ object Drums {
 
     fun preset(t: Track, name: String) {
         val rows = (if (t.kind == Kind.MELODY) Synth.PRESETS else PRESETS)[name] ?: return
-        for (r in t.steps.indices) for (k in 0 until STEPS) t.steps[r][k] = rows.getOrNull(r)?.getOrNull(k) == 'x'
+        t.steps = Array(ROWS) { r -> BooleanArray(STEPS) { k -> rows.getOrNull(r)?.getOrNull(k) == 'x' } }
     }
 }
 

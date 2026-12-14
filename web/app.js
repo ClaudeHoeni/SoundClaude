@@ -11,7 +11,7 @@ const setPref = (k, v) => { try { LS.setItem('sc.' + k, JSON.stringify(v)); } ca
 
 let cloud = null, songId = null, song = null, baseRev = 0, uploaded = new Set();
 let undo = [], redo = [], seekPos = 0, songLength = 0;
-let player = null, rec = null, recTrack = -1, recFrom = 0, recCount = 0;
+let player = null, rec = null, recTrack = -1, recFrom = 0, recCount = 0, humTrack = -1;
 const peaks = new Map(); // Schlüssel aus Spurzustand -> Float32Array
 let metronome = pref('metronome', false);
 let lib = null, libList = [];
@@ -132,7 +132,9 @@ function refresh() {
       btn('🎤  Mit Mikrofon aufnehmen', 'red', () => record(free)),
       btn('📂  Datei importieren (Audio oder Video)', '', () => pickImport(free)),
       btn('🥁  Schlagzeug programmieren', 'main', () => newPattern(free, 'DRUMS', 'Rock')),
-      btn('🎹  Melodie programmieren', 'main', () => newPattern(free, 'MELODY', 'Kleine Melodie')));
+      btn('🎹  Melodie programmieren', 'main', () => newPattern(free, 'MELODY', 'Kleine Melodie')),
+      btn('🎵  Melodie summen (wird zu Tönen im Raster)', 'red', () => hum(free)),
+      btn('🎸  Begleitung erzeugen (Akkorde + Bass)', 'main', accompanimentDialog));
     const nb = btn(`＋  Neue Spur  (${nFree} frei)  ▾`, 'main', () => { menu.hidden = !menu.hidden; });
     dropSound(nb, () => seekPos, -1);
     tracks.append(nb, menu);
@@ -749,9 +751,10 @@ function stopAll() {
   player?.stop(); player = null;
   if (rec) {
     const { chunks, rate } = rec.finish(); rec = null;
-    const i = recTrack; recTrack = -1;
+    const i = recTrack, wasHum = humTrack === i; recTrack = -1; humTrack = -1;
     const all = new Float32Array(chunks.reduce((a, c) => a + c.length, 0)); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
     const pcm = E.resample(E.toInt16(all), rate);
+    if (pcm.length > recCount + RATE / 10 && wasHum) return humToMelody(i, pcm, recCount + Math.trunc(pref('latency', 120) * RATE / 1000));
     if (pcm.length > recCount + RATE / 10) {
       const name = `a${Date.now()}.pcm`; cloud.pcm.set(name, pcm);
       change(() => Object.assign(song.tracks[i], { kind: 'AUDIO', file: name, start: recFrom, cutEnd: 0,
@@ -760,6 +763,30 @@ function stopAll() {
     }
   }
   if (song) refresh();
+}
+
+/** Summen: Aufnahme mit Vorzähler, danach Melodie-Spur daraus. */
+function hum(i) { if (busy()) return; humTrack = i; startRecording(i); status('Nach dem Vorzähler summen oder „da-da“ singen – dann Stopp (Leertaste)'); }
+function humToMelody(i, pcm, cut) {
+  status('');
+  const sf = E.stepFrames(song), bar = STEPS * sf, startBar = Math.floor(recFrom / bar);
+  const rows = E.humToSteps(pcm, Math.round(startBar * bar - recFrom + cut), sf);
+  if (!rows) { refresh(); return alert('Keine Melodie erkannt – bitte lauter und deutlicher summen.'); }
+  change(() => Object.assign(song.tracks[i], E.newTrack('Gesummte Melodie'), { kind: 'MELODY', instr: 0, steps: rows, startBar, bars: rows[0].length / STEPS }));
+}
+
+/** Begleitung: Stimmung wählen -> Akkorde + Bass als 2 neue Melodie-Spuren. */
+function accompanimentDialog() {
+  const free = song.tracks.map((t, i) => i).filter(i => song.tracks[i].kind === 'EMPTY');
+  if (free.length < 2) return alert('Für die Begleitung müssen 2 Spuren frei sein');
+  const d = dialog('Begleitung – welche Stimmung?', h('div', { class: 'menu' }, Object.keys(E.STYLES).map(st => btn(st, '', () => {
+    d.close();
+    const { chords, bass } = E.accompaniment(st), bar = STEPS * E.stepFrames(song), total = Math.max(8, Math.ceil(songLength / bar / 4) * 4);
+    change(() => {
+      Object.assign(song.tracks[free[0]], E.newTrack(`Akkorde (${st})`), { kind: 'MELODY', instr: st === 'Rockig' ? 2 : 0, steps: chords, bars: total, vol: 0.55 });
+      Object.assign(song.tracks[free[1]], E.newTrack(`Bass (${st})`), { kind: 'MELODY', instr: 1, steps: bass, bars: total, vol: 0.8 });
+    });
+  }))), [['Abbrechen', '', null]]);
 }
 
 // ---------- Import ----------
@@ -855,10 +882,12 @@ function patternEditor(i, undoPoint = true) {
   if (undoPoint) snapshot();
   const t = song.tracks[i], melody = t.kind === 'MELODY';
   const grid = h('div', { class: 'grid' }), headEl = h('div', { class: 'head' }), cells = [];
-  const paint = () => cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, k) ? 'var(--main)' : (Math.floor(k / 4) % 2 ? 'var(--b)' : 'var(--a)'); });
+  let pg = 0; const pageLbl = h('span', { class: 'hint', style: 'align-self:center;text-align:center;flex:1' });
+  const paint = () => { pg = Math.max(0, Math.min(E.patBars(t) - 1, pg)); pageLbl.textContent = `Takt ${pg + 1} / ${E.patBars(t)}`;
+    cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, pg * STEPS + k) ? 'var(--main)' : (Math.floor(k / 4) % 2 ? 'var(--b)' : 'var(--a)'); }); };
   const one = s => { const b = ctx.createBuffer(1, s.length, RATE); b.copyToChannel(s, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start(); };
   let preview = null;
-  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: 1, instr: t.instr, steps: t.steps, vol: 0.8 }); return s; };
+  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: E.patBars(t), instr: t.instr, steps: t.steps, vol: 0.8 }); return s; };
   const restart = () => { if (!preview) return; preview.stop(); const s = pv(); preview = startPreview(s); };
   const startPreview = s => { const m = new E.Mixer(s, new Map()), len = m.length(), d = E.renderAll(m, 0, len), b = ctx.createBuffer(2, len, RATE);
     const l = new Float32Array(len), r = new Float32Array(len); for (let k = 0; k < len; k++) { l[k] = d[2 * k]; r[k] = d[2 * k + 1]; }
@@ -869,7 +898,7 @@ function patternEditor(i, undoPoint = true) {
     const lab = melody ? (r === 0 ? `▲ ${ROWS - r}` : r === ROWS - 1 ? `▼ ${ROWS - r}` : `${ROWS - r}`) : E.DRUM_NAMES[r];
     const line = h('div', { class: 'line' }, h('span', { class: 'lab', onclick: () => one(E.soundsOf(t)[r]) }, lab));
     for (let k = 0; k < STEPS; k++) {
-      const c = h('div', { class: 'cell' + (k % 4 === 0 ? ' g' : ''), onclick: () => { E.setStep(t, r, k, !E.stepOn(t, r, k)); paint(); restart(); } });
+      const c = h('div', { class: 'cell' + (k % 4 === 0 ? ' g' : ''), onclick: () => { const x = pg * STEPS + k; E.setStep(t, r, x, !E.stepOn(t, r, x)); paint(); restart(); } });
       cells.push([c, r, k]); line.append(c);
     }
     grid.append(line);
@@ -878,7 +907,9 @@ function patternEditor(i, undoPoint = true) {
   let rafP = 0;
   const follow = () => {
     if (!preview) { headEl.style.display = 'none'; return; }
-    const x = preview.phase() / E.stepFrames(song), k = Math.min(STEPS - 1, Math.floor(x)), c = cells[k][0];
+    const all = preview.phase() / E.stepFrames(song);
+    if (Math.floor(all / STEPS) !== pg) { headEl.style.display = 'none'; rafP = requestAnimationFrame(follow); return; }
+    const x = all - pg * STEPS, k = Math.min(STEPS - 1, Math.floor(x)), c = cells[k][0];
     headEl.style.left = (c.offsetLeft + (x - k) * c.offsetWidth - 1) + 'px'; headEl.style.display = 'block';
     rafP = requestAnimationFrame(follow);
   };
@@ -888,12 +919,17 @@ function patternEditor(i, undoPoint = true) {
   });
   const presetB = btn('Vorlage', 'main', () => {
     const names = Object.keys(melody ? E.MELODY_PRESETS : E.DRUM_PRESETS);
-    const d = dialog('Vorlage wählen', h('div', { class: 'menu' }, names.map(n => btn(n, '', () => { E.preset(t, n); paint(); restart(); d.close(); }))), [['Abbrechen', '', null]]);
+    const d = dialog('Vorlage wählen', h('div', { class: 'menu' }, names.map(n => btn(n, '', () => { E.preset(t, n); lenB.textContent = 'Länge: 1 Takt(e)'; paint(); restart(); d.close(); }))), [['Abbrechen', '', null]]);
+  });
+  const lenB = btn(`Länge: ${E.patBars(t)} Takt(e)`, '', () => {
+    const d2 = dialog('Muster-Länge', h('div', { class: 'menu' }, [1, 2, 4, 8].map(n => btn(`${n} Takt${n > 1 ? 'e' : ''}`, '', () => {
+      E.setPatBars(t, n); if (t.bars < n) t.bars = n; lenB.textContent = `Länge: ${n} Takt(e)`; paint(); restart(); d2.close(); }))), [['Abbrechen', '', null]]);
   });
   const instrB = melody ? btn('🎹 ' + E.INSTR[t.instr], '', () => { t.instr = (t.instr + 1) % E.INSTR.length; instrB.textContent = '🎹 ' + E.INSTR[t.instr]; restart(); }) : null;
   const body = h('div', {}, h('p', { class: 'hint' }, melody
     ? 'Jede Zeile ist ein Ton: oben hoch, unten tief. Alle Töne passen zueinander – falsch geht nicht. 16 Kästchen = 1 Takt. Auf die Zeilennummer klicken = Ton anhören.'
     : 'Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die Zählzeiten 1-2-3-4. Auf den Namen klicken = Klang anhören.'),
+    h('div', { class: 'row' }, btn('◀', '', () => { pg--; paint(); }), pageLbl, btn('▶', '', () => { pg++; paint(); }), lenB),
     grid, h('div', { class: 'row' }, playB, presetB, instrB));
   const d = dialog((melody ? 'Melodie – ' : 'Schlagzeug – ') + t.name, body, [['Fertig', 'main', null]]);
   d.addEventListener('close', () => { cancelAnimationFrame(rafP); preview?.stop(); preview = null; changed(); refresh(); });

@@ -32,6 +32,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -357,10 +358,13 @@ class MainActivity : Activity() {
                     menu.add(0, 2, 2, "🥁  Schlagzeug programmieren")
                     menu.add(0, 3, 3, "🎹  Melodie programmieren")
                     menu.add(0, 4, 4, "📚  Aus der Bibliothek")
+                    menu.add(0, 5, 5, "🎵  Melodie summen (wird zu Tönen im Raster)")
+                    menu.add(0, 6, 6, "🎸  Begleitung erzeugen (Akkorde + Bass)")
                     setOnMenuItemClickListener {
                         when (it.itemId) {
                             0 -> record(free); 1 -> pickImport(free)
                             2 -> newPattern(free, Kind.DRUMS, "Rock"); 3 -> newPattern(free, Kind.MELODY, "Kleine Melodie")
+                            5 -> hum(free); 6 -> accompanimentDialog()
                             else -> libraryDialog(free)
                         }
                         true
@@ -551,6 +555,51 @@ class MainActivity : Activity() {
     private fun countIn() = prefs().getBoolean("countIn", true)
     private fun playAlong() = prefs().getBoolean("playAlong", false)
 
+    private var humTrack = -1
+
+    /** Summen: wie eine Mikrofon-Aufnahme (mit Vorzähler), danach wird daraus eine Melodie-Spur. */
+    private fun hum(i: Int) {
+        if (busy()) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); return
+        }
+        humTrack = i
+        startRecording(i)
+        toast("Nach dem Vorzähler die Melodie summen oder auf „da-da“ singen, deutlich und nicht zu leise. Dann Stopp.")
+    }
+
+    /** Begleitung: Stimmung wählen -> 2 neue Melodie-Spuren (Akkorde + Bass), so lang wie der Song (mind. 8 Takte). */
+    private fun accompanimentDialog() {
+        val free = song.tracks.indices.filter { song.tracks[it].kind == Kind.EMPTY }
+        if (free.size < 2) { toast("Für die Begleitung müssen 2 Spuren frei sein"); return }
+        val names = Accomp.STYLES.keys.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Begleitung – welche Stimmung?").setItems(names) { _, w ->
+            val (ch, bs) = Accomp.make(names[w])
+            val bar = STEPS * song.stepFrames()
+            val total = max(8, ((songLength / bar).toInt() + 3) / 4 * 4)
+            change {
+                song.tracks[free[0]].apply { clear(); kind = Kind.MELODY; name = "Akkorde (${names[w]})"; instr = if (names[w] == "Rockig") 2 else 0; steps = ch; bars = total; vol = 0.55f }
+                song.tracks[free[1]].apply { clear(); kind = Kind.MELODY; name = "Bass (${names[w]})"; instr = 1; steps = bs; bars = total; vol = 0.8f }
+            }
+            toast("Begleitung eingefügt – im Raster änderbar, Lautstärke im Mischpult")
+        }.show().lined()
+    }
+
+    private fun humToMelody(i: Int, cut: Long) {
+        val pcm = readPcm(tmpFile()); tmpFile().delete()
+        val sf = song.stepFrames(); val bar = STEPS * sf
+        val startBar = floor(recFrom / bar).toInt()
+        val grid0 = (startBar * bar - recFrom + cut).toLong() // Stelle in der Aufnahme, an der dieser Takt beginnt
+        val rows = Hum.toSteps(pcm, grid0, sf)
+        if (rows == null) { toast("Keine Melodie erkannt – bitte lauter und deutlicher summen"); return }
+        change {
+            song.tracks[i].apply {
+                clear(); kind = Kind.MELODY; name = "Gesummte Melodie"; instr = 0; steps = rows; this.startBar = startBar; bars = patBars()
+            }
+        }
+        toast("Melodie erkannt ✓ – im Raster kannst du Töne verschieben und das Instrument wechseln")
+    }
+
     private fun startRecording(i: Int, capture: android.media.projection.MediaProjection? = null) {
         val r = try { Recorder(tmpFile(), capture) } catch (e: Exception) { stopService(Intent(this, CaptureService::class.java)); toast("${e.message}"); return }
         if (capture != null) toast("Nimmt den Handy-Ton auf – jetzt die andere App abspielen lassen. Manche Apps (z. B. mit Kopierschutz) sperren das.")
@@ -575,7 +624,10 @@ class MainActivity : Activity() {
             if (r.fromPhone) stopService(Intent(this, CaptureService::class.java))
             val i = recTrack
             recTrack = -1
-            if (r.frames > recCount + RATE / 10) {
+            val wasHum = humTrack == i; humTrack = -1
+            if (r.frames > recCount + RATE / 10 && wasHum) {
+                humToMelody(i, recCount + latency().toLong() * RATE / 1000)
+            } else if (r.frames > recCount + RATE / 10) {
                 snapshot()
                 val t = song.tracks[i]
                 val name = "a${System.currentTimeMillis()}.pcm"
@@ -1121,7 +1173,13 @@ class MainActivity : Activity() {
         else "Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die 4 Zählzeiten (1-2-3-4). Volle Kästchen spielen. Auf den Namen tippen = Klang anhören."))
         val cells = ArrayList<Triple<View, Int, Int>>()
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun paint() = cells.forEach { (v, r, k) -> v.setBackgroundColor(if (t.steps[r][k]) C.MAIN else if (k / 4 % 2 == 0) C.CELL_A else C.CELL_B) }
+        var pg = 0 // angezeigter Takt des Musters
+        lateinit var pageLbl: TextView
+        fun paint() {
+            pg = pg.coerceIn(0, t.patBars() - 1)
+            pageLbl.text = "Takt ${pg + 1} / ${t.patBars()}"
+            cells.forEach { (v, r, k) -> v.setBackgroundColor(if (t.steps[r][pg * STEPS + k]) C.MAIN else if (k / 4 % 2 == 0) C.CELL_A else C.CELL_B) }
+        }
         for (r in 0 until t.rows()) {
             val label = if (melody) (if (r == 0) "▲ ${ROWS - r}" else if (r == ROWS - 1) "▼ ${ROWS - r}" else "${ROWS - r}") else Drums.NAMES[r]
             val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -1129,12 +1187,25 @@ class MainActivity : Activity() {
                 text = label; textSize = 12f; setTextColor(C.TEXT); setOnClickListener { playOnce(t.sounds()[r]) }
             }, LinearLayout.LayoutParams(dp(if (melody) 34 else 62), WRAP_CONTENT))
             for (k in 0 until STEPS) {
-                val v = View(this).apply { setOnClickListener { t.steps[r][k] = !t.steps[r][k]; paint() } }
+                val v = View(this).apply { setOnClickListener { val x = pg * STEPS + k; t.steps[r][x] = !t.steps[r][x]; paint() } }
                 line.addView(v, LinearLayout.LayoutParams(0, dp(if (melody) 28 else 34), 1f).apply { setMargins(if (k % 4 == 0) dp(3) else dp(1), dp(1), dp(1), dp(1)) })
                 cells += Triple(v, r, k)
             }
             grid.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
         }
+        // Musterlänge (1–8 Takte) und Blättern
+        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = t.patBars(); instr = t.instr; steps = t.steps } }
+        pageLbl = TextView(this).apply { setTextColor(C.TEXT); gravity = Gravity.CENTER; textSize = 14f }
+        lateinit var lenBtn: Button
+        lenBtn = small("Länge: ${t.patBars()} ▾", C.SLATE) {
+            val opts = intArrayOf(1, 2, 4, 8)
+            AlertDialog.Builder(this).setTitle("Muster-Länge in Takten").setItems(opts.map { "$it Takt" + if (it > 1) "e" else "" }.toTypedArray()) { _, w ->
+                t.setPatBars(opts[w]); pv.tracks[0].steps = t.steps; pv.tracks[0].bars = t.patBars()
+                if (t.bars < t.patBars()) t.bars = t.patBars()
+                lenBtn.text = "Länge: ${t.patBars()} ▾"; paint()
+            }.show().lined()
+        }
+        box.addView(row(small("◀", C.SLATE) { pg--; paint() }, pageLbl, small("▶", C.SLATE) { pg++; paint() }, lenBtn))
         paint()
         // roter Strich über dem Raster = Stelle, die gerade zu hören ist (wie bei den Wellenformen)
         val headLine = View(this).apply { setBackgroundColor(C.RED); visibility = View.GONE }
@@ -1146,7 +1217,9 @@ class MainActivity : Activity() {
         val follow = object : Runnable {
             override fun run() {
                 val p = preview ?: run { headLine.visibility = View.GONE; return }
-                val x = Math.floorMod(p.heard(), (STEPS * sf).toLong()) / sf
+                val all = Math.floorMod(p.heard(), (t.patBars() * STEPS * sf).toLong()) / sf
+                if (all.toInt() / STEPS != pg) { headLine.visibility = View.GONE; ui.postDelayed(this, 30); return }
+                val x = all - pg * STEPS
                 val k = x.toInt().coerceIn(0, STEPS - 1)
                 val c = cells[k].first // Zeile 0, Kästchen k
                 headLine.translationX = (c.parent as View).left + c.left + (x - k).toFloat() * c.width - dp(1)
@@ -1154,8 +1227,7 @@ class MainActivity : Activity() {
                 ui.postDelayed(this, 30)
             }
         }
-        // Vorschau: nur dieses Muster, 1 Takt in Schleife; teilt sich steps -> Änderungen sofort hörbar
-        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = 1; instr = t.instr; steps = t.steps } }
+        // Vorschau (pv oben): nur dieses Muster in Schleife; teilt sich steps -> Änderungen sofort hörbar
         lateinit var playBtn: Button
         playBtn = small("▶ Anhören", C.GREEN) {
             val p = preview
@@ -1166,7 +1238,9 @@ class MainActivity : Activity() {
         }
         val presetBtn = small("Vorlage", C.MAIN) {
             val names = (if (melody) Synth.PRESETS else Drums.PRESETS).keys.toTypedArray()
-            AlertDialog.Builder(this).setTitle("Vorlage wählen").setItems(names) { _, w -> Drums.preset(t, names[w]); paint() }.show()
+            AlertDialog.Builder(this).setTitle("Vorlage wählen").setItems(names) { _, w ->
+                Drums.preset(t, names[w]); pv.tracks[0].steps = t.steps; pv.tracks[0].bars = 1; lenBtn.text = "Länge: 1 ▾"; paint()
+            }.show()
         }
         if (melody) {
             lateinit var instrBtn: Button

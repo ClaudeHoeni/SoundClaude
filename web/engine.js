@@ -16,13 +16,18 @@ export function parseSong(text) {
   (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
     const t = Object.assign(s.tracks[i], j);
     t.holes = j.holes || []; t.gains = j.gains || [];
-    t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(STEPS, '.').slice(0, STEPS));
+    const len = Math.min(MAX_PAT, Math.max(1, Math.ceil(Math.max(0, ...(j.steps || []).map(x => x.length)) / STEPS))) * STEPS; // mehrtaktige Muster
+    t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(len, '.').slice(0, len));
     if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
   });
   return s;
 }
 export const songJson = s => JSON.stringify(s);
 export const stepOn = (t, r, k) => t.steps[r][k] === 'x';
+export const MAX_PAT = 8; // Muster höchstens 8 Takte
+export const patBars = t => t.steps[0].length / STEPS;
+/** Muster auf n Takte bringen; Vorhandenes wird wiederholt. */
+export function setPatBars(t, n) { const len = Math.min(MAX_PAT, Math.max(1, n)) * STEPS; t.steps = t.steps.map(row => Array.from({ length: len }, (_, k) => row[k % row.length]).join('')); }
 export function setStep(t, r, k, on) { const row = t.steps[r]; t.steps[r] = row.slice(0, k) + (on ? 'x' : '.') + row.slice(k + 1); }
 export const stepFrames = s => RATE * 60 / s.bpm / 4;
 export const rowsOf = t => t.kind === 'MELODY' ? ROWS : DRUM_NAMES.length;
@@ -173,7 +178,7 @@ export class Mixer {
     const k0 = Math.max(0, Math.floor((pos - st - maxLen) / sf)), k1 = Math.min(t.bars * STEPS - 1, Math.floor((pos + frames - 1 - st) / sf));
     for (let k = k0; k <= k1; k++) {
       const at = st + Math.trunc(k * sf);
-      for (let d = 0; d < rowsOf(t); d++) if (stepOn(t, d, k % STEPS)) add(sounds[d], at, pos, out, frames);
+      for (let d = 0; d < rowsOf(t); d++) if (stepOn(t, d, k % t.steps[d].length)) add(sounds[d], at, pos, out, frames);
     }
   }
 }
@@ -530,4 +535,72 @@ export function stretch(src, factor) {
 export function tempoPitch(src, tempo, semis) {
   const q = 2 ** (semis / 12), shifted = semis ? resampleTo(src, Math.floor(src.length / q)) : src;
   return stretch(shifted, Math.floor(src.length / tempo) / Math.max(1, shifted.length));
+}
+
+// ---------- Summen → Melodie (gleiche Rechnung wie Hum.kt) ----------
+/** Grundton eines Ausschnitts (YIN, 70–1000 Hz); null, wenn nicht klar tonal. */
+export function pitchOf(pcm, from, n) {
+  const W = Math.min(n, 2048), maxLag = Math.floor(RATE / 70), minLag = Math.floor(RATE / 1000);
+  if (from < 0 || from + W + maxLag > pcm.length || W < maxLag) return null;
+  const d = new Float64Array(maxLag + 1);
+  for (let lag = minLag; lag <= maxLag; lag++) { let s = 0; for (let i = 0; i < W - maxLag; i += 2) { const x = pcm[from + i] - pcm[from + i + lag]; s += x * x; } d[lag] = s; }
+  let run = 0, best = -1;
+  for (let lag = 1; lag <= maxLag; lag++) { if (lag < minLag) { d[lag] = Infinity; continue; } run += d[lag]; const v = d[lag] * lag / (run || 1); d[lag] = v; } // normiert (YIN)
+  for (let lag = minLag + 1; lag < maxLag; lag++) if (d[lag] < 0.2 && d[lag] <= d[lag + 1]) { best = lag; break; }
+  if (best < 0) return null;
+  const a = d[best - 1], b = d[best], c = d[best + 1], sh = (a - c) / (2 * (a - 2 * b + c) || 1); // genauer zwischen zwei Abständen
+  return RATE / (best + (Math.abs(sh) < 1 ? sh : 0));
+}
+/** Melodie-Zeile (0 = höchster Ton) für alle Tonhöhen in Halbtönen über C4, auf die 10 Töne der Tonleiter. */
+const ROW_SEMI = Array.from({ length: ROWS }, (_, r) => { const idx = ROWS - 1 - r; return SCALE[idx % 5] + 12 * Math.floor(idx / 5); });
+/**
+ * Gesummte Aufnahme in Rasterzeilen umrechnen. grid0 = Index in pcm, an dem Takt 1 beginnt (darf negativ sein), sf = Frames je Sechzehntel.
+ * Rückgabe: Zeilen als 'x.'-Strings (mehrere Takte), oder null wenn nichts Tonales erkannt.
+ */
+export function humToSteps(pcm, grid0, sf) {
+  const nSteps = Math.min(MAX_PAT * STEPS, Math.ceil((pcm.length - grid0) / sf));
+  const semis = [], energy = [];
+  for (let k = 0; k < nSteps; k++) {
+    const a = Math.floor(grid0 + k * sf), n = Math.floor(sf);
+    let e = 0; for (let i = Math.max(0, a); i < Math.min(pcm.length, a + n); i++) e += pcm[i] * pcm[i];
+    energy.push(Math.sqrt(e / Math.max(1, n)));
+    const f = pitchOf(pcm, a + Math.floor(n / 4), n);
+    semis.push(f ? 12 * Math.log2(f / 261.63) : null);
+  }
+  const loud = Math.max(...energy), voiced = semis.map((s, k) => s !== null && energy[k] > 0.15 * loud);
+  const sung = semis.filter((s, k) => voiced[k]).sort((a, b) => a - b);
+  if (sung.length < 2) return null;
+  const shift = 12 * Math.round((sung[Math.floor(sung.length / 2)] - 9) / 12); // Oktave so wählen, dass die Mitte der Melodie in die Mitte des Rasters fällt
+  const rowOf = s => ROW_SEMI.reduce((best, v, r) => Math.abs(v - (s - shift)) < Math.abs(ROW_SEMI[best] - (s - shift)) ? r : best, 0);
+  const bars = Math.max(1, Math.min(MAX_PAT, 2 ** Math.ceil(Math.log2(Math.ceil(nSteps / STEPS))))), len = bars * STEPS;
+  const rows = Array.from({ length: ROWS }, () => Array(len).fill('.'));
+  let prev = -1;
+  for (let k = 0; k < nSteps; k++) {
+    if (!voiced[k]) { prev = -1; continue; }
+    const r = rowOf(semis[k]);
+    if (r !== prev) rows[r][k] = 'x'; // neuer Ton: anschlagen; gleich bleibender Ton klingt weiter
+    prev = r;
+  }
+  return rows.map(r => r.join(''));
+}
+
+// ---------- Begleitung auf Knopfdruck (gleich wie Accomp.kt) ----------
+// Akkorde aus Tönen der Tonleiter C D E G A (idx 0 = tiefstes C … 9 = höchstes A); je Takt einer.
+const CHORDS = { C: [0, 2, 3, 5], Am: [4, 5, 7], G: [3, 6, 8], Em: [2, 3, 7], Dm: [1, 4, 6] };
+const ROOT = { C: 0, Am: 4, G: 3, Em: 2, Dm: 1 };
+export const STYLES = {
+  'Fröhlich': { prog: ['C', 'G', 'Am', 'Em'], chord: [0, 6, 8, 14], bass: [0, 8, 10] },
+  'Traurig': { prog: ['Am', 'Dm', 'Em', 'Am'], chord: [0, 8], bass: [0, 8] },
+  'Ruhig / Ballade': { prog: ['C', 'Am', 'Dm', 'G'], chord: [0], bass: [0, 12] },
+  'Rockig': { prog: ['C', 'C', 'G', 'Am'], chord: [0, 4, 8, 12], bass: [0, 2, 4, 6, 8, 10, 12, 14] },
+};
+/** 4-taktige Muster für Akkorde und Bass: { chords, bass } als Zeilen-Strings. */
+export function accompaniment(style) {
+  const s = STYLES[style], len = 4 * STEPS, row = idx => ROWS - 1 - idx;
+  const chords = Array.from({ length: ROWS }, () => Array(len).fill('.')), bass = Array.from({ length: ROWS }, () => Array(len).fill('.'));
+  s.prog.forEach((c, bar) => {
+    for (const k of s.chord) for (const idx of CHORDS[c]) chords[row(idx)][bar * STEPS + k] = 'x';
+    for (const k of s.bass) bass[row(ROOT[c] + (k % 8 === 4 ? 5 : 0))][bar * STEPS + k] = 'x'; // Bass: Grundton, auf „und“ eine Oktave höher
+  });
+  return { chords: chords.map(r => r.join('')), bass: bass.map(r => r.join('')) };
 }
