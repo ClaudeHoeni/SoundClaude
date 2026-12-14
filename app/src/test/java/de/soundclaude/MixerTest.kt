@@ -11,9 +11,10 @@ import java.nio.file.Files
 class MixerTest {
     private val dir: File = Files.createTempDirectory("sc").toFile()
 
-    /** PCM-Datei mit Werten 0,1,2,… (als 16-Bit-Samples) */
-    private fun ramp(i: Int, n: Int) = audioFile(dir, i).outputStream().use { o ->
-        for (k in 0 until n) { o.write(k and 0xFF); o.write(k shr 8) }
+    /** PCM-Datei mit Werten 0,1,2,… (als 16-Bit-Samples) an Spur t hängen */
+    private fun ramp(t: Track, n: Int) {
+        t.kind = Kind.AUDIO; t.file = "r${t.name}.pcm"
+        File(dir, t.file).outputStream().use { o -> for (k in 0 until n) { o.write(k and 0xFF); o.write(k shr 8) } }
     }
 
     @Test fun drumHitsLandOnSteps() {
@@ -34,9 +35,9 @@ class MixerTest {
     }
 
     @Test fun audioStartCutPan() {
-        ramp(1, 1000)
         val s = Song("t")
-        s.tracks[1].apply { kind = Kind.AUDIO; vol = 1f; pan = 1f; start = 100; cutStart = 10; cutEnd = 90 }
+        ramp(s.tracks[1], 1000)
+        s.tracks[1].apply { vol = 1f; pan = 1f; start = 100; cutStart = 10; cutEnd = 90 }
         val out = FloatArray(20)
         Mixer(s, dir).use { m ->
             assertEquals(100 + 900L, m.length())
@@ -48,9 +49,9 @@ class MixerTest {
     }
 
     @Test fun muteAndSkip() {
-        ramp(0, 100)
         val s = Song("t")
-        s.tracks[0].apply { kind = Kind.AUDIO; vol = 1f }
+        ramp(s.tracks[0], 100)
+        s.tracks[0].vol = 1f
         val out = FloatArray(20)
         Mixer(s, dir, skip = 0).use { assertEquals(0L, it.length()) }
         s.tracks[0].mute = true
@@ -58,9 +59,8 @@ class MixerTest {
     }
 
     @Test fun wavHasRightSizes() {
-        ramp(0, 500)
         val s = Song("t")
-        s.tracks[0].kind = Kind.AUDIO
+        ramp(s.tracks[0], 500)
         val b = ByteArrayOutputStream().also { exportWav(s, dir, it) }.toByteArray()
         assertEquals(44 + 500 * 4, b.size)
         assertEquals("RIFF", String(b, 0, 4))
@@ -77,5 +77,52 @@ class MixerTest {
         assertEquals(Kind.DRUMS, back.tracks[3].kind)
         assertEquals(-0.5f, back.tracks[3].pan, 1e-6f)
         assertTrue(back.tracks[3].steps[0][0] && !back.tracks[3].steps[0][1])
+    }
+
+    @Test fun melodyUsesSynthNotes() {
+        val s = Song("t").apply { bpm = 120 }
+        s.tracks[2].apply { kind = Kind.MELODY; vol = 1f; bars = 1; instr = 1; steps[9][0] = true }
+        val out = FloatArray(200)
+        Mixer(s, dir).use { it.render(0, out, 100) }
+        assertEquals(Synth.notes(1)[9][50], out[100], 1e-6f)
+    }
+
+    @Test fun echoRepeatsAfterThreeSteps() {
+        val s = Song("t").apply { bpm = 120 }
+        s.tracks[0].apply { kind = Kind.DRUMS; vol = 1f; bars = 1; echo = 1f; steps[0][0] = true }
+        val delay = (3 * s.stepFrames()).toInt()
+        val out = FloatArray(2 * (delay + 10))
+        Mixer(s, dir).use { m ->
+            assertEquals((STEPS * s.stepFrames()).toLong() + 2 * RATE, m.length()) // Nachklang
+            m.render(0, out, delay + 10)
+        }
+        // Bassdrum klingt nach 0,5 s fast aus; bei delay+5 kommt das Echo von Sample 5 dazu
+        val direct = Drums.SOUNDS[0][delay + 5]
+        assertEquals(direct + Drums.SOUNDS[0][5], out[2 * (delay + 5)], 1e-5f)
+    }
+
+    @Test fun countInClicksBeforeZero() {
+        val s = Song("t").apply { bpm = 120 }
+        val ci = (STEPS * s.stepFrames()).toLong()
+        val out = FloatArray(20)
+        Mixer(s, dir, countIn = ci).use { m ->
+            m.render(-ci, out, 10)
+            assertEquals(Drums.CLICK_HI[3], out[6], 1e-6f)
+            m.render(0, out, 10) // ab 0 kein Klick mehr
+            assertTrue(out.all { it == 0f })
+        }
+    }
+
+    @Test fun resampleKeepsDuration() {
+        val src = ShortArray(48000) { (it % 100).toShort() }
+        assertEquals(RATE, resample(src, 48000).size)
+        assertTrue(resample(src, RATE) === src)
+    }
+
+    @Test fun oldSongsKeepTheirRecordings() {
+        val o = JSONObject("""{"name":"alt","tracks":[{"kind":"AUDIO"},{"kind":"EMPTY"}]}""")
+        val s = Song.fromJson(o)
+        assertEquals("spur0.pcm", s.tracks[0].file)
+        assertEquals("", s.tracks[1].file)
     }
 }

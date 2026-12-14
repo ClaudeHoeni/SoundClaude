@@ -9,18 +9,21 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Aufnahme von Spur i: rohes PCM, 16 Bit, mono, RATE Hz. */
-fun audioFile(dir: File, i: Int) = File(dir, "spur$i.pcm")
+/** Aufnahmen: rohes PCM, 16 Bit, mono, RATE Hz. */
+fun audioFile(dir: File, t: Track) = File(dir, t.file)
 
 fun toPcm16(f: Float): Short = (f.coerceIn(-1f, 1f) * 32767).toInt().toShort()
 
-/** Mischt alle Spuren blockweise; liest Aufnahmen direkt aus den Dateien (12 Spuren passen nicht in den RAM). */
-class Mixer(private val song: Song, dir: File, skip: Int = -1) : Closeable {
-    private val files = song.tracks.indices.map { i ->
-        val f = audioFile(dir, i)
-        if (i != skip && song.tracks[i].kind == Kind.AUDIO && f.exists()) RandomAccessFile(f, "r") else null
+/** Mischt alle Spuren blockweise; liest Aufnahmen direkt aus den Dateien (12 Spuren passen nicht in den RAM).
+ *  countIn > 0: Vorzähler-Klicks im Bereich [-countIn, 0). */
+class Mixer(private val song: Song, dir: File, skip: Int = -1, private val countIn: Long = 0) : Closeable {
+    private val files = song.tracks.mapIndexed { i, t ->
+        val f = audioFile(dir, t)
+        if (i != skip && t.kind == Kind.AUDIO && t.file.isNotEmpty() && f.exists()) RandomAccessFile(f, "r") else null
     }
+    private val fx = song.tracks.map { lazy { TrackFx(song.stepFrames()) } } // nur anlegen, wenn Effekt an
     private var buf = ByteArray(0)
+    private var tmp = FloatArray(0)
 
     private fun audioLen(i: Int): Long {
         val t = song.tracks[i]
@@ -31,11 +34,12 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1) : Closeable {
 
     fun end(i: Int): Long {
         val t = song.tracks[i]
-        return when {
+        val e = when {
             t.kind == Kind.AUDIO && files[i] != null -> t.start + audioLen(i)
-            t.kind == Kind.DRUMS -> drumStart(t) + (t.bars * STEPS * song.stepFrames()).toLong()
-            else -> 0L
+            t.kind == Kind.DRUMS || t.kind == Kind.MELODY -> drumStart(t) + (t.bars * STEPS * song.stepFrames()).toLong()
+            else -> return 0L
         }
+        return if (t.echo > 0f || t.hall > 0f) e + 2 * RATE else e // Nachklang der Effekte
     }
 
     fun length(): Long = song.tracks.indices.maxOf { end(it) }
@@ -43,19 +47,43 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1) : Closeable {
     /** Schreibt `frames` Stereo-Frames ab `pos` nach out (L,R,L,R…), Werte etwa -1..1. */
     fun render(pos: Long, out: FloatArray, frames: Int) {
         out.fill(0f, 0, frames * 2)
+        if (tmp.size < frames * 2) tmp = FloatArray(frames * 2)
         song.tracks.forEachIndexed { i, t ->
-            if (t.mute) return@forEachIndexed
+            if (t.mute || t.kind == Kind.EMPTY) return@forEachIndexed
+            tmp.fill(0f, 0, frames * 2)
+            if (t.kind == Kind.AUDIO) audio(i, t, pos, tmp, frames) else pattern(t, pos, tmp, frames)
+            if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
             val l = t.vol * min(1f, 1 - t.pan)
             val r = t.vol * min(1f, 1 + t.pan)
-            when (t.kind) {
-                Kind.AUDIO -> audio(i, t, pos, out, frames, l, r)
-                Kind.DRUMS -> drums(t, pos, out, frames, l, r)
-                Kind.EMPTY -> {}
-            }
+            for (k in 0 until frames) { out[2 * k] += tmp[2 * k] * l; out[2 * k + 1] += tmp[2 * k + 1] * r }
+        }
+        if (pos < 0) clicks(pos, out, frames)
+    }
+
+    private fun clicks(pos: Long, out: FloatArray, frames: Int) {
+        val beat = 4 * song.stepFrames()
+        var b = 0
+        while (true) {
+            val at = -countIn + (b * beat).toLong()
+            if (at >= 0 || at >= pos + frames) break
+            add(if (b % 4 == 0) Drums.CLICK_HI else Drums.CLICK_LO, at, pos, out, frames)
+            b++
         }
     }
 
-    private fun audio(i: Int, t: Track, pos: Long, out: FloatArray, frames: Int, l: Float, r: Float) {
+    /** Klang s ab Frame `at` mono in out einmischen, soweit er in den Block fällt. */
+    private fun add(s: FloatArray, at: Long, pos: Long, out: FloatArray, frames: Int) {
+        val a = max(pos, at)
+        val b = min(pos + frames, at + s.size)
+        for (x in a until b) {
+            val v = s[(x - at).toInt()]
+            val o = (x - pos).toInt()
+            out[2 * o] += v
+            out[2 * o + 1] += v
+        }
+    }
+
+    private fun audio(i: Int, t: Track, pos: Long, out: FloatArray, frames: Int) {
         val f = files[i] ?: return
         val from = max(pos, t.start)
         val to = min(pos + frames, t.start + audioLen(i))
@@ -67,35 +95,77 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1) : Closeable {
         val o = (from - pos).toInt()
         for (k in 0 until n) {
             val s = ((buf[2 * k].toInt() and 0xFF) or (buf[2 * k + 1].toInt() shl 8)) / 32768f
-            out[2 * (o + k)] += s * l
-            out[2 * (o + k) + 1] += s * r
+            out[2 * (o + k)] += s
+            out[2 * (o + k) + 1] += s
         }
     }
 
-    private fun drums(t: Track, pos: Long, out: FloatArray, frames: Int, l: Float, r: Float) {
+    private fun pattern(t: Track, pos: Long, out: FloatArray, frames: Int) {
         val sf = song.stepFrames()
         val st = drumStart(t)
-        val maxLen = Drums.SOUNDS.maxOf { it.size }
+        val sounds = t.sounds()
+        val maxLen = sounds.maxOf { it.size }
         val k0 = max(0, floor((pos - st - maxLen) / sf).toInt())
         val k1 = min(t.bars * STEPS - 1, floor((pos + frames - 1 - st) / sf).toInt())
         for (k in k0..k1) {
             val at = st + (k * sf).toLong()
-            for (d in Drums.SOUNDS.indices) {
-                if (!t.steps[d][k % STEPS]) continue
-                val s = Drums.SOUNDS[d]
-                val a = max(pos, at)
-                val b = min(pos + frames, at + s.size)
-                for (x in a until b) {
-                    val v = s[(x - at).toInt()]
-                    val o = (x - pos).toInt()
-                    out[2 * o] += v * l
-                    out[2 * o + 1] += v * r
-                }
-            }
+            for (d in 0 until t.rows()) if (t.steps[d][k % STEPS]) add(sounds[d], at, pos, out, frames)
         }
     }
 
     override fun close() = files.forEach { it?.close() }
+}
+
+/** Echo (im Takt: 3 Sechzehntel) und Hall (einfacher Schroeder-Hall) einer Spur; hält Zustand zwischen Blöcken. */
+private class TrackFx(stepFrames: Double) {
+    private val echo = FloatArray(max(2, (3 * stepFrames).toInt() * 2))
+    private var ep = 0
+    private val combs = intArrayOf(1116, 1188, 1277, 1356).map { FloatArray(it) }
+    private val ci = IntArray(4)
+    private val aps = intArrayOf(556, 441).map { FloatArray(it) }
+    private val ai = IntArray(2)
+
+    fun process(t: Track, b: FloatArray, n: Int) {
+        if (t.echo > 0f) for (k in 0 until n) {
+            for (c in 0..1) {
+                val d = echo[ep + c]
+                echo[ep + c] = b[2 * k + c] + d * 0.45f
+                b[2 * k + c] += d * t.echo
+            }
+            ep = (ep + 2) % echo.size
+        }
+        if (t.hall > 0f) for (k in 0 until n) {
+            val x = (b[2 * k] + b[2 * k + 1]) * 0.5f
+            var s = 0f
+            for (c in 0..3) {
+                val d = combs[c]; val y = d[ci[c]]
+                d[ci[c]] = x + y * 0.82f
+                ci[c] = (ci[c] + 1) % d.size
+                s += y
+            }
+            s *= 0.25f
+            for (a in 0..1) {
+                val d = aps[a]; val y = d[ai[a]]
+                d[ai[a]] = s + y * 0.5f
+                ai[a] = (ai[a] + 1) % d.size
+                s = y - s
+            }
+            b[2 * k] += s * t.hall
+            b[2 * k + 1] += s * t.hall
+        }
+    }
+}
+
+/** Linear auf RATE umrechnen (für importierte Dateien mit 48 kHz usw.). */
+fun resample(src: ShortArray, from: Int): ShortArray {
+    if (from == RATE || src.isEmpty()) return src
+    val n = (src.size.toLong() * RATE / from).toInt()
+    return ShortArray(n) { j ->
+        val x = j.toDouble() * from / RATE
+        val k = x.toInt()
+        val f = x - k
+        if (k + 1 < src.size) (src[k] * (1 - f) + src[k + 1] * f).toInt().toShort() else src[min(k, src.size - 1)]
+    }
 }
 
 fun wavHeader(frames: Long, channels: Int = 2): ByteArray {

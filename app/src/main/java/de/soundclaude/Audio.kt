@@ -1,6 +1,9 @@
 package de.soundclaude
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.MediaExtractor
+import android.net.Uri
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -24,7 +27,7 @@ private fun track(channels: Int, bytes: Int, mode: Int) = AudioTrack.Builder()
     .setBufferSizeInBytes(bytes).setTransferMode(mode).build()
 
 /** Spielt den Mix ab; Spur `skip` bleibt stumm (die wird gerade neu aufgenommen). */
-class Player(private val song: Song, private val dir: File, private val skip: Int = -1) {
+class Player(private val song: Song, private val dir: File, private val skip: Int = -1, private val countIn: Long = 0) {
     @Volatile var pos = 0L
         private set
     @Volatile private var stopped = false
@@ -33,7 +36,7 @@ class Player(private val song: Song, private val dir: File, private val skip: In
     fun start(from: Long, loop: Boolean = false, onEnd: () -> Unit) {
         pos = from
         th = thread {
-            val mixer = Mixer(song, dir, skip)
+            val mixer = Mixer(song, dir, skip, countIn)
             val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
             val at = track(2, max(min, 16384), AudioTrack.MODE_STREAM)
             val n = 2048
@@ -161,4 +164,58 @@ fun exportM4a(song: Song, dir: File, file: File) = Mixer(song, dir).use { mx ->
     } finally {
         codec.stop(); codec.release(); mux.release()
     }
+}
+
+/** Beliebige Audiodatei (MP3, M4A, WAV, OGG …) als Mono-PCM mit RATE nach `out` schreiben. */
+fun importAudio(ctx: Context, uri: Uri, out: File) {
+    val ex = MediaExtractor()
+    ex.setDataSource(ctx, uri, null)
+    val ti = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        ?: run { ex.release(); error("Keine Tonspur in der Datei") }
+    ex.selectTrack(ti)
+    val fmt = ex.getTrackFormat(ti)
+    var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+    var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+    val dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
+    dec.configure(fmt, null, null, 0)
+    dec.start()
+    // shortcut: ganze Datei als Mono im RAM (10 min ≈ 55 MB); bei längeren Dateien auf Streaming umbauen
+    val mono = java.io.ByteArrayOutputStream()
+    val info = MediaCodec.BufferInfo()
+    var inDone = false
+    try {
+        while (true) {
+            if (!inDone) {
+                val ii = dec.dequeueInputBuffer(10_000)
+                if (ii >= 0) {
+                    val n = ex.readSampleData(dec.getInputBuffer(ii)!!, 0)
+                    if (n < 0) { dec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
+                    else { dec.queueInputBuffer(ii, 0, n, ex.sampleTime, 0); ex.advance() }
+                }
+            }
+            val oi = dec.dequeueOutputBuffer(info, 10_000)
+            if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                rate = dec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                ch = dec.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            } else if (oi >= 0) {
+                // Decoder liefert standardmäßig 16-Bit-PCM
+                val ob = dec.getOutputBuffer(oi)!!
+                ob.position(info.offset); ob.limit(info.offset + info.size)
+                val sb = ob.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                while (sb.remaining() >= ch) {
+                    var sum = 0
+                    repeat(ch) { sum += sb.get() }
+                    val v = sum / ch
+                    mono.write(v); mono.write(v shr 8)
+                }
+                dec.releaseOutputBuffer(oi, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            }
+        }
+    } finally { dec.stop(); dec.release(); ex.release() }
+    val bytes = mono.toByteArray()
+    val src = ShortArray(bytes.size / 2) { ((bytes[2 * it].toInt() and 0xFF) or (bytes[2 * it + 1].toInt() shl 8)).toShort() }
+    val res = resample(src, rate)
+    require(res.isNotEmpty()) { "Datei enthält keinen Ton" }
+    out.outputStream().buffered().use { o -> for (v in res) { o.write(v.toInt()); o.write(v.toInt() shr 8) } }
 }

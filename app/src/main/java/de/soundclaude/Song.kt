@@ -6,8 +6,9 @@ import org.json.JSONObject
 const val RATE = 44100
 const val STEPS = 16 // Kästchen pro Takt (Sechzehntel)
 const val TRACKS = 12
+const val ROWS = 10  // Raster-Zeilen: Melodie nutzt alle, Schlagzeug die ersten 6
 
-enum class Kind { EMPTY, AUDIO, DRUMS }
+enum class Kind { EMPTY, AUDIO, DRUMS, MELODY }
 
 class Track(var name: String) {
     var kind = Kind.EMPTY
@@ -19,12 +20,20 @@ class Track(var name: String) {
     var cutEnd = 0L       // Audio: hinten abgeschnitten (Frames)
     var startBar = 0      // Schlagzeug: Beginn in Takten
     var bars = 8          // Schlagzeug: Wiederholungen des Musters
-    var steps = Array(Drums.NAMES.size) { BooleanArray(STEPS) }
+    var file = ""         // Audio: Datei im Songordner (neue Aufnahme = neue Datei, damit Rückgängig geht)
+    var instr = 0         // Melodie: Instrument
+    var echo = 0f         // 0..1
+    var hall = 0f         // 0..1
+    var steps = Array(ROWS) { BooleanArray(STEPS) }
+
+    fun rows() = if (kind == Kind.MELODY) ROWS else Drums.NAMES.size
+    fun sounds() = if (kind == Kind.MELODY) Synth.notes(instr) else Drums.SOUNDS
 
     fun clear() {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
-        steps = Array(Drums.NAMES.size) { BooleanArray(STEPS) }
+        file = ""; instr = 0; echo = 0f; hall = 0f
+        steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
 
@@ -38,6 +47,7 @@ class Song(var name: String) {
         JSONObject().put("name", t.name).put("kind", t.kind.name).put("vol", t.vol.toDouble()).put("pan", t.pan.toDouble())
             .put("mute", t.mute).put("start", t.start).put("cutStart", t.cutStart).put("cutEnd", t.cutEnd)
             .put("startBar", t.startBar).put("bars", t.bars)
+            .put("file", t.file).put("instr", t.instr).put("echo", t.echo.toDouble()).put("hall", t.hall.toDouble())
             .put("steps", JSONArray(t.steps.map { r -> r.joinToString("") { if (it) "x" else "." } }))
     }))
 
@@ -55,6 +65,9 @@ class Song(var name: String) {
                     mute = j.optBoolean("mute")
                     start = j.optLong("start"); cutStart = j.optLong("cutStart"); cutEnd = j.optLong("cutEnd")
                     startBar = j.optInt("startBar"); bars = j.optInt("bars", 8)
+                    // Songs aus v1.0.2 hatten feste Dateinamen
+                    file = j.optString("file", "").ifEmpty { if (kind == Kind.AUDIO) "spur$i.pcm" else "" }
+                    instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()
                     val s = j.optJSONArray("steps")
                     if (s != null) for (r in 0 until minOf(s.length(), steps.size))
                         s.getString(r).forEachIndexed { k, c -> if (k < STEPS) steps[r][k] = c == 'x' }

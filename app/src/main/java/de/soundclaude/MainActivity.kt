@@ -42,7 +42,10 @@ class MainActivity : Activity() {
     private var recFrom = 0L
     private var seekPos = 0L
     private var exportKind = ""
-    private val peakCache = HashMap<Int, FloatArray>()
+    private val peakCache = HashMap<String, FloatArray>() // je Aufnahmedatei
+    private val undo = ArrayList<String>()                  // Song-Zustände als JSON
+    private var recCount = 0L                               // Vorzähler-Länge der laufenden Aufnahme
+    private var importTrack = -1
     private val ui = Handler(Looper.getMainLooper())
 
     private lateinit var tracksBox: LinearLayout
@@ -51,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var timeView: TextView
     private lateinit var tempoBtn: Button
     private lateinit var latBtn: Button
+    private lateinit var ciBtn: Button
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -68,7 +72,7 @@ class MainActivity : Activity() {
             setOnClickListener { renameSong() }
         }
         add(titleView)
-        add(row(button3d("▶  Abspielen", C.GREEN) { play() }, button3d("■  Stopp", C.RED) { stopAll() }))
+        add(row(button3d("▶  Abspielen", C.GREEN) { play() }, button3d("■  Stopp", C.RED) { stopAll() }, button3d("↶  Zurück", C.SLATE) { undoLast() }))
         seek = SeekBar(this).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
@@ -95,6 +99,8 @@ class MainActivity : Activity() {
         add(sectionTitle("Einstellungen"))
         latBtn = button3d("", C.SLATE) { latencyDialog() }
         add(latBtn, 0)
+        ciBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("countIn", !countIn()).apply(); refresh() }
+        add(ciBtn)
         add(button3d("App-Update-Token  ·  v${BuildConfig.VERSION_NAME}", C.SLATE) { tokenDialog() })
 
         setContentView(ScrollView(this).apply {
@@ -108,7 +114,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() { stopAll(); super.onDestroy() }
 
-    // --- Song-Speicher: filesDir/songs/<id>/song.json + spurN.pcm ---
+    // --- Song-Speicher: filesDir/songs/<id>/song.json + Aufnahmen (*.pcm) ---
     private fun prefs() = getSharedPreferences("sc", MODE_PRIVATE)
     private fun songsRoot() = File(filesDir, "songs")
 
@@ -120,7 +126,11 @@ class MainActivity : Activity() {
         else Song("Song " + SimpleDateFormat("d.M. HH:mm", Locale.GERMANY).format(Date()))
         prefs().edit().putString("current", sid).apply()
         peakCache.clear()
+        undo.clear()
         seekPos = 0
+        // Rückgängig-Stapel ist jetzt leer -> nicht mehr benutzte Aufnahmen aufräumen
+        val used = song.tracks.map { it.file }.toSet()
+        dir.listFiles()?.filter { it.name.endsWith(".pcm") && it.name !in used }?.forEach { it.delete() }
         save()
     }
 
@@ -129,11 +139,29 @@ class MainActivity : Activity() {
     private fun songLen() = Mixer(song, dir).use { it.length() }
     private var songLength = 0L // in refresh() aktualisiert, damit die Zeitanzeige nicht ständig Dateien öffnet
 
+    /** Änderung mit Rückgängig-Punkt davor. */
+    private fun change(block: () -> Unit) {
+        snapshot(); block(); save(); refresh()
+    }
+
+    private fun snapshot() {
+        undo += song.toJson().toString()
+        if (undo.size > 30) undo.removeAt(0)
+    }
+
+    private fun undoLast() {
+        stopAll()
+        val s = undo.removeLastOrNull() ?: return toast("Nichts zum Rückgängigmachen")
+        song = Song.fromJson(JSONObject(s))
+        save(); refresh()
+    }
+
     // --- Anzeige ---
     private fun refresh() {
         titleView.text = "${song.name}  ✎"
         tempoBtn.text = "Tempo: ${song.bpm} BPM"
         latBtn.text = "Aufnahme-Ausgleich: ${latency()} ms"
+        ciBtn.text = "Vorzähler vor Aufnahme: " + if (countIn()) "an" else "aus"
         songLength = songLen()
         seek.max = max(1, (songLength * 10 / RATE).toInt())
         seek.progress = (seekPos * 10 / RATE).toInt()
@@ -146,50 +174,55 @@ class MainActivity : Activity() {
 
     private fun showTime() { timeView.text = "${time(seekPos)} / ${time(max(songLength, seekPos))}" }
 
-    private fun time(frames: Long): String { val s = frames / RATE; return "%d:%02d".format(s / 60, s % 60) }
+    private fun time(frames: Long): String { val s = max(0L, frames) / RATE; return "%d:%02d".format(s / 60, s % 60) }
 
-    private fun audioFrames(i: Int) = audioFile(dir, i).length() / 2
+    private fun audioFrames(t: Track) = if (t.file.isEmpty()) 0L else audioFile(dir, t).length() / 2
 
     private fun trackCard(i: Int, t: Track): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = card(); elevation = dp(2).toFloat()
             setPadding(dp(10), dp(8), dp(10), dp(6)); alpha = if (t.mute) 0.55f else 1f
         }
+        val fx = (if (t.echo > 0f) " · Echo" else "") + (if (t.hall > 0f) " · Hall" else "")
         val info = when (t.kind) {
             Kind.EMPTY -> "leer"
-            Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(i) - t.cutStart - t.cutEnd))
+            Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd))
             Kind.DRUMS -> "Schlagzeug · ${t.bars} Takte"
-        } + if (t.mute) " · stumm" else ""
+            Kind.MELODY -> "Melodie · ${Synth.INSTR[t.instr]} · ${t.bars} Takte"
+        } + fx + if (t.mute) " · stumm" else ""
         box.addView(TextView(this).apply {
             text = "${i + 1}. ${t.name}   ($info)"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
         })
         if (t.kind != Kind.EMPTY) {
-            val len = audioFrames(i).toFloat()
-            val view = if (t.kind == Kind.AUDIO) TrackView(this, peaksFor(i), t.cutStart / len, 1 - t.cutEnd / len, null)
-            else TrackView(this, null, 0f, 1f, t.steps)
+            val len = audioFrames(t).toFloat()
+            val view = if (t.kind == Kind.AUDIO) TrackView(this, peaksFor(t), t.cutStart / len, 1 - t.cutEnd / len, null, 0)
+            else TrackView(this, null, 0f, 1f, t.steps, t.rows())
             box.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)).apply { topMargin = dp(4) })
         }
-        val btns = when {
-            recTrack == i -> listOf(small("■  Aufnahme stoppen", C.RED) { stopAll() })
-            t.kind == Kind.EMPTY -> listOf(
-                small("🎤 Aufnehmen", C.RED) { record(i) },
-                small("🥁 Schlagzeug", C.MAIN) { t.kind = Kind.DRUMS; Drums.preset(t, "Rock"); save(); refresh(); drumEditor(i) })
-            else -> listOf(
-                if (t.kind == Kind.AUDIO) small("● Neu", C.RED) { record(i) } else small("Raster", C.MAIN) { drumEditor(i) },
-                small(if (t.mute) "Ton an" else "Stumm", C.SLATE) { t.mute = !t.mute; save(); refresh() },
-                small("Bearbeiten", C.SLATE) { editDialog(i) })
+        when {
+            recTrack == i -> box.addView(row(small("■  Aufnahme stoppen", C.RED) { stopAll() }))
+            t.kind == Kind.EMPTY -> {
+                box.addView(row(small("🎤 Aufnehmen", C.RED) { record(i) }, small("📂 Datei", C.SLATE) { pickImport(i) }))
+                box.addView(row(
+                    small("🥁 Schlagzeug", C.MAIN) { newPattern(i, Kind.DRUMS, "Rock") },
+                    small("🎹 Melodie", C.MAIN) { newPattern(i, Kind.MELODY, "Kleine Melodie") }))
+            }
+            else -> box.addView(row(
+                if (t.kind == Kind.AUDIO) small("● Neu", C.RED) { record(i) } else small("Raster", C.MAIN) { patternEditor(i) },
+                small(if (t.mute) "Ton an" else "Stumm", C.SLATE) { change { t.mute = !t.mute } },
+                small("Bearbeiten", C.SLATE) { editDialog(i) }))
         }
-        box.addView(row(*btns.toTypedArray()))
         return box
     }
 
     /** Umriss im Hintergrund berechnen; leeres Array = läuft schon. */
-    private fun peaksFor(i: Int): FloatArray? {
-        peakCache[i]?.let { return it }
-        val f = audioFile(dir, i)
-        if (!f.exists()) return null
-        peakCache[i] = FloatArray(0)
-        thread { val p = peaks(f, 150); runOnUiThread { peakCache[i] = p; if (!busy()) refresh() } }
+    private fun peaksFor(t: Track): FloatArray? {
+        val key = t.file
+        peakCache[key]?.let { return it }
+        val f = audioFile(dir, t)
+        if (key.isEmpty() || !f.exists()) return null
+        peakCache[key] = FloatArray(0)
+        thread { val p = peaks(f, 150); runOnUiThread { peakCache[key] = p; if (!busy()) refresh() } }
         return null
     }
 
@@ -213,12 +246,13 @@ class MainActivity : Activity() {
 
     private val tick = object : Runnable {
         override fun run() {
-            val p = recorder?.let { recFrom + it.frames } ?: player?.pos ?: return
-            seekPos = p
-            val tenth = (p * 10 / RATE).toInt()
+            val p = recorder?.let { recFrom - recCount + it.frames } ?: player?.pos ?: return
+            seekPos = max(0L, p)
+            val tenth = (seekPos * 10 / RATE).toInt()
             if (tenth > seek.max) seek.max = tenth
             seek.progress = tenth
             showTime()
+            if (p < 0) timeView.text = "Vorzähler … ${(-p * 4 / (16 * song.stepFrames())).toInt() + 1}"
             ui.postDelayed(this, 100)
         }
     }
@@ -242,7 +276,7 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); return
         }
-        if (song.tracks[i].kind != Kind.EMPTY) confirm("Spur ${i + 1} wird durch die neue Aufnahme ersetzt. Weiter?") { startRecording(i) }
+        if (song.tracks[i].kind != Kind.EMPTY) confirm("Spur ${i + 1} wird durch die neue Aufnahme ersetzt (Rückgängig geht). Weiter?") { startRecording(i) }
         else startRecording(i)
     }
 
@@ -253,12 +287,15 @@ class MainActivity : Activity() {
 
     private fun tmpFile() = File(dir, "aufnahme.tmp")
 
+    private fun countIn() = prefs().getBoolean("countIn", true)
+
     private fun startRecording(i: Int) {
         val r = try { Recorder(tmpFile()) } catch (e: Exception) { toast("${e.message}"); return }
         recTrack = i
         recFrom = seekPos
+        recCount = if (countIn()) (STEPS * song.stepFrames()).toLong() else 0L // 1 Takt
         // die anderen Spuren laufen mit, damit man passend einspielen kann
-        player = Player(song, dir, skip = i).also { it.start(recFrom) {} }
+        player = Player(song, dir, skip = i, countIn = recCount).also { it.start(recFrom - recCount) {} }
         r.start()
         recorder = r
         refresh()
@@ -272,13 +309,14 @@ class MainActivity : Activity() {
             r.stop(); recorder = null
             val i = recTrack
             recTrack = -1
-            if (r.frames > RATE / 10) {
+            if (r.frames > recCount + RATE / 10) {
+                snapshot()
                 val t = song.tracks[i]
-                audioFile(dir, i).delete()
-                tmpFile().renameTo(audioFile(dir, i))
-                t.kind = Kind.AUDIO; t.start = recFrom; t.cutEnd = 0
-                t.cutStart = min(latency().toLong() * RATE / 1000, r.frames - 1)
-                peakCache.remove(i)
+                val name = "a${System.currentTimeMillis()}.pcm"
+                tmpFile().renameTo(File(dir, name))
+                t.kind = Kind.AUDIO; t.file = name; t.start = recFrom; t.cutEnd = 0
+                // Vorzähler und Verzögerung vorne wegschneiden
+                t.cutStart = min(recCount + latency().toLong() * RATE / 1000, r.frames - 1)
                 save()
             } else tmpFile().delete()
         }
@@ -286,45 +324,84 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    // --- Schlagzeug-Raster ---
-    private fun drumEditor(i: Int) {
+    // --- Datei importieren ---
+    private fun pickImport(i: Int) {
         stopAll()
+        importTrack = i
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 3)
+    }
+
+    private fun doImport(uri: Uri) {
+        val i = importTrack
+        val name = "a${System.currentTimeMillis()}.pcm"
+        toast("Lade Datei … bitte warten")
+        thread {
+            try {
+                importAudio(this, uri, File(dir, name))
+                runOnUiThread {
+                    change { song.tracks[i].apply { kind = Kind.AUDIO; file = name; start = seekPos; cutStart = 0; cutEnd = 0 } }
+                }
+            } catch (e: Exception) { File(dir, name).delete(); toast("Import fehlgeschlagen: ${e.message}") }
+        }
+    }
+
+    // --- Raster für Schlagzeug und Melodie ---
+    private fun newPattern(i: Int, kind: Kind, preset: String) {
+        change { song.tracks[i].apply { this.kind = kind; Drums.preset(this, preset) } }
+        patternEditor(i, false)
+    }
+
+    private fun patternEditor(i: Int, undoPoint: Boolean = true) {
+        stopAll()
+        if (undoPoint) snapshot()
         val t = song.tracks[i]
+        val melody = t.kind == Kind.MELODY
         var preview: Player? = null
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)) }
-        box.addView(hint("Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die 4 Zählzeiten (1-2-3-4). Volle Kästchen spielen. Auf den Namen tippen = Klang anhören."))
+        box.addView(hint(if (melody)
+            "Jede Zeile ist ein Ton: oben hoch, unten tief. Alle Töne passen zueinander – falsch geht nicht. 16 Kästchen = 1 Takt, Farbgruppen = Zählzeiten 1-2-3-4. Auf die Zeilennummer tippen = Ton anhören."
+        else "Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die 4 Zählzeiten (1-2-3-4). Volle Kästchen spielen. Auf den Namen tippen = Klang anhören."))
         val cells = ArrayList<Triple<View, Int, Int>>()
         fun paint() = cells.forEach { (v, r, k) -> v.setBackgroundColor(if (t.steps[r][k]) C.MAIN else if (k / 4 % 2 == 0) C.CELL_A else C.CELL_B) }
-        Drums.NAMES.forEachIndexed { r, name ->
+        for (r in 0 until t.rows()) {
+            val label = if (melody) (if (r == 0) "▲ ${ROWS - r}" else if (r == ROWS - 1) "▼ ${ROWS - r}" else "${ROWS - r}") else Drums.NAMES[r]
             val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             line.addView(TextView(this).apply {
-                text = name; textSize = 12f; setTextColor(C.TEXT); setOnClickListener { playOnce(Drums.SOUNDS[r]) }
-            }, LinearLayout.LayoutParams(dp(62), WRAP_CONTENT))
+                text = label; textSize = 12f; setTextColor(C.TEXT); setOnClickListener { playOnce(t.sounds()[r]) }
+            }, LinearLayout.LayoutParams(dp(if (melody) 34 else 62), WRAP_CONTENT))
             for (k in 0 until STEPS) {
                 val v = View(this).apply { setOnClickListener { t.steps[r][k] = !t.steps[r][k]; paint() } }
-                line.addView(v, LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(if (k % 4 == 0) dp(3) else dp(1), dp(1), dp(1), dp(1)) })
+                line.addView(v, LinearLayout.LayoutParams(0, dp(if (melody) 28 else 34), 1f).apply { setMargins(if (k % 4 == 0) dp(3) else dp(1), dp(1), dp(1), dp(1)) })
                 cells += Triple(v, r, k)
             }
-            box.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            box.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
         }
         paint()
+        // Vorschau: nur dieses Muster, 1 Takt in Schleife; teilt sich steps -> Änderungen sofort hörbar
+        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = 1; instr = t.instr; steps = t.steps } }
         lateinit var playBtn: Button
         playBtn = small("▶ Anhören", C.GREEN) {
             val p = preview
             if (p != null) { p.stop(); preview = null; playBtn.text = "▶ Anhören"; return@small }
-            // Vorschau: nur dieses Muster, 1 Takt in Schleife; teilt sich steps -> Änderungen sofort hörbar
-            val s = Song("vorschau").apply { bpm = song.bpm }
-            s.tracks[0].apply { kind = Kind.DRUMS; bars = 1; steps = t.steps }
-            preview = Player(s, dir).also { it.start(0, loop = true) {} }
+            preview = Player(pv, dir).also { it.start(0, loop = true) {} }
             playBtn.text = "■ Stopp"
         }
         val presetBtn = small("Vorlage", C.MAIN) {
-            val names = Drums.PRESETS.keys.toTypedArray()
+            val names = (if (melody) Synth.PRESETS else Drums.PRESETS).keys.toTypedArray()
             AlertDialog.Builder(this).setTitle("Vorlage wählen").setItems(names) { _, w -> Drums.preset(t, names[w]); paint() }.show()
         }
-        box.addView(row(playBtn, presetBtn), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
-        box.addView(hint("Länge und Startpunkt stellst du unter „Bearbeiten“ ein. Tempo gilt für den ganzen Song."))
-        AlertDialog.Builder(this).setTitle("Schlagzeug – ${t.name}").setView(ScrollView(this).apply { addView(box) })
+        if (melody) {
+            lateinit var instrBtn: Button
+            instrBtn = small("🎹 ${Synth.INSTR[t.instr]}", C.SLATE) {
+                t.instr = (t.instr + 1) % Synth.INSTR.size
+                pv.tracks[0].instr = t.instr
+                instrBtn.text = "🎹 ${Synth.INSTR[t.instr]}"
+            }
+            box.addView(row(playBtn, presetBtn, instrBtn), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        } else box.addView(row(playBtn, presetBtn), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        box.addView(hint("Länge, Startpunkt, Echo und Hall stellst du unter „Bearbeiten“ ein. Tempo gilt für den ganzen Song."))
+        AlertDialog.Builder(this).setTitle((if (melody) "Melodie – " else "Schlagzeug – ") + t.name)
+            .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Fertig", null)
             .setOnDismissListener { preview?.stop(); save(); refresh() }
             .show()
@@ -365,8 +442,10 @@ class MainActivity : Activity() {
         val pan = slider(box, "Links ↔ Rechts", 0, 200, ((t.pan + 1) * 100).toInt()) {
             when { it < 98 -> "${100 - it} % links"; it > 102 -> "${it - 100} % rechts"; else -> "Mitte" }
         }
+        val echo = slider(box, "Echo", 0, 100, (t.echo * 100).toInt()) { if (it == 0) "aus" else "$it %" }
+        val hall = slider(box, "Hall (Raumklang)", 0, 100, (t.hall * 100).toInt()) { if (it == 0) "aus" else "$it %" }
         val audio = t.kind == Kind.AUDIO
-        val len = (audioFrames(i) / cs).toInt()
+        val len = (audioFrames(t) / cs).toInt()
         val startS = if (audio) slider(box, "Beginnt bei", 0, (songLength / cs).toInt() + 3000, (t.start / cs).toInt(), ::sec) else null
         val cutA = if (audio) slider(box, "Anfang abschneiden", 0, len, (t.cutStart / cs).toInt(), ::sec) else null
         val cutB = if (audio) slider(box, "Ende abschneiden", 0, len, (t.cutEnd / cs).toInt(), ::sec) else null
@@ -375,24 +454,26 @@ class MainActivity : Activity() {
         val bars = if (!audio) slider(box, "Anzahl Takte", 1, 64, t.bars) { "$it" } else null
         AlertDialog.Builder(this).setTitle("Spur ${i + 1} bearbeiten").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("OK") { _, _ ->
-                t.name = name.text.toString().trim().ifEmpty { "Spur ${i + 1}" }
-                t.vol = vol.progress / 100f
-                t.pan = pan.progress / 100f - 1
-                if (startS != null && cutA != null && cutB != null) {
-                    t.start = startS.progress.toLong() * cs
-                    t.cutStart = cutA.progress.toLong() * cs
-                    // mind. 0,1 s muss übrig bleiben
-                    t.cutEnd = min(cutB.progress.toLong() * cs, max(0L, audioFrames(i) - t.cutStart - RATE / 10))
+                change {
+                    t.name = name.text.toString().trim().ifEmpty { "Spur ${i + 1}" }
+                    t.vol = vol.progress / 100f
+                    t.pan = pan.progress / 100f - 1
+                    t.echo = echo.progress / 100f
+                    t.hall = hall.progress / 100f
+                    if (startS != null && cutA != null && cutB != null) {
+                        t.start = startS.progress.toLong() * cs
+                        t.cutStart = cutA.progress.toLong() * cs
+                        // mind. 0,1 s muss übrig bleiben
+                        t.cutEnd = min(cutB.progress.toLong() * cs, max(0L, audioFrames(t) - t.cutStart - RATE / 10))
+                    }
+                    startBar?.let { t.startBar = it.progress }
+                    bars?.let { t.bars = it.progress }
                 }
-                startBar?.let { t.startBar = it.progress }
-                bars?.let { t.bars = it.progress }
-                save(); refresh()
             }
             .setNegativeButton("Abbrechen", null)
             .setNeutralButton("Spur leeren") { _, _ ->
-                confirm("Spur ${i + 1} wirklich leeren? Die Aufnahme geht verloren.") {
-                    audioFile(dir, i).delete(); t.clear(); peakCache.remove(i); save(); refresh()
-                }
+                // Datei bleibt bis zum nächsten Songwechsel liegen, damit Rückgängig geht
+                change { t.clear() }
             }.show()
     }
 
@@ -414,7 +495,7 @@ class MainActivity : Activity() {
         box.addView(hint("Schläge pro Minute. Ändert nur das Schlagzeug – Aufnahmen behalten ihr Tempo. Am besten zuerst das Tempo festlegen, dann aufnehmen."))
         val sb = slider(box, "Tempo", 50, 200, song.bpm) { "$it BPM" }
         AlertDialog.Builder(this).setTitle("Tempo").setView(box)
-            .setPositiveButton("OK") { _, _ -> song.bpm = sb.progress; save(); refresh() }
+            .setPositiveButton("OK") { _, _ -> change { song.bpm = sb.progress } }
             .setNegativeButton("Abbrechen", null).show()
     }
 
@@ -453,7 +534,9 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         val uri = data?.data
-        if (req != 2 || res != RESULT_OK || uri == null) return
+        if (res != RESULT_OK || uri == null) return
+        if (req == 3) { doImport(uri); return }
+        if (req != 2) return
         toast("Speichere … bitte warten")
         val kind = exportKind
         thread {
@@ -528,7 +611,7 @@ class MainActivity : Activity() {
 
 /** Wellenform (Aufnahme, abgeschnittene Teile blass) oder Mini-Raster (Schlagzeug). */
 class TrackView(ctx: Context, private val peaks: FloatArray?, private val from: Float, private val to: Float,
-                private val steps: Array<BooleanArray>?) : View(ctx) {
+                private val steps: Array<BooleanArray>?, private val rows: Int) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(c: Canvas) {
@@ -543,8 +626,8 @@ class TrackView(ctx: Context, private val peaks: FloatArray?, private val from: 
             }
         }
         steps?.let { s ->
-            val cw = w / STEPS; val rh = h / s.size
-            for (r in s.indices) for (k in 0 until STEPS) {
+            val cw = w / STEPS; val rh = h / rows
+            for (r in 0 until rows) for (k in 0 until STEPS) {
                 p.color = if (s[r][k]) C.MAIN else if (k / 4 % 2 == 0) C.CELL_A else C.CELL_B
                 c.drawRect(k * cw + 1, r * rh + 1, (k + 1) * cw - 1, (r + 1) * rh - 1, p)
             }
