@@ -429,5 +429,60 @@
       "oneshots": "Ambient",
       "license": "CC0 1.0 (Public Domain) – Audio Tools Sample Pack (audiotools.com.ar/samplepack)"
     }
-  ]
+  ],
+  "sfxfree": {
+    "license": "CC0 1.0 – SFX Free (sfxfree.com), Aufnahme von Freesound #{id}",
+    "pages": [
+      {
+        "url": "https://sfxfree.com/tag/birds",
+        "cat": "Nature",
+        "max": 15
+      },
+      {
+        "url": "https://sfxfree.com/tag/rain",
+        "cat": "Nature",
+        "max": 12
+      },
+      {
+        "url": "https://sfxfree.com/tag/wind",
+        "cat": "Nature",
+        "max": 10
+      },
+      {
+        "url": "https://sfxfree.com/tag/forest",
+        "cat": "Nature",
+        "max": 10
+      },
+      {
+        "url": "https://sfxfree.com/category/water",
+        "cat": "Nature",
+        "max": 12
+      },
+      {
+        "url": "https://sfxfree.com/category/animals",
+        "cat": "Nature",
+        "max": 20
+      },
+      {
+        "url": "https://sfxfree.com/category/nature",
+        "cat": "Nature",
+        "max": 20
+      },
+      {
+        "url": "https://sfxfree.com/tag/city",
+        "cat": "Ambient",
+        "max": 10
+      },
+      {
+        "url": "https://sfxfree.com/tag/door",
+        "cat": "SFX",
+        "max": 10
+      },
+      {
+        "url": "https://sfxfree.com/tag/footsteps",
+        "cat": "SFX",
+        "max": 10
+      }
+    ]
+  }
 }

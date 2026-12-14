@@ -97,6 +97,38 @@ def kenney(cfg):
             print('WARNUNG Kenney', k['page'], e, file=sys.stderr)
 
 
+# ---------- SFX Free (CC0, Aufnahmen von Freesound): Themen-Seiten durchgehen, MP3 unter /audio/fs-<id> ----------
+def sfxfree(cfg):
+    import time
+    sf = cfg.get('sfxfree')
+    if not sf:
+        return
+    seen = set()
+    get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0 SoundClaude-Bibliothek'}), timeout=60).read()
+    for p in sf['pages']:
+        try:
+            got, page = 0, 1
+            while got < p['max'] and page <= 5:
+                html = get(p['url'] + (f'?page={page}' if page > 1 else '')).decode('utf-8', 'replace')
+                found = list(dict.fromkeys(re.findall(r'/sound/fs-(\d+)-([a-z0-9-]+)', html)))
+                if not found:
+                    break
+                for sid, slug in found:
+                    if got >= p['max']:
+                        break
+                    if sid in seen:
+                        continue
+                    seen.add(sid)
+                    f = WORK / 'sf.mp3'
+                    f.write_bytes(get(f'https://sfxfree.com/audio/fs-{sid}'))
+                    to_mp3(f, p['cat'], slug.replace('-', ' ').capitalize(), sf['license'].replace('{id}', sid), 30)
+                    got += 1
+                    time.sleep(0.3)  # Server schonen
+                page += 1
+        except Exception as e:
+            print('WARNUNG SFX Free', p['url'], e, file=sys.stderr)
+
+
 # ---------- 3. ZIP-Pakete (Audio Tools: Ordner OneShots, Loops, Fx_Wet) ----------
 def zips(cfg):
     for z in cfg.get('zips', []):
@@ -269,6 +301,7 @@ def main():
     kits = git_sources(cfg)
     kenney(cfg)
     zips(cfg)
+    sfxfree(cfg)
     generated(kits)
     lines = ['SoundClaude-Bibliothek – Herkunft und Lizenzen', '', 'Alle Sounds: CC0 oder Public Domain (frei verwendbar, auch kommerziell, ohne Namensnennung).', '']
     lines += [f'{f}\t{lic}' for f, lic in sorted(credits)]
