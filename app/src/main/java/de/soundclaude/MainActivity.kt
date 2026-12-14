@@ -42,7 +42,9 @@ class MainActivity : Activity() {
     private var recFrom = 0L
     private var seekPos = 0L
     private var exportKind = ""
-    private val peakCache = HashMap<String, FloatArray>() // je Aufnahmedatei
+    private val peakCache = HashMap<String, FloatArray>() // Schlüssel: Spur + ihr Zustand
+    private val peakPool = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val waves = ArrayList<TrackView>()
     private val undo = ArrayList<String>()                  // Song-Zustände als JSON
     private var recCount = 0L                               // Vorzähler-Länge der laufenden Aufnahme
     private var importTrack = -1
@@ -76,7 +78,7 @@ class MainActivity : Activity() {
         seek = SeekBar(this).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                    if (fromUser && !busy()) { seekPos = p.toLong() * RATE / 10; showTime() }
+                    if (fromUser && !busy()) { seekPos = p.toLong() * RATE / 10; showTime(); moveHead() }
                 }
                 override fun onStartTrackingTouch(s: SeekBar) {}
                 override fun onStopTrackingTouch(s: SeekBar) {}
@@ -167,6 +169,7 @@ class MainActivity : Activity() {
         seek.progress = (seekPos * 10 / RATE).toInt()
         showTime()
         tracksBox.removeAllViews()
+        waves.clear()
         song.tracks.forEachIndexed { i, t ->
             tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
         }
@@ -194,10 +197,9 @@ class MainActivity : Activity() {
             text = "${i + 1}. ${t.name}   ($info)"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
         })
         if (t.kind != Kind.EMPTY) {
-            val len = audioFrames(t).toFloat()
-            val view = if (t.kind == Kind.AUDIO) TrackView(this, peaksFor(t), t.cutStart / len, 1 - t.cutEnd / len, null, 0)
-            else TrackView(this, null, 0f, 1f, t.steps, t.rows())
-            box.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)).apply { topMargin = dp(4) })
+            val view = TrackView(this, peaksFor(i), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
+            waves += view
+            box.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(4) })
         }
         when {
             recTrack == i -> box.addView(row(small("■  Aufnahme stoppen", C.RED) { stopAll() }))
@@ -215,16 +217,22 @@ class MainActivity : Activity() {
         return box
     }
 
-    /** Umriss im Hintergrund berechnen; leeres Array = läuft schon. */
-    private fun peaksFor(t: Track): FloatArray? {
-        val key = t.file
-        peakCache[key]?.let { return it }
-        val f = audioFile(dir, t)
-        if (key.isEmpty() || !f.exists()) return null
-        peakCache[key] = FloatArray(0)
-        thread { val p = peaks(f, 150); runOnUiThread { peakCache[key] = p; if (!busy()) refresh() } }
+    /** Wellenform im Hintergrund berechnen; Schlüssel ändert sich mit jeder Änderung an Spur, Tempo oder Songlänge. */
+    private fun peaksFor(i: Int): FloatArray? {
+        val key = "$i|${song.toJson().getJSONArray("tracks").get(i)}|${song.bpm}|$songLength"
+        peakCache[key]?.let { return it.takeIf { p -> p.isNotEmpty() } }
+        peakCache.keys.removeAll { it.startsWith("$i|") }
+        peakCache[key] = FloatArray(0) // läuft schon
+        val s = song; val d = dir; val len = songLength
+        peakPool.execute {
+            val p = runCatching { trackPeaks(s, d, i, len, 300) }.getOrNull() ?: return@execute
+            runOnUiThread { if (peakCache.containsKey(key)) { peakCache[key] = p; if (!busy()) refresh() } }
+        }
         return null
     }
+
+    private fun head() = if (songLength > 0) seekPos.toFloat() / songLength else 0f
+    private fun moveHead() = waves.forEach { it.head = head() }
 
     private fun row(vararg vs: View) = LinearLayout(this).apply {
         vs.forEach { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
@@ -252,6 +260,7 @@ class MainActivity : Activity() {
             if (tenth > seek.max) seek.max = tenth
             seek.progress = tenth
             showTime()
+            moveHead()
             if (p < 0) timeView.text = "Vorzähler … ${(-p * 4 / (16 * song.stepFrames())).toInt() + 1}"
             ui.postDelayed(this, 100)
         }
@@ -609,28 +618,37 @@ class MainActivity : Activity() {
     }
 }
 
-/** Wellenform (Aufnahme, abgeschnittene Teile blass) oder Mini-Raster (Schlagzeug). */
-class TrackView(ctx: Context, private val peaks: FloatArray?, private val from: Float, private val to: Float,
-                private val steps: Array<BooleanArray>?, private val rows: Int) : View(ctx) {
+/** Wellenform einer Spur wie in Audacity, alle Spuren auf derselben Zeitachse; rote Linie = Abspielposition.
+ *  Antippen setzt die Position. */
+class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, private val onSeek: (Float) -> Unit) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    var head = head
+        set(v) { field = v; invalidate() }
 
     override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        if (peaks != null && peaks.isNotEmpty()) {
+        val w = width.toFloat(); val h = height.toFloat(); val mid = h / 2
+        p.color = 0xFFE9E7F0.toInt(); c.drawRect(0f, 0f, w, h, p)
+        p.color = 0xFFB7AEDB.toInt(); c.drawRect(0f, mid - 0.5f, w, mid + 0.5f, p)
+        if (peaks == null) {
+            p.color = C.SLATE; p.textSize = h / 4; c.drawText("Wellenform wird berechnet …", 8f, mid + h / 10, p)
+        } else {
+            p.color = C.MAIN
             val n = peaks.size
             for (k in 0 until n) {
-                p.color = C.MAIN
-                p.alpha = if (k < from * n || k > to * n) 50 else 255
-                val x = k * w / n; val y = peaks[k] * h / 2
-                c.drawRect(x, h / 2 - y, x + max(1f, w / n - 1), h / 2 + y + 1, p)
+                val y = peaks[k].coerceAtMost(1f) * (mid - 2)
+                if (y < 0.5f) continue
+                val x = k * w / n
+                c.drawRect(x, mid - y, x + max(1f, w / n), mid + y, p)
             }
         }
-        steps?.let { s ->
-            val cw = w / STEPS; val rh = h / rows
-            for (r in 0 until rows) for (k in 0 until STEPS) {
-                p.color = if (s[r][k]) C.MAIN else if (k / 4 % 2 == 0) C.CELL_A else C.CELL_B
-                c.drawRect(k * cw + 1, r * rh + 1, (k + 1) * cw - 1, (r + 1) * rh - 1, p)
-            }
-        }
+        p.color = C.RED
+        val x = head * w
+        c.drawRect(x - 1, 0f, x + 1, h, p)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility") // Position auch per Schieberegler einstellbar
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.action == android.view.MotionEvent.ACTION_UP && width > 0) onSeek((e.x / width).coerceIn(0f, 1f))
+        return true
     }
 }

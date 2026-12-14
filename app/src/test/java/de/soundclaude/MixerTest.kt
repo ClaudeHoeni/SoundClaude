@@ -125,4 +125,14 @@ class MixerTest {
         assertEquals("spur0.pcm", s.tracks[0].file)
         assertEquals("", s.tracks[1].file)
     }
+
+    @Test fun waveformSitsOnSongTimeline() {
+        val s = Song("t")
+        ramp(s.tracks[0], 1000)
+        s.tracks[0].apply { vol = 1f; start = 1000; mute = true } // stumm: trotzdem sichtbar
+        ramp(s.tracks[1], 2000)
+        val p = trackPeaks(s, dir, 0, 2000, 4)
+        assertEquals(0f, p[0], 0f); assertEquals(0f, p[1], 0f) // erste Hälfte: Spur 0 noch still
+        assertEquals(999 / 32768f, p[3], 1e-6f)
+    }
 }

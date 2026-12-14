@@ -16,7 +16,7 @@ fun toPcm16(f: Float): Short = (f.coerceIn(-1f, 1f) * 32767).toInt().toShort()
 
 /** Mischt alle Spuren blockweise; liest Aufnahmen direkt aus den Dateien (12 Spuren passen nicht in den RAM).
  *  countIn > 0: Vorzähler-Klicks im Bereich [-countIn, 0). */
-class Mixer(private val song: Song, dir: File, skip: Int = -1, private val countIn: Long = 0) : Closeable {
+class Mixer(private val song: Song, dir: File, skip: Int = -1, private val countIn: Long = 0, private val only: Int = -1) : Closeable {
     private val files = song.tracks.mapIndexed { i, t ->
         val f = audioFile(dir, t)
         if (i != skip && t.kind == Kind.AUDIO && t.file.isNotEmpty() && f.exists()) RandomAccessFile(f, "r") else null
@@ -49,7 +49,7 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
         out.fill(0f, 0, frames * 2)
         if (tmp.size < frames * 2) tmp = FloatArray(frames * 2)
         song.tracks.forEachIndexed { i, t ->
-            if (t.mute || t.kind == Kind.EMPTY) return@forEachIndexed
+            if (t.kind == Kind.EMPTY || (only >= 0 && i != only) || (t.mute && only < 0)) return@forEachIndexed
             tmp.fill(0f, 0, frames * 2)
             if (t.kind == Kind.AUDIO) audio(i, t, pos, tmp, frames) else pattern(t, pos, tmp, frames)
             if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
@@ -198,23 +198,23 @@ fun exportWav(song: Song, dir: File, out: OutputStream) = Mixer(song, dir).use {
     }
 }
 
-/** Lautstärke-Umriss der Aufnahme für die Anzeige (Werte 0..1). */
-fun peaks(file: File, buckets: Int): FloatArray {
+/** Wellenform von Spur i auf der Zeitachse des ganzen Songs (0..len), Werte 0..1; auch stumme Spuren. */
+fun trackPeaks(song: Song, dir: File, i: Int, len: Long, buckets: Int): FloatArray {
     val res = FloatArray(buckets)
-    val frames = file.length() / 2
-    if (frames == 0L) return res
-    val b = ByteArray(8192)
-    var idx = 0L
-    file.inputStream().buffered().use { inp ->
-        while (true) {
-            val n = inp.read(b)
-            if (n <= 0) break
-            for (k in 0 until n / 2) {
-                val s = abs(((b[2 * k].toInt() and 0xFF) or (b[2 * k + 1].toInt() shl 8)) / 32768f)
-                val bi = (idx * buckets / frames).toInt().coerceAtMost(buckets - 1)
-                if (s > res[bi]) res[bi] = s
-                idx++
+    if (len <= 0) return res
+    Mixer(song, dir, only = i).use { m ->
+        val n = 4096
+        val f = FloatArray(n * 2)
+        var p = 0L
+        while (p < len) {
+            val c = min(n.toLong(), len - p).toInt()
+            m.render(p, f, c)
+            for (k in 0 until c) {
+                val v = max(abs(f[2 * k]), abs(f[2 * k + 1]))
+                val b = ((p + k) * buckets / len).toInt().coerceAtMost(buckets - 1)
+                if (v > res[b]) res[b] = v
             }
+            p += c
         }
     }
     return res
