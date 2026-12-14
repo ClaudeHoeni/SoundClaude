@@ -4,15 +4,16 @@
 $NEXTCLOUD = getenv('SC_NEXTCLOUD') ?: 'https://nextcloudy.3dib.de'; // hier anpassen, falls andere Nextcloud
 
 $p = $_GET['p'] ?? '';
-// nur der Ordner „SoundClaude“ eines Nutzers – kein offener Proxy
-if (!preg_match('#^remote\.php/dav/files/[^/]+/SoundClaude/[^?\#]*$#', $p) || str_contains($p, '..')) { http_response_code(400); exit('Pfad nicht erlaubt'); }
 $m = $_SERVER['REQUEST_METHOD'];
-if (!in_array($m, ['GET', 'PUT', 'DELETE'], true)) { http_response_code(405); exit; }
+// nur der Ordner „SoundClaude“ eines Nutzers und die Abfrage der eigenen Benutzer-ID – kein offener Proxy
+$whoami = $p === 'ocs/v2.php/cloud/user?format=json' && $m === 'GET';
+if (!$whoami && (!preg_match('#^remote\.php/dav/files/[^/]+/SoundClaude/[^?\#]*$#', $p) || str_contains($p, '..'))) { http_response_code(400); exit('Pfad nicht erlaubt'); }
+if (!in_array($m, ['GET', 'PUT', 'DELETE', 'MKCOL'], true)) { http_response_code(405); exit; }
 set_time_limit(0);
 
 $ch = curl_init($NEXTCLOUD . '/' . $p);
 // eigener Header, weil manche Server „Authorization“ nicht an PHP durchreichen
-curl_setopt($ch, CURLOPT_HTTPHEADER, ['Authorization: ' . ($_SERVER['HTTP_X_SC_AUTH'] ?? ''), 'X-NC-WebDAV-AutoMkcol: 1']);
+curl_setopt($ch, CURLOPT_HTTPHEADER, ['Authorization: ' . ($_SERVER['HTTP_X_SC_AUTH'] ?? ''), 'OCS-APIRequest: true', 'X-NC-WebDAV-AutoMkcol: 1']);
 curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $m);
 if ($m === 'PUT') {
     curl_setopt($ch, CURLOPT_UPLOAD, true);

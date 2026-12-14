@@ -208,18 +208,36 @@ export function wav(stereo) {
 /** Zugriff über dav.php auf derselben Domain (Browser darf nicht direkt zur Nextcloud-Domain). */
 export class Nextcloud {
   constructor(user, pass) {
-    const enc = encodeURIComponent;
-    this.base = 'remote.php/dav/files/' + enc(user) + '/SoundClaude/';
-    this.auth = 'Basic ' + btoa(unescape(enc(`${user}:${pass}`)));
+    this.auth = 'Basic ' + btoa(unescape(encodeURIComponent(`${user}:${pass}`)));
+    this.base = null;
   }
-  async req(path, method, body) {
-    const p = this.base + path.split('/').map(encodeURIComponent).join('/');
+  async raw(p, method, body) {
     const r = await fetch('dav.php?p=' + encodeURIComponent(p), { method, body, headers: { 'X-SC-Auth': this.auth } });
     if (r.status === 401) throw new Error('Nextcloud: Benutzer oder App-Passwort falsch');
     return r;
   }
+  /** Echte Benutzer-ID holen: Anmeldename kann z. B. die E-Mail sein, der Ordnerpfad braucht die ID. */
+  async init() {
+    if (this.base) return;
+    const r = await this.raw('ocs/v2.php/cloud/user?format=json', 'GET');
+    if (!r.ok) throw new Error('Nextcloud antwortet ' + r.status);
+    this.base = 'remote.php/dav/files/' + encodeURIComponent((await r.json()).ocs.data.id) + '/SoundClaude/';
+  }
+  async req(path, method, body) {
+    await this.init();
+    return this.raw(this.base + path.split('/').map(encodeURIComponent).join('/'), method, body);
+  }
   async get(path) { const r = await this.req(path, 'GET'); if (r.status === 404) return null; if (!r.ok) throw new Error('Nextcloud antwortet ' + r.status); return new Uint8Array(await r.arrayBuffer()); }
-  async put(path, bytes) { const r = await this.req(path, 'PUT', bytes); if (!r.ok) throw new Error('Nextcloud antwortet ' + r.status); }
+  async put(path, bytes) {
+    let r = await this.req(path, 'PUT', bytes);
+    if (r.status === 404 || r.status === 409) { // Ordner fehlen: anlegen, nochmal
+      await this.raw(this.base, 'MKCOL');
+      const dir = path.split('/').slice(0, -1).join('/');
+      if (dir) await this.req(dir + '/', 'MKCOL');
+      r = await this.req(path, 'PUT', bytes);
+    }
+    if (!r.ok) throw new Error('Nextcloud antwortet ' + r.status);
+  }
   async delete(path) { await this.req(path, 'DELETE'); }
 }
 

@@ -42,6 +42,7 @@
 <body>
 <header><h1>SoundClaude</h1><span id="status"></span><button id="metro">♩ Metronom: aus</button></header>
 <main id="app"></main>
+<script>if (location.protocol === 'http:' && location.hostname !== '127.0.0.1') location.replace('https:' + location.href.slice(5)); // App-Passwort nie unverschlüsselt</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

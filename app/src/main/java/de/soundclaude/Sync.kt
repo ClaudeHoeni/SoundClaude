@@ -16,17 +16,63 @@ interface Remote {
     fun delete(path: String)
 }
 
-/** Nextcloud per WebDAV. Ohne PROPFIND/MKCOL (kann HttpURLConnection nicht): Ordner legt Nextcloud ab Version 28 beim PUT selbst an. */
-class Nextcloud(server: String, private val user: String, pass: String, folder: String = "SoundClaude") : Remote {
-    private val base = server.trimEnd('/') + "/remote.php/dav/files/" + enc(user) + "/" + enc(folder) + "/"
+/** Nextcloud per WebDAV (GET/PUT/DELETE, MKCOL für fehlende Ordner). */
+class Nextcloud(server: String, user: String, pass: String) : Remote {
+    private val server = server.trimEnd('/')
     private val auth = "Basic " + Base64.getEncoder().encodeToString("$user:$pass".toByteArray())
 
+    /** Ordnerpfad braucht die echte Benutzer-ID; angemeldet wird evtl. mit E-Mail. */
+    private val base by lazy {
+        val c = conn(URL("$server/ocs/v2.php/cloud/user?format=json"), "GET").apply { setRequestProperty("OCS-APIRequest", "true") }
+        try {
+            check(c, 200)
+            val id = org.json.JSONObject(c.inputStream.bufferedReader().readText()).getJSONObject("ocs").getJSONObject("data").getString("id")
+            "$server/remote.php/dav/files/${enc(id)}/SoundClaude/"
+        } finally { c.disconnect() }
+    }
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-    private fun open(path: String, method: String) = (URL(base + path.split('/').joinToString("/") { enc(it) }).openConnection() as HttpURLConnection).apply {
-        requestMethod = method
+
+    private fun conn(url: URL, method: String) = (url.openConnection() as HttpURLConnection).apply {
+        try { requestMethod = method }
+        catch (e: java.net.ProtocolException) {
+            // MKCOL kennt HttpURLConnection nicht -> Methode direkt setzen (bei https auch im inneren "delegate")
+            val f = HttpURLConnection::class.java.getDeclaredField("method").apply { isAccessible = true }
+            f.set(this, method)
+            runCatching {
+                generateSequence<Class<*>>(javaClass) { it.superclass }.firstNotNullOf { c -> runCatching { c.getDeclaredField("delegate") }.getOrNull() }
+                    .apply { isAccessible = true }.get(this).let { f.set(it, method) }
+            }
+        }
         setRequestProperty("Authorization", auth)
+        // zusätzlich: neuere Nextclouds legen fehlende Ordner beim PUT selbst an
         setRequestProperty("X-NC-WebDAV-AutoMkcol", "1")
         connectTimeout = 15_000; readTimeout = 60_000
+    }
+
+    private fun open(path: String, method: String) = conn(URL(base + path.split('/').joinToString("/") { enc(it) }), method)
+
+    private fun mkcol(url: String) { val c = conn(URL(url), "MKCOL"); try { c.responseCode } finally { c.disconnect() } }
+
+    /** PUT; fehlen Ordner (404/409), werden sie angelegt und es wird nochmal versucht. */
+    private fun upload(path: String, len: Long, write: (java.io.OutputStream) -> Unit) {
+        repeat(2) { attempt ->
+            val c = open(path, "PUT")
+            try {
+                c.doOutput = true
+                c.setFixedLengthStreamingMode(len)
+                c.outputStream.use(write)
+                val code = c.responseCode
+                if ((code == 404 || code == 409) && attempt == 0) {
+                    mkcol(base)
+                    val dir = path.substringBeforeLast('/', "")
+                    if (dir.isNotEmpty()) mkcol(base + dir.split('/').joinToString("/") { enc(it) } + "/")
+                    return@repeat
+                }
+                check(c, 200, 201, 204)
+                return
+            } finally { c.disconnect() }
+        }
     }
 
     private fun check(c: HttpURLConnection, vararg ok: Int): Int {
@@ -51,25 +97,9 @@ class Nextcloud(server: String, private val user: String, pass: String, folder: 
         } finally { c.disconnect() }
     }
 
-    override fun put(path: String, from: File) {
-        val c = open(path, "PUT")
-        try {
-            c.doOutput = true
-            c.setFixedLengthStreamingMode(from.length())
-            from.inputStream().use { i -> c.outputStream.use { i.copyTo(it) } }
-            check(c, 200, 201, 204)
-        } finally { c.disconnect() }
-    }
+    override fun put(path: String, from: File) = upload(path, from.length()) { o -> from.inputStream().use { it.copyTo(o) } }
 
-    override fun putBytes(path: String, b: ByteArray) {
-        val c = open(path, "PUT")
-        try {
-            c.doOutput = true
-            c.setFixedLengthStreamingMode(b.size)
-            c.outputStream.use { it.write(b) }
-            check(c, 200, 201, 204)
-        } finally { c.disconnect() }
-    }
+    override fun putBytes(path: String, b: ByteArray) = upload(path, b.size.toLong()) { it.write(b) }
 
     override fun delete(path: String) {
         val c = open(path, "DELETE")

@@ -43,7 +43,7 @@ function login() {
   const usr = f('Nextcloud-Benutzername', 'text', pref('user', '')), pw = f('App-Passwort', 'password', '');
   app.replaceChildren(h('h2', {}, 'Anmelden'), box, btn('Anmelden', 'main', async () => {
     const c = new E.CloudSongs(new E.Nextcloud(usr.value.trim(), pw.value.trim()));
-    try { await c.index(); } catch (e) { alert('Anmeldung fehlgeschlagen: ' + e.message); return; }
+    try { await c.r.init(); await c.index(); } catch (e) { alert('Anmeldung fehlgeschlagen: ' + e.message); return; }
     setPref('user', usr.value.trim());
     // shortcut: App-Passwort im Browser gespeichert (nur dieses Gerät); „Abmelden“ löscht es
     setPref('pass', pw.value.trim());
