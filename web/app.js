@@ -777,6 +777,14 @@ async function doImport(first, file, mode) {
   } catch (e) { status(''); alert('Import fehlgeschlagen: ' + e.message); }
 }
 
+/** Fortschritt als Balken mit geschätzter Restzeit (aus % und bisheriger Rechenzeit). */
+function sepText(st) {
+  if (st.state !== 'laeuft') return 'KI-Trennung: Server startet … (ca. 1 min)';
+  const p = st.pct || 0, bar = '█'.repeat(Math.round(p / 5)) + '░'.repeat(20 - Math.round(p / 5));
+  const rest = p >= 3 && st.started ? Math.round((st.now - st.started) * (100 - p) / p) : null;
+  return `KI-Trennung ${bar} ${p} %` + (rest == null ? '' : rest < 60 ? ' · noch < 1 min' : ` · noch ca. ${Math.round(rest / 60)} min`);
+}
+
 /** KI-Trennung: Datei zum Webspace, dort startet eine GitHub-Aktion (Demucs); danach 4 Spuren einfügen. */
 async function separate(first, file) {
   const s0 = song, at = seekPos, sep = new E.Separator(cloud.r.auth);
@@ -790,7 +798,7 @@ async function separate(first, file) {
       await new Promise(r => setTimeout(r, 10000));
       try { st = await sep.state(job); } catch { continue; } // kurzer Netzaussetzer: weiter warten
       if (st.state === 'fehler') throw new Error(st.msg || 'fehlgeschlagen');
-      status(`KI-Trennung ${st.state === 'laeuft' ? 'rechnet' : 'wartet auf Server'} … ${Math.round((Date.now() - t0) / 60000)} min`);
+      status(sepText(st));
     }
     status('KI-Trennung: lädt Spuren …');
     const parts = [];

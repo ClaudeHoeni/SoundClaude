@@ -47,7 +47,17 @@ jobs:
             curl -fsS -H "X-SC-Key: $KEY" -o "in.${IN#quelle.}" "$SITE/sep.php?job=$JOB&in"
             curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=laeuft"
           fi
-          python -m demucs -n htdemucs --mp3 --mp3-bitrate 192 -o out in.*
+          python -m demucs -n htdemucs --mp3 --mp3-bitrate 192 -o out in.* 2> log.txt &
+          P=$!
+          pct() { (tr '\r' '\n' < log.txt | grep -oE '[0-9]+%\|' | tail -1 | tr -dc 0-9) || true; } # letzter Stand der Fortschrittsanzeige
+          while kill -0 $P 2>/dev/null; do
+            sleep 8
+            p=$(pct)
+            if [ -n "$JOB" ] && [ -n "$p" ]; then curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=laeuft&pct=$p" || true; fi
+          done
+          wait $P || { tail -c 3000 log.txt; exit 1; }
+          echo "Fortschritt zuletzt: $(pct) %"
+          [ -n "$JOB" ] || [ "$(pct)" = 100 ] || { echo "Fortschritt nicht lesbar"; tail -c 3000 log.txt; exit 1; } # Selbsttest
           ls -l out/htdemucs/in/
           if [ -n "$JOB" ]; then
             for s in vocals drums bass other; do

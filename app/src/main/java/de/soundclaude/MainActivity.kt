@@ -631,21 +631,36 @@ class MainActivity : Activity() {
         val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: ""
         val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
             android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri)) ?: "mp3" }
-        toast("KI-Trennung: lädt hoch … danach rechnet der Server ca. 5–15 min. App dabei offen lassen.")
+        // Fortschritt: Balken + Text; „Ausblenden“ lässt die Trennung weiterlaufen
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = true }
+        val info = TextView(this).apply { text = "Lädt hoch …"; setTextColor(C.TEXT); setPadding(0, dp(8), 0, 0) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), 0); addView(bar); addView(info) }
+        val dlg = AlertDialog.Builder(this).setTitle("KI-Trennung").setView(box).setCancelable(false)
+            .setPositiveButton("Ausblenden") { _, _ -> toast("Läuft weiter – App bitte offen lassen") }.show()
+        fun show(pct: Int?, text: String) = runOnUiThread {
+            if (pct == null) bar.isIndeterminate = true else { bar.isIndeterminate = false; bar.progress = pct }
+            info.text = text
+        }
         thread {
             val tmp = File(cacheDir, "sep_in.$ext"); val got = ArrayList<File>()
             try {
                 contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
                 val job = sep.start(tmp, ext); tmp.delete()
-                val t0 = System.currentTimeMillis(); var lastNote = t0
+                val t0 = System.currentTimeMillis()
+                show(null, "Server startet … (ca. 1 min)")
                 while (true) {
                     Thread.sleep(10_000)
                     if (System.currentTimeMillis() - t0 > 50 * 60_000) error("dauert zu lange – bitte später nochmal")
                     val st = try { sep.state(job) } catch (e: Exception) { continue } // kurzer Netzaussetzer: weiter warten
                     if (st.optString("state") == "fehler") error(st.optString("msg", "fehlgeschlagen"))
                     if (st.optString("state") == "fertig") break
-                    if (System.currentTimeMillis() - lastNote > 120_000) { lastNote = System.currentTimeMillis(); toast("KI-Trennung läuft … ${(lastNote - t0) / 60_000} min") }
+                    if (st.optString("state") == "laeuft") {
+                        val pct = st.optInt("pct"); val ran = st.optLong("now") - st.optLong("started")
+                        val rest = if (pct >= 3 && st.has("started")) ran * (100 - pct) / pct else -1L
+                        show(pct, "$pct %" + when { rest < 0 -> ""; rest < 60 -> " · noch < 1 min"; else -> " · noch ca. ${(rest + 30) / 60} min" })
+                    }
                 }
+                show(100, "Lädt die 4 Spuren …")
                 val parts = Separator.STEMS.map { (f, label) ->
                     val mp3 = File(cacheDir, "sep_$f.mp3").also { got += it }
                     sep.download(job, "$f.mp3", mp3)
@@ -654,6 +669,7 @@ class MainActivity : Activity() {
                 }
                 try { sep.remove(job) } catch (_: Exception) {}
                 runOnUiThread {
+                    dlg.dismiss()
                     val tg = targets()
                     when {
                         song !== song0 -> toast("KI-Trennung fertig, aber inzwischen ist ein anderer Song offen – bitte im richtigen Song nochmal starten")
@@ -666,7 +682,7 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-            } catch (e: Exception) { toast("KI-Trennung: ${e.message}") }
+            } catch (e: Exception) { runOnUiThread { dlg.dismiss() }; toast("KI-Trennung: ${e.message}") }
             tmp.delete(); got.forEach { it.delete() }
         }
     }

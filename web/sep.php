@@ -70,6 +70,7 @@ if ($m === 'GET' && $f !== '') { // fertige Einzelspur
 }
 if ($m === 'GET') { // Stand: {state, msg, stems}
     $s = json_decode(file_get_contents("$d/status.json"), true);
+    $s['now'] = time(); // Serveruhr, damit die Restzeit nicht von der Uhr des Geräts abhängt
     $s['stems'] = array_values(array_filter(array_map('basename', glob("$d/*.mp3")), fn($n) => strpos($n, 'quelle.') !== 0));
     header('Content-Type: application/json'); exit(json_encode($s));
 }
@@ -80,7 +81,10 @@ if ($m === 'PUT' && $f !== '') { // Aktion liefert eine Einzelspur
 if ($m === 'POST') { // Aktion meldet Stand: ?state=laeuft|fertig|fehler&msg=…
     if (!$worker || !in_array($_GET['state'] ?? '', STATES, true)) { http_response_code(403); exit; }
     if ($_GET['state'] !== 'wartet') @unlink("$d/" . (json_decode(file_get_contents("$d/status.json"), true)['in'] ?? 'x')); // Eingabe nicht länger als nötig behalten
-    if ($_GET['state'] === 'laeuft') exit(state($d, ['state' => 'laeuft']));
+    if ($_GET['state'] === 'laeuft') { // mit Fortschritt in % (aus der Demucs-Ausgabe); Startzeit für die Restzeit-Schätzung
+        $old = json_decode(file_get_contents("$d/status.json"), true);
+        exit(state($d, ['state' => 'laeuft', 'pct' => max(0, min(100, (int)($_GET['pct'] ?? 0))), 'started' => $old['started'] ?? time()]));
+    }
     exit(state($d, ['state' => $_GET['state'], 'msg' => substr($_GET['msg'] ?? '', 0, 300)]));
 }
 if ($m === 'DELETE' && !$worker) { rm_dir($d); exit; }
