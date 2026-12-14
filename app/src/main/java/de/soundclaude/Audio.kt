@@ -1,0 +1,164 @@
+package de.soundclaude
+
+import android.annotation.SuppressLint
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.media.MediaRecorder
+import java.io.File
+import java.nio.ByteOrder
+import kotlin.concurrent.thread
+import kotlin.math.max
+import kotlin.math.min
+
+private fun track(channels: Int, bytes: Int, mode: Int) = AudioTrack.Builder()
+    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+    .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+        .setChannelMask(if (channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO).build())
+    .setBufferSizeInBytes(bytes).setTransferMode(mode).build()
+
+/** Spielt den Mix ab; Spur `skip` bleibt stumm (die wird gerade neu aufgenommen). */
+class Player(private val song: Song, private val dir: File, private val skip: Int = -1) {
+    @Volatile var pos = 0L
+        private set
+    @Volatile private var stopped = false
+    private var th: Thread? = null
+
+    fun start(from: Long, loop: Boolean = false, onEnd: () -> Unit) {
+        pos = from
+        th = thread {
+            val mixer = Mixer(song, dir, skip)
+            val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+            val at = track(2, max(min, 16384), AudioTrack.MODE_STREAM)
+            val n = 2048
+            val f = FloatArray(n * 2)
+            val s = ShortArray(n * 2)
+            var p = from
+            try {
+                at.play()
+                while (!stopped) {
+                    // Länge jedes Mal neu: Schlagzeug-Raster kann sich beim Anhören ändern
+                    val len = mixer.length()
+                    if (p >= len) { if (loop && len > 0) p = 0 else break }
+                    val c = min(n.toLong(), len - p).toInt()
+                    mixer.render(p, f, c)
+                    for (k in 0 until c * 2) s[k] = toPcm16(f[k])
+                    at.write(s, 0, c * 2)
+                    p += c
+                    pos = p
+                }
+            } finally {
+                at.release(); mixer.close()
+            }
+            if (!stopped) onEnd()
+        }
+    }
+
+    fun stop() { stopped = true; th?.join(2000) }
+}
+
+/** Nimmt Mikrofon als rohes PCM (mono, 16 Bit) in `out` auf. */
+@SuppressLint("MissingPermission") // Berechtigung prüft MainActivity vorher
+class Recorder(private val out: File) {
+    @Volatile var frames = 0L
+        private set
+    @Volatile private var stopped = false
+    private var th: Thread? = null
+    // shortcut: Quelle MIC hat je nach Handy Rauschfilter; bei dumpfem Klang UNPROCESSED testen
+    private val rec = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+        max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 16384))
+
+    init {
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); error("Mikrofon nicht verfügbar") }
+    }
+
+    fun start() {
+        rec.startRecording()
+        th = thread {
+            val b = ByteArray(4096)
+            try {
+                out.outputStream().buffered().use { o ->
+                    while (!stopped) {
+                        val n = rec.read(b, 0, b.size)
+                        if (n > 0) { o.write(b, 0, n); frames += n / 2 }
+                    }
+                }
+            } finally { rec.stop(); rec.release() }
+        }
+    }
+
+    fun stop() { stopped = true; th?.join() }
+}
+
+/** Einzelnen Klang kurz anspielen (Schlagzeug-Vorschau). */
+fun playOnce(s: FloatArray) {
+    val pcm = ShortArray(s.size) { toPcm16(s[it]) }
+    val at = track(1, pcm.size * 2, AudioTrack.MODE_STATIC)
+    at.write(pcm, 0, pcm.size)
+    at.play()
+    thread { Thread.sleep(s.size * 1000L / RATE + 200); at.release() }
+}
+
+/** Ganzen Song als M4A (AAC 192 kbit/s) – spielt auf praktisch jedem Gerät. */
+fun exportM4a(song: Song, dir: File, file: File) = Mixer(song, dir).use { mx ->
+    val len = mx.length()
+    require(len > 0) { "Song ist leer" }
+    val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2).apply {
+        setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+        setInteger(MediaFormat.KEY_BIT_RATE, 192_000)
+        setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+    }
+    val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+    codec.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+    codec.start()
+    val mux = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    var tIdx = -1
+    var p = 0L
+    var inDone = false
+    val info = MediaCodec.BufferInfo()
+    val n = 1024
+    val f = FloatArray(n * 2)
+    try {
+        while (true) {
+            if (!inDone) {
+                val ii = codec.dequeueInputBuffer(10_000)
+                if (ii >= 0) {
+                    val ib = codec.getInputBuffer(ii)!!
+                    ib.clear(); ib.order(ByteOrder.LITTLE_ENDIAN)
+                    val c = min(min(n.toLong(), len - p), (ib.remaining() / 4).toLong()).toInt()
+                    if (c <= 0) {
+                        codec.queueInputBuffer(ii, 0, 0, p * 1_000_000 / RATE, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inDone = true
+                    } else {
+                        mx.render(p, f, c)
+                        for (k in 0 until c * 2) ib.putShort(toPcm16(f[k]))
+                        codec.queueInputBuffer(ii, 0, c * 4, p * 1_000_000 / RATE, 0)
+                        p += c
+                    }
+                }
+            }
+            val oi = codec.dequeueOutputBuffer(info, 10_000)
+            if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                tIdx = mux.addTrack(codec.outputFormat); mux.start()
+            } else if (oi >= 0) {
+                val ob = codec.getOutputBuffer(oi)!!
+                if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
+                if (info.size > 0 && tIdx >= 0) {
+                    ob.position(info.offset); ob.limit(info.offset + info.size)
+                    mux.writeSampleData(tIdx, ob, info)
+                }
+                codec.releaseOutputBuffer(oi, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            }
+        }
+        mux.stop()
+    } finally {
+        codec.stop(); codec.release(); mux.release()
+    }
+}
