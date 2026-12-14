@@ -520,41 +520,98 @@ class MainActivity : Activity() {
         return Library(p.getString("libSite", "https://musik.3dib.de")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
     }
 
-    private val libCats = listOf("Instruments", "Drums & Percussion", "Loops", "Nature", "Ambient", "Cinematic", "SFX", "Electronic", "Eigene")
-    private var uploadCat = "Eigene"
+    private val libCats = Classify.CATS
+    private var uploadCat = "auto"
+
+    private fun soundLabel(name: String, meta: Map<String, Pair<List<String>, String>>): String {
+        val m = meta[name]
+        return name.substringAfterLast('/').substringBeforeLast('.') +
+            (m?.first?.takeIf { it.isNotEmpty() }?.joinToString(", ", "  · ") ?: "") + (if (m?.second.isNullOrEmpty()) "" else "  📝")
+    }
 
     private fun libraryDialog(i: Int) {
         stopAll()
         val lib = library() ?: return
         toast("Lade Bibliothek …")
         thread {
-            val names = try { lib.list() } catch (e: Exception) { toast("${e.message}"); return@thread }
+            val (names, meta) = try { lib.list() to lib.meta() } catch (e: Exception) { toast("${e.message}"); return@thread }
             // „Kategorie/Datei“ -> erst Kategorie wählen, dann Sound
             val byCat = names.groupBy { if ('/' in it) it.substringBefore('/') else "Eigene" }
             val cats = (libCats + byCat.keys).distinct().filter { it in byCat }
             runOnUiThread {
+                val items = cats.map { "$it (${byCat[it]!!.size})" } + "⚙  Adresse der Bibliothek"
                 AlertDialog.Builder(this).setTitle("Bibliothek (${names.size})")
-                    .setItems(cats.map { "$it (${byCat[it]!!.size})" }.toTypedArray()) { _, c ->
-                        val items = byCat[cats[c]]!!
-                        AlertDialog.Builder(this).setTitle(cats[c])
-                            .setItems(items.map { it.substringAfterLast('/').substringBeforeLast('.') }.toTypedArray()) { _, w -> insertFromLibrary(lib, i, items[w]) }
-                            .setNegativeButton("Zurück") { _, _ -> libraryDialog(i) }.show()
+                    .setItems(items.toTypedArray()) { _, c ->
+                        if (c == cats.size) addressDialog() else soundList(lib, i, cats[c], byCat[cats[c]]!!, meta)
                     }
-                    .setPositiveButton("＋ Sound hochladen") { _, _ ->
-                        AlertDialog.Builder(this).setTitle("In welche Kategorie?").setItems(libCats.toTypedArray()) { _, c ->
-                            uploadCat = libCats[c]
+                    .setPositiveButton("＋ Importieren") { _, _ ->
+                        val opts = listOf("Automatisch einsortieren (empfohlen)") + libCats
+                        AlertDialog.Builder(this).setTitle("Wohin importieren?").setItems(opts.toTypedArray()) { _, c ->
+                            uploadCat = if (c == 0) "auto" else libCats[c - 1]
                             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                                 .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*")).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
                         }.show()
                     }
-                    .setNeutralButton("Adresse") { _, _ ->
-                        val input = EditText(this).apply { setText(prefs().getString("libSite", "https://musik.3dib.de")) }
-                        AlertDialog.Builder(this).setTitle("Adresse der Bibliothek").setView(input)
-                            .setPositiveButton("OK") { _, _ -> prefs().edit().putString("libSite", input.text.toString().trim()).apply() }.show()
+                    .setNeutralButton("🔍 Suchen") { _, _ ->
+                        val input = EditText(this).apply { hint = "Name, Tag oder Notiz" }
+                        AlertDialog.Builder(this).setTitle("Suchen").setView(input).setPositiveButton("Suchen") { _, _ ->
+                            val q = input.text.toString().trim().lowercase()
+                            val hits = names.filter { n -> (listOf(n) + (meta[n]?.first ?: emptyList()) + (meta[n]?.second ?: "")).joinToString(" ").lowercase().contains(q) }
+                            soundList(lib, i, "Treffer für „$q“", hits, meta)
+                        }.show()
                     }
                     .setNegativeButton("Schließen", null).show()
             }
         }
+    }
+
+    private fun addressDialog() {
+        val input = EditText(this).apply { setText(prefs().getString("libSite", "https://musik.3dib.de")) }
+        AlertDialog.Builder(this).setTitle("Adresse der Bibliothek").setView(input)
+            .setPositiveButton("OK") { _, _ -> prefs().edit().putString("libSite", input.text.toString().trim()).apply() }.show()
+    }
+
+    /** Sounds einer Kategorie oder Suche; Antippen -> einfügen oder bearbeiten. */
+    private fun soundList(lib: Library, i: Int, title: String, items: List<String>, meta: Map<String, Pair<List<String>, String>>) {
+        if (items.isEmpty()) { toast("Nichts gefunden"); return }
+        AlertDialog.Builder(this).setTitle(title)
+            .setItems(items.map { soundLabel(it, meta) }.toTypedArray()) { _, w ->
+                val name = items[w]
+                val note = meta[name]?.second.orEmpty()
+                AlertDialog.Builder(this).setTitle(name.substringAfterLast('/').substringBeforeLast('.'))
+                    .setMessage(note.ifEmpty { null })
+                    .setPositiveButton("An der roten Linie einfügen") { _, _ -> insertFromLibrary(lib, i, name) }
+                    .setNeutralButton("✎ Tags, Notiz, Kategorie") { _, _ -> editSound(lib, i, name, meta[name]) }
+                    .setNegativeButton("Zurück", null).show()
+            }
+            .setNegativeButton("Zurück") { _, _ -> libraryDialog(i) }.show()
+    }
+
+    private fun editSound(lib: Library, i: Int, name: String, m: Pair<List<String>, String>?) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val tags = EditText(this).apply { hint = "Tags, mit Komma getrennt"; setText(m?.first?.joinToString(", ") ?: "") }
+        val note = EditText(this).apply { hint = "Notiz"; setText(m?.second ?: ""); minLines = 3 }
+        val cur = if ('/' in name) name.substringBefore('/') else "Eigene"
+        val cats = (libCats + cur).distinct()
+        val cat = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, cats)
+            setSelection(cats.indexOf(cur))
+        }
+        box.addView(hint("Tags")); box.addView(tags); box.addView(hint("Notiz")); box.addView(note); box.addView(hint("Kategorie")); box.addView(cat)
+        AlertDialog.Builder(this).setTitle(name.substringAfterLast('/').substringBeforeLast('.')).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Speichern") { _, _ ->
+                val to = cats[cat.selectedItemPosition]
+                val t = tags.text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                val n = note.text.toString().trim()
+                thread {
+                    try {
+                        val newName = if (to != cur) lib.move(name, to) else name
+                        lib.setMeta(newName, t, n)
+                        toast("Gespeichert ✔")
+                    } catch (e: Exception) { toast("Speichern fehlgeschlagen: ${e.message}") }
+                }
+            }
+            .setNegativeButton("Abbrechen", null).show()
     }
 
     /** Sound als neue Spur an der roten Linie einfügen. */
@@ -582,17 +639,29 @@ class MainActivity : Activity() {
         toast("Lade ${uris.size} Datei(en) hoch …")
         thread {
             var ok = 0
+            val report = ArrayList<String>()
             for (u in uris) {
                 val name = contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "sound${System.currentTimeMillis()}.m4a"
                 val tmp = File(cacheDir, "upload.tmp")
                 try {
                     contentResolver.openInputStream(u)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                    lib.upload("$uploadCat/$name", tmp); ok++
-                } catch (e: Exception) { toast("$name: ${e.message}") }
+                    var cat = uploadCat; var why = ""
+                    if (cat == "auto") { // nach Name und Klang einsortieren
+                        val pcm = runCatching { decodeStereo(this, Uri.fromFile(tmp)).let { (l, r) -> half(l, r, 1) } }.getOrDefault(ShortArray(0))
+                        Classify.classify(name, pcm).let { cat = it.first; why = " (${it.second})" }
+                    }
+                    lib.upload("$cat/$name", tmp); ok++
+                    Classify.nameTags(name).takeIf { it.isNotEmpty() }?.let { lib.setMeta("$cat/$name", it, "") }
+                    report += "$name → $cat$why"
+                } catch (e: Exception) { report += "$name: Fehler – ${e.message}" }
                 tmp.delete()
             }
-            toast("$ok von ${uris.size} in der Bibliothek ✔")
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("$ok von ${uris.size} importiert")
+                    .setMessage(report.joinToString("\n") + "\n\nFalsch einsortiert? Sound antippen → ✎ → Kategorie.")
+                    .setPositiveButton("OK", null).show()
+            }
         }
     }
 

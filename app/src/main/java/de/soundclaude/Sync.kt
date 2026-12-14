@@ -174,8 +174,10 @@ class Library(site: String, user: String, pass: String) {
     private val base = site.trimEnd('/') + "/lib.php"
     private val auth = "Basic " + Base64.getEncoder().encodeToString("$user:$pass".toByteArray())
 
-    private fun conn(name: String?, method: String) =
-        (URL(base + (name?.let { "?f=" + URLEncoder.encode(it, "UTF-8") } ?: "")).openConnection() as HttpURLConnection).apply {
+    private fun f(name: String) = "f=" + URLEncoder.encode(name, "UTF-8")
+
+    private fun conn(name: String?, method: String, extra: String = "") =
+        (URL(base + "?" + listOfNotNull(name?.let(::f), extra.ifEmpty { null }).joinToString("&")).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             setRequestProperty("X-SC-Auth", auth)
             connectTimeout = 15_000; readTimeout = 60_000
@@ -199,6 +201,38 @@ class Library(site: String, user: String, pass: String) {
     fun download(name: String, to: File) {
         val c = conn(name, "GET")
         try { ok(c, 200); c.inputStream.use { i -> to.outputStream().use { i.copyTo(it) } } } finally { c.disconnect() }
+    }
+
+    /** Tags und Notizen aller Sounds: Name -> (Tags, Notiz). */
+    fun meta(): Map<String, Pair<List<String>, String>> {
+        val c = conn(null, "GET", "meta")
+        try {
+            ok(c, 200)
+            val o = org.json.JSONObject(c.inputStream.bufferedReader().readText())
+            return o.keys().asSequence().associateWith { k ->
+                val m = o.getJSONObject(k); val t = m.optJSONArray("tags")
+                (0 until (t?.length() ?: 0)).map { t!!.getString(it) } to m.optString("note")
+            }
+        } finally { c.disconnect() }
+    }
+
+    fun setMeta(name: String, tags: List<String>, note: String) = post(name, "meta",
+        org.json.JSONObject().put("tags", org.json.JSONArray(tags)).put("note", note).toString())
+
+    /** In andere Kategorie verschieben; Rückgabe: neuer Name. */
+    fun move(name: String, cat: String): String =
+        org.json.JSONObject(post(name, "move=" + URLEncoder.encode(cat, "UTF-8"), "")).getString("name")
+
+    private fun post(name: String, extra: String, body: String): String {
+        val c = conn(name, "POST", extra)
+        try {
+            c.doOutput = true
+            c.outputStream.use { it.write(body.toByteArray()) }
+            val code = c.responseCode
+            if (code == 409) error("Dort gibt es schon einen Sound mit diesem Namen")
+            ok(c, 200, 204)
+            return if (code == 200) c.inputStream.bufferedReader().readText() else ""
+        } finally { c.disconnect() }
     }
 
     fun upload(name: String, from: File) {

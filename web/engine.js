@@ -305,4 +305,60 @@ export class Library {
   async get(name) { return (await this.req('?f=' + encodeURIComponent(name))).arrayBuffer(); } // name = „Kategorie/Datei“
   async put(name, file) { await this.req('?f=' + encodeURIComponent(name), 'PUT', file); }
   async remove(name) { await this.req('?f=' + encodeURIComponent(name), 'DELETE'); }
+  async meta() { return (await this.req('?meta')).json(); }
+  async setMeta(name, tags, note) { await this.req('?meta&f=' + encodeURIComponent(name), 'POST', JSON.stringify({ tags, note })); }
+  async move(name, cat) { return (await (await this.req('?f=' + encodeURIComponent(name) + '&move=' + encodeURIComponent(cat), 'POST')).json()).name; }
+}
+
+// ---------- Automatisch einsortieren ----------
+/** Stichwörter je Kategorie (deutsch + englisch). Reihenfolge = Vorrang. */
+export const CAT_WORDS = [
+  ['Loops', ['loop', 'bpm', 'groove', 'beat']],
+  ['Drums & Percussion', ['kick', 'snare', 'hihat', 'hi-hat', 'hat', 'clap', 'tom', 'cymbal', 'crash', 'ride', 'perc', 'drum', 'conga', 'bongo', 'shaker', 'rim', 'cowbell', 'tamb', 'cajon', 'schlagzeug', 'trommel', 'becken', 'klatsch']],
+  ['Nature', ['rain', 'regen', 'wind', 'water', 'wasser', 'sea', 'meer', 'ocean', 'wave', 'welle', 'bird', 'vogel', 'forest', 'wald', 'thunder', 'donner', 'storm', 'sturm', 'river', 'fluss', 'bach', 'insect', 'insekt', 'animal', 'tier', 'dog', 'hund', 'cat', 'katze', 'frog', 'frosch', 'cow', 'kuh', 'horse', 'pferd', 'nature', 'natur']],
+  ['Cinematic', ['riser', 'impact', 'whoosh', 'swoosh', 'boom', 'braam', 'trailer', 'cinematic', 'tension', 'spannung', 'transition', 'übergang', 'sweep', 'downlifter', 'stinger', 'hit']],
+  ['SFX', ['door', 'tür', 'step', 'schritt', 'foot', 'click', 'klick', 'machine', 'maschine', 'glass', 'glas', 'break', 'notification', 'alarm', 'phone', 'telefon', 'car', 'auto', 'engine', 'motor', 'gun', 'explosion', 'coin', 'laser', 'sfx', 'fx', 'foley', 'beep', 'piep']],
+  ['Ambient', ['ambient', 'ambience', 'atmo', 'atmosphere', 'pad', 'drone', 'texture', 'textur', 'space', 'weltraum', 'city', 'stadt', 'roomtone', 'soundscape', 'murmur']],
+  ['Electronic', ['synth', '808', '909', '303', 'acid', 'lead', 'arp', 'fm', 'chip', '8bit', 'wobble', 'techno', 'edm', 'house', 'bass']],
+  ['Instruments', ['piano', 'klavier', 'flügel', 'guitar', 'gitarre', 'violin', 'geige', 'cello', 'string', 'streicher', 'flute', 'flöte', 'sax', 'trumpet', 'trompete', 'brass', 'bläser', 'organ', 'orgel', 'harp', 'harfe', 'marimba', 'vibra', 'bell', 'glocke', 'choir', 'chor', 'voice', 'stimme', 'ukulele', 'banjo', 'kalimba', 'note']],
+];
+
+/** Kategorie aus Dateiname, sonst aus dem Klang. pcm: Mono-Int16 mit RATE. Rückgabe {cat, why}. */
+export function classify(name, pcm) {
+  const n = name.toLowerCase().replace(/\.[^.]+$/, '').replace(/[_\-.]+/g, ' ');
+  if (/\b\d{2,3}\s?bpm\b/.test(n)) return { cat: 'Loops', why: 'Tempo im Namen' };
+  const words = n.split(/[^\p{L}\p{N}]+/u);
+  for (const [cat, keys] of CAT_WORDS)
+    for (const k of keys) if (words.includes(k) || (k.length > 3 && n.includes(k))) return { cat, why: `Stichwort „${k}“` };
+  const dur = pcm.length / RATE;
+  let peak = 0, sum = 0;
+  for (let i = 0; i < pcm.length; i++) { const a = Math.abs(pcm[i]); sum += a * a; if (i < RATE * 0.05) peak = Math.max(peak, a); }
+  const rms = Math.sqrt(sum / Math.max(1, pcm.length));
+  if (dur < 2 && peak > 4 * rms) return { cat: 'Drums & Percussion', why: 'kurz mit hartem Anschlag' };
+  if (dur >= 8) return { cat: 'Ambient', why: 'lang' };
+  if (dur < 8 && tonal(pcm)) return { cat: 'Instruments', why: 'gestimmter Ton' };
+  return { cat: 'SFX', why: 'Geräusch' };
+}
+
+/** Klar gestimmter Ton? Autokorrelation nach dem Anschlag, 60–1000 Hz. */
+export function tonal(pcm) {
+  const start = Math.min(pcm.length, Math.floor(RATE * 0.08)), N = Math.min(4096, pcm.length - start);
+  if (N < 2048) return false;
+  const x = new Float32Array(N); let e = 0;
+  for (let i = 0; i < N; i++) { x[i] = pcm[start + i]; e += x[i] * x[i]; }
+  if (e === 0) return false;
+  let best = 0;
+  for (let lag = Math.floor(RATE / 1000); lag <= Math.floor(RATE / 60) && lag < N / 2; lag++) {
+    let c = 0; for (let i = 0; i + lag < N; i++) c += x[i] * x[i + lag];
+    best = Math.max(best, c / e);
+  }
+  return best > 0.6;
+}
+
+/** Tags aus dem Namen: Tempo und Tonart (z. B. „124 BPM - Am“). */
+export function nameTags(name) {
+  const tags = [], n = name.replace(/[_]+/g, ' ');
+  const bpm = n.match(/(\d{2,3})\s?bpm/i); if (bpm) tags.push(`${bpm[1]} BPM`);
+  const key = n.match(/(?:^|[\s\-(])([A-G][b#]?m?)(?=[\s).]|$)/); if (key && bpm) tags.push(key[1]);
+  return tags;
 }

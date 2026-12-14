@@ -30,6 +30,19 @@ if (isset($_GET['quellen'])) { // Herkunft und Lizenzen der mitgelieferten Sound
     header('Content-Type: text/plain; charset=utf-8');
     exit(is_file("$DIR/QUELLEN.txt") ? file_get_contents("$DIR/QUELLEN.txt") : 'Noch keine Quellenliste.');
 }
+// Tags und Notizen je Sound: bibliothek/meta.json {"Kategorie/Datei": {"tags": [...], "note": "..."}}
+$META = "$DIR/meta.json";
+function meta_edit(string $file, callable $fn) { // mit Sperre, damit gleichzeitige Änderungen nichts verlieren
+    $h = fopen($file, 'c+'); flock($h, LOCK_EX);
+    $m = json_decode(stream_get_contents($h) ?: '{}', true) ?: [];
+    $m = $fn($m);
+    ftruncate($h, 0); rewind($h); fwrite($h, json_encode($m ?: new stdClass(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); // leer = {} statt []
+    flock($h, LOCK_UN); fclose($h);
+}
+if (isset($_GET['meta']) && !isset($_GET['f'])) {
+    header('Content-Type: application/json');
+    exit(is_file($META) ? file_get_contents($META) : '{}');
+}
 $f = $_GET['f'] ?? null;
 if ($f === null) { // Liste: Kategorie-Ordner (eine Ebene) und lose Dateien
     if ($m !== 'GET') { http_response_code(405); exit; }
@@ -67,7 +80,32 @@ if ($m === 'GET') {
     if ($n !== $len) { @unlink($tmp); http_response_code(400); exit('Upload unvollständig'); }
     rename($tmp, $path); // erst vollständige Datei sichtbar machen
     http_response_code(201);
+} elseif ($m === 'POST' && isset($_GET['meta'])) { // Tags/Notiz setzen
+    if (!is_file($path)) { http_response_code(404); exit; }
+    $in = json_decode(file_get_contents('php://input'), true) ?: [];
+    $tags = array_values(array_unique(array_filter(array_map(fn($t) => mb_substr(trim((string)$t), 0, 40), (array)($in['tags'] ?? [])), 'strlen')));
+    $tags = array_slice($tags, 0, 20);
+    $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 2000);
+    meta_edit($META, function ($all) use ($f, $tags, $note) {
+        if (!$tags && $note === '') unset($all[$f]); else $all[$f] = ['tags' => $tags, 'note' => $note];
+        return $all;
+    });
+    http_response_code(204);
+} elseif ($m === 'POST' && isset($_GET['move'])) { // in andere Kategorie verschieben
+    $to = (string)$_GET['move'];
+    if (!in_array($to, CATS, true) && !($to !== '' && $to[0] !== '.' && $to === basename($to) && is_dir("$DIR/$to"))) { http_response_code(400); exit('Kategorie unbekannt'); }
+    if (!is_file($path)) { http_response_code(404); exit; }
+    if (!is_dir("$DIR/$to")) mkdir("$DIR/$to", 0755);
+    if (is_file("$DIR/$to/$file")) { http_response_code(409); exit('Dort gibt es schon einen Sound mit diesem Namen'); }
+    rename($path, "$DIR/$to/$file");
+    meta_edit($META, function ($all) use ($f, $to, $file) {
+        if (isset($all[$f])) { $all["$to/$file"] = $all[$f]; unset($all[$f]); }
+        return $all;
+    });
+    header('Content-Type: application/json');
+    echo json_encode(['name' => "$to/$file"]);
 } elseif ($m === 'DELETE') {
     if (is_file($path)) unlink($path);
+    meta_edit($META, function ($all) use ($f) { unset($all[$f]); return $all; });
     http_response_code(204);
 } else http_response_code(405);

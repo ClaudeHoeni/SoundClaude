@@ -205,51 +205,100 @@ function dropSound(el, pos, i) {
 const CATS = ['Instruments', 'Drums & Percussion', 'Loops', 'Nature', 'Ambient', 'Cinematic', 'SFX', 'Electronic', 'Eigene'];
 const openCats = new Set();
 const label = n => n.split('/').pop().replace(/\.[^.]+$/, '');
+let libMeta = {}, libSearch = '';
+const metaOf = n => { const m = libMeta[n] || {}; return { tags: Array.isArray(m.tags) ? m.tags : Object.values(m.tags || {}), note: m.note || '' }; };
 
 function libPanel() {
   const list = h('div');
-  const target = h('select', { onchange: () => setPref('libCat', target.value) }, CATS.map(c => h('option', { value: c, selected: c === pref('libCat', 'Eigene') }, c)));
+  const target = h('select', { onchange: () => setPref('libCat', target.value) },
+    [['auto', 'Automatisch einsortieren'], ...CATS.map(c => [c, c])].map(([v, t]) => h('option', { value: v, selected: v === pref('libCat', 'auto') }, t)));
   const fileIn = h('input', { type: 'file', accept: 'audio/*,video/*', multiple: true, hidden: true, onchange: () => upload([...fileIn.files], target.value) });
+  const search = h('input', { type: 'text', placeholder: '🔍 Suchen: Name, Tag oder Notiz', value: libSearch,
+    oninput: () => { libSearch = search.value; fill(); } });
   const zone = h('div', { class: 'drop' },
-    h('p', { class: 'hint' }, 'Sounds hierher ziehen oder per Knopf hinzufügen. Dann einen Sound auf eine Spur ziehen: auf eine Aufnahme = hineinmischen, sonst neue Spur. ＋ = an der roten Linie als neue Spur.'),
-    h('div', { class: 'row' }, btn('＋ Dateien hinzufügen', '', () => fileIn.click()), h('label', {}, 'nach: ', target)), fileIn, list,
+    h('p', { class: 'hint' }, 'Sounds hierher ziehen oder per Knopf hinzufügen. Dann einen Sound auf eine Spur ziehen: auf eine Aufnahme = hineinmischen, sonst neue Spur. ＋ = an der roten Linie als neue Spur, ✎ = Tags, Notiz, Kategorie.'),
+    h('div', { class: 'row' }, btn('＋ Sounds importieren', '', () => fileIn.click()), h('label', {}, 'nach: ', target)), fileIn, search, list,
     h('p', { class: 'hint' }, h('a', { href: '#', onclick: async e => { e.preventDefault(); const r = await lib.req('?quellen'); dialog('Quellen & Lizenzen', h('pre', { style: 'white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto' }, await r.text()), [['Schließen', '', null]]); } }, 'Quellen & Lizenzen der Sounds')));
   zone.ondragover = e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } };
   zone.ondragleave = () => zone.classList.remove('over');
   zone.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); zone.classList.remove('over'); upload([...e.dataTransfer.files], target.value); };
-  if (!libList.length) list.append(h('p', { class: 'hint' }, 'Noch keine Sounds in der Bibliothek.'));
-  const cats = [...new Set([...CATS, ...libList.map(s => s.cat)])].filter(c => libList.some(s => s.cat === c));
-  for (const cat of cats) {
-    const items = libList.filter(s => s.cat === cat);
-    const box = h('details', { open: openCats.has(cat), ontoggle: e => e.target.open ? openCats.add(cat) : openCats.delete(cat) }, h('summary', {}, `${cat} (${items.length})`));
-    for (const s of items) box.append(chip(s));
-    list.append(box);
+  // Liste neu füllen, ohne das Suchfeld zu ersetzen (sonst verliert es beim Tippen den Fokus)
+  function fill() {
+    const q = libSearch.trim().toLowerCase();
+    const hits = libList.filter(s => !q || [s.name, ...metaOf(s.name).tags, metaOf(s.name).note].join(' ').toLowerCase().includes(q));
+    list.replaceChildren();
+    if (!libList.length) list.append(h('p', { class: 'hint' }, 'Noch keine Sounds in der Bibliothek.'));
+    else if (!hits.length) list.append(h('p', { class: 'hint' }, 'Nichts gefunden.'));
+    const cats = [...new Set([...CATS, ...hits.map(s => s.cat)])].filter(c => hits.some(s => s.cat === c));
+    for (const cat of cats) {
+      const items = hits.filter(s => s.cat === cat);
+      const box = h('details', { open: !!q || openCats.has(cat), ontoggle: e => { if (!q) e.target.open ? openCats.add(cat) : openCats.delete(cat); } }, h('summary', {}, `${cat} (${items.length})`));
+      for (const s of items) box.append(chip(s));
+      list.append(box);
+    }
   }
+  fill();
   return zone;
 }
 
 function chip(s) {
-  {
-    const c = h('div', { class: 'chip', draggable: true }, h('span', { title: s.name }, '🎵 ' + label(s.name)),
-      btn('▶', 'mini', () => previewSound(s.name)),
-      btn('＋', 'mini main', () => insertSound(-1, s.name, seekPos)),
-      btn('🗑', 'mini red', () => ask(`„${s.name}“ aus der Bibliothek löschen?`, async () => { await lib.remove(s.name); sounds.delete(s.name); loadLib(); })));
-    c.ondragstart = e => { e.dataTransfer.setData('text/sc-sound', s.name); e.dataTransfer.effectAllowed = 'copy'; };
-    return c;
-  }
+  const m = metaOf(s.name);
+  const c = h('div', { class: 'chip', draggable: true, title: m.note || s.name },
+    h('span', {}, '🎵 ' + label(s.name), ...m.tags.map(t => h('small', { class: 'tag' }, t)), m.note ? ' 📝' : ''),
+    btn('▶', 'mini', () => previewSound(s.name)),
+    btn('＋', 'mini main', () => insertSound(-1, s.name, seekPos)),
+    btn('✎', 'mini', () => editSound(s)),
+    btn('🗑', 'mini red', () => ask(`„${label(s.name)}“ aus der Bibliothek löschen?`, async () => { await lib.remove(s.name); sounds.delete(s.name); loadLib(); })));
+  c.ondragstart = e => { e.dataTransfer.setData('text/sc-sound', s.name); e.dataTransfer.effectAllowed = 'copy'; };
+  return c;
+}
+
+/** Tags, Notiz und Kategorie eines Sounds bearbeiten. */
+function editSound(s) {
+  const m = metaOf(s.name);
+  const tags = h('input', { type: 'text', value: m.tags.join(', '), placeholder: 'z. B. warm, Refrain, 120 BPM' });
+  const all = [...new Set(Object.values(libMeta).flatMap(x => x.tags))].filter(t => !m.tags.includes(t)).sort();
+  const sugg = h('div', {}, all.slice(0, 30).map(t => h('button', { class: 'mini', style: 'margin:2px', onclick: () => { tags.value = (tags.value.trim() ? tags.value.replace(/,?\s*$/, ', ') : '') + t; } }, '+ ' + t)));
+  const note = h('textarea', { rows: 4, style: 'width:100%;font:inherit;margin-top:4px', value: m.note, placeholder: 'Notiz, z. B. wofür der Sound passt' });
+  const cat = h('select', {}, [...new Set([...CATS, s.cat])].map(c => h('option', { value: c, selected: c === s.cat }, c)));
+  dialog(label(s.name), h('div', {},
+    h('label', { class: 'f' }, 'Tags (mit Komma trennen)', tags), all.length ? sugg : '',
+    h('label', { class: 'f' }, 'Notiz', note), h('label', { class: 'f' }, 'Kategorie ', cat)), [
+    ['Speichern', 'main', async () => {
+      try {
+        let name = s.name;
+        if (cat.value !== s.cat) name = await lib.move(name, cat.value);
+        await lib.setMeta(name, tags.value.split(',').map(t => t.trim()).filter(Boolean), note.value.trim());
+        loadLib();
+      } catch (e) { alert('Speichern fehlgeschlagen: ' + e.message); }
+    }],
+    ['Abbrechen', '', null]]);
 }
 
 async function loadLib() {
-  try { libList = await lib.list(); } catch (e) { libList = []; status('Bibliothek: ' + e.message); }
+  try { [libList, libMeta] = await Promise.all([lib.list(), lib.meta()]); } catch (e) { libList = []; status('Bibliothek: ' + e.message); }
   if (song) refresh();
 }
 
+/** Hochladen; bei „auto“ wird jeder Sound per Name und Klang einsortiert. */
 async function upload(files, cat) {
+  const report = [];
   for (const f of files) {
-    status(`lädt hoch: ${f.name}`);
-    try { await lib.put(`${cat}/${f.name}`, f); } catch (e) { alert(`${f.name}: ${e.message}`); }
+    status(`importiert: ${f.name}`);
+    try {
+      let c = cat, why = '', tags = E.nameTags(f.name);
+      if (cat === 'auto') {
+        let pcm = new Int16Array(0);
+        try { const ab = await ctx.decodeAudioData(await f.arrayBuffer()); pcm = E.toInt16(ab.getChannelData(0)); } catch {}
+        ({ cat: c, why } = E.classify(f.name, pcm));
+      }
+      await lib.put(`${c}/${f.name}`, f);
+      if (tags.length) await lib.setMeta(`${c}/${f.name}`, tags, '');
+      report.push(`${f.name} → ${c}${why ? ` (${why})` : ''}`);
+    } catch (e) { report.push(`${f.name}: Fehler – ${e.message}`); }
   }
-  status(''); loadLib();
+  status(''); await loadLib();
+  if (cat === 'auto') dialog('Importiert', h('pre', { style: 'white-space:pre-wrap;font-size:13px' }, report.join('\n') + '\n\nFalsch einsortiert? Mit ✎ am Sound verschieben.'), [['OK', 'main', null]]);
 }
 
 async function soundPcm(name) {
