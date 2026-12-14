@@ -362,6 +362,7 @@ function openMenu(i, at, x, y) {
     ...(lastSound ? [[`🎵  „${label(lastSound)}“ hier einfügen`, () => insertSound(i, lastSound, at)]] : []),
     ...(clip ? [[`📋  Einfügen hier (${fmtS(clip.length / RATE)})`, () => pasteClip(i, at)]] : []),
     [t.mute ? '🔈  Ton an' : '🔇  Spur stumm', () => change(() => { t.mute = !t.mute; })],
+    ...(t.kind === 'AUDIO' ? [['🤖  KI-Trennung dieser Spur', () => separateTrack(i)]] : []),
     ['✎  Spur bearbeiten …', () => editDialog(i)],
   ];
   const m = h('div', { class: 'ctx' }, items.map(([text, fn]) => fn ? h('button', { onclick: () => { closeMenu(); fn(); } }, text) : h('div', { class: 'ctxhead' }, text)));
@@ -778,6 +779,14 @@ async function doImport(first, file, mode) {
   } catch (e) { status(''); alert('Import fehlgeschlagen: ' + e.message); }
 }
 
+/** Vorhandene Aufnahme-Spur trennen: Spur wird zu „Gesang“, 3 freie Spuren bekommen den Rest (Rückgängig geht). */
+function separateTrack(i) {
+  const t = song.tracks[i], [a, b] = E.clipRange(song, cloud.pcm, t), tmp = E.parseSong(E.songJson(song));
+  Object.assign(tmp.tracks[i], { mute: false, vol: 1, pan: 0 });
+  const st = E.renderAll(new E.Mixer(tmp, cloud.pcm, { only: i }), a, b - a);
+  separate(i, new File([E.wav(st)], 'spur.wav'), a);
+}
+
 /** Fortschritt als Balken mit geschätzter Restzeit (aus % und bisheriger Rechenzeit). */
 function sepText(st) {
   if (st.state !== 'laeuft') return 'KI-Trennung: Server startet … (ca. 1 min)';
@@ -787,8 +796,8 @@ function sepText(st) {
 }
 
 /** KI-Trennung: Datei zum Webspace, dort startet eine GitHub-Aktion (Demucs); danach 4 Spuren einfügen. */
-async function separate(first, file) {
-  const s0 = song, at = seekPos, sep = new E.Separator(cloud.r.auth);
+async function separate(first, file, at = seekPos) {
+  const s0 = song, sep = new E.Separator(cloud.r.auth);
   const freeOf = () => [first, ...song.tracks.map((t, i) => i).filter(i => i !== first && song.tracks[i].kind === 'EMPTY')];
   if (freeOf().length < 4) return alert('Für die KI-Trennung müssen 4 Spuren frei sein');
   try {

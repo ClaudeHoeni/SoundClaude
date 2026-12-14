@@ -494,8 +494,27 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); return
         }
-        if (song.tracks[i].kind != Kind.EMPTY) confirm("Spur ${i + 1} wird durch die neue Aufnahme ersetzt (Rückgängig geht). Weiter?") { startRecording(i) }
-        else startRecording(i)
+        val go = { if (android.os.Build.VERSION.SDK_INT < 29) startRecording(i) else
+            AlertDialog.Builder(this).setTitle("Was aufnehmen?")
+                .setItems(arrayOf("🎤  Mikrofon", "📱  Handy-Ton (was andere Apps gerade abspielen)")) { _, w ->
+                    if (w == 0) startRecording(i) else {
+                        capTrack = i
+                        startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(), 5)
+                    }
+                }.show().lined()
+        }
+        if (song.tracks[i].kind != Kind.EMPTY) confirm("Spur ${i + 1} wird durch die neue Aufnahme ersetzt (Rückgängig geht). Weiter?") { go() }
+        else go()
+    }
+
+    private var capTrack = -1
+
+    /** Freigabe für den Handy-Ton erteilt: Dienst starten, dann aufnehmen. */
+    private fun startCapture(code: Int, data: Intent) {
+        CaptureService.onReady = { p -> runOnUiThread {
+            if (p == null) toast("Handy-Ton-Aufnahme wurde nicht freigegeben") else startRecording(capTrack, p)
+        } }
+        startForegroundService(Intent(this, CaptureService::class.java).putExtra("code", code).putExtra("data", data))
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
@@ -508,8 +527,9 @@ class MainActivity : Activity() {
     private fun countIn() = prefs().getBoolean("countIn", true)
     private fun playAlong() = prefs().getBoolean("playAlong", false)
 
-    private fun startRecording(i: Int) {
-        val r = try { Recorder(tmpFile()) } catch (e: Exception) { toast("${e.message}"); return }
+    private fun startRecording(i: Int, capture: android.media.projection.MediaProjection? = null) {
+        val r = try { Recorder(tmpFile(), capture) } catch (e: Exception) { stopService(Intent(this, CaptureService::class.java)); toast("${e.message}"); return }
+        if (capture != null) toast("Nimmt den Handy-Ton auf – jetzt die andere App abspielen lassen. Manche Apps (z. B. mit Kopierschutz) sperren das.")
         recTrack = i
         recFrom = seekPos
         recCount = if (countIn()) (STEPS * song.stepFrames()).toLong() else 0L // 1 Takt
@@ -528,6 +548,7 @@ class MainActivity : Activity() {
         player?.stop(); player = null
         recorder?.let { r ->
             r.stop(); recorder = null
+            if (r.fromPhone) stopService(Intent(this, CaptureService::class.java))
             val i = recTrack
             recTrack = -1
             if (r.frames > recCount + RATE / 10) {
@@ -537,7 +558,7 @@ class MainActivity : Activity() {
                 tmpFile().renameTo(File(dir, name))
                 t.kind = Kind.AUDIO; t.file = name; t.start = recFrom; t.cutEnd = 0
                 // Vorzähler und Verzögerung vorne wegschneiden
-                t.cutStart = min(recCount + latency().toLong() * RATE / 1000, r.frames - 1)
+                t.cutStart = min(recCount + (if (r.fromPhone) 0L else latency().toLong()) * RATE / 1000, r.frames - 1)
                 save()
             } else tmpFile().delete()
         }
@@ -641,16 +662,40 @@ class MainActivity : Activity() {
 
     /** KI-Trennung: Datei zum Webspace, dort rechnet eine GitHub-Aktion (Demucs); danach 4 Spuren einfügen. */
     private fun separate(uri: Uri) {
-        val first = importTrack
+        val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: ""
+        val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
+            android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri)) ?: "mp3" }
+        separate(importTrack, seekPos, ext) { f -> contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } }
+    }
+
+    /** Vorhandene Aufnahme-Spur per KI trennen: Spur wird durch „Gesang“ ersetzt, 3 freie Spuren bekommen den Rest (Rückgängig geht). */
+    private fun separateTrack(i: Int) {
+        val t = song.tracks[i]
+        val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
+        separate(i, t.start, "wav") { f ->
+            Mixer(s, dir, only = i).use { m ->
+                val a = t.start; val len = m.end(i) - a; val n = 65536; val out = FloatArray(2 * n)
+                f.outputStream().buffered().use { o ->
+                    o.write(wavHeader(len, 1))
+                    var pos = 0L
+                    while (pos < len) {
+                        val k = min(n.toLong(), len - pos).toInt()
+                        m.render(a + pos, out, k)
+                        for (j in 0 until k) { val v = toPcm16((out[2 * j] + out[2 * j + 1]) / 2).toInt(); o.write(v and 0xFF); o.write(v shr 8 and 0xFF) }
+                        pos += k
+                    }
+                }
+            }
+        }
+    }
+
+    private fun separate(first: Int, at: Long, ext: String, fill: (File) -> Unit) {
         fun targets() = listOf(first) + song.tracks.indices.filter { it != first && song.tracks[it].kind == Kind.EMPTY }
         if (targets().size < 4) { toast("Für die KI-Trennung müssen 4 Spuren frei sein"); return }
         val p = prefs()
         if ((p.getString("ncServer", "") ?: "").isEmpty()) { toast("Bitte zuerst den Nextcloud-Abgleich einrichten (gleicher Zugang)"); return }
         val sep = Separator(p.getString("libSite", "https://musik.3dib.de")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
-        val song0 = song; val at = seekPos
-        val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: ""
-        val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
-            android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri)) ?: "mp3" }
+        val song0 = song
         // Fortschritt: Balken + Text; „Ausblenden“ lässt die Trennung weiterlaufen
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = true }
         val info = TextView(this).apply { text = "Lädt hoch …"; setTextColor(C.TEXT); setPadding(0, dp(8), 0, 0) }
@@ -664,7 +709,7 @@ class MainActivity : Activity() {
         thread {
             val tmp = File(cacheDir, "sep_in.$ext"); val got = ArrayList<File>()
             try {
-                contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                fill(tmp)
                 val job = sep.start(tmp, ext); tmp.delete()
                 val t0 = System.currentTimeMillis()
                 show(null, "Server startet … (ca. 1 min)")
@@ -974,6 +1019,7 @@ class MainActivity : Activity() {
         items += "▶  Ab hier abspielen" to { stopAll(); seekPos = at; play() }
         items += "📍  Rote Linie hierher" to { seekPos = at; showTime(); moveHead() }
         items += (if (t.mute) "🔈  Ton an" else "🔇  Spur stumm") to { change { t.mute = !t.mute } }
+        if (t.kind == Kind.AUDIO) items += "🤖  KI-Trennung dieser Spur (Gesang, Schlagzeug, Bass, Rest)" to { separateTrack(i) }
         items += "✎  Spur bearbeiten …" to { editDialog(i) }
         items += "💡  Bereich markieren: lange drücken und ziehen" to {}
         AlertDialog.Builder(this).setTitle("Spur ${i + 1} bei ${time(at)}")
@@ -1229,6 +1275,7 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         if (req == 4) { if (res == RESULT_OK && data != null) uploadToLibrary(data); return } // auch Mehrfachauswahl
+        if (req == 5) { if (res == RESULT_OK && data != null) startCapture(res, data) else toast("Ohne Freigabe kein Handy-Ton"); return }
         val uri = data?.data
         if (res != RESULT_OK || uri == null) return
         if (req == 3) { doImport(uri); return }

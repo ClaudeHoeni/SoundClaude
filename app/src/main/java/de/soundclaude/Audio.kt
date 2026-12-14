@@ -79,17 +79,29 @@ class Player(private val song: Song, private val dir: File, private val skip: In
 
 /** Nimmt Mikrofon als rohes PCM (mono, 16 Bit) in `out` auf. */
 @SuppressLint("MissingPermission") // Berechtigung prüft MainActivity vorher
-class Recorder(private val out: File) {
+/** Nimmt mono auf: vom Mikrofon oder (capture != null, Android 10+) den Ton, den andere Apps gerade abspielen. */
+class Recorder(private val out: File, private val capture: android.media.projection.MediaProjection? = null) {
+    val fromPhone get() = capture != null
     @Volatile var frames = 0L
         private set
     @Volatile private var stopped = false
     private var th: Thread? = null
     // shortcut: Quelle MIC hat je nach Handy Rauschfilter; bei dumpfem Klang UNPROCESSED testen
-    private val rec = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-        max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 16384))
+    private val size = max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 16384)
+    private val rec = if (capture != null && android.os.Build.VERSION.SDK_INT >= 29)
+        AudioRecord.Builder()
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
+            .setBufferSizeInBytes(size)
+            .setAudioPlaybackCaptureConfig(android.media.AudioPlaybackCaptureConfiguration.Builder(capture)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA).addMatchingUsage(android.media.AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
+                .excludeUid(android.os.Process.myUid()) // eigenes Mitspielen/Vorzählen nicht mit aufnehmen
+                .build())
+            .build()
+    else AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
 
     init {
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); error("Mikrofon nicht verfügbar") }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); capture?.stop(); error(if (capture != null) "Handy-Ton-Aufnahme nicht verfügbar" else "Mikrofon nicht verfügbar") }
     }
 
     fun start() {
@@ -103,7 +115,7 @@ class Recorder(private val out: File) {
                         if (n > 0) { o.write(b, 0, n); frames += n / 2 }
                     }
                 }
-            } finally { rec.stop(); rec.release() }
+            } finally { rec.stop(); rec.release(); capture?.stop() }
         }
     }
 
