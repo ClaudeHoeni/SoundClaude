@@ -208,7 +208,9 @@ class MainActivity : Activity() {
             text = "${i + 1}. ${t.name}   ($info)"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
         })
         if (t.kind != Kind.EMPTY) {
-            val view = TrackView(this, peaksFor(i), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
+            val view = TrackView(this, peaksFor(i), head(),
+                onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
+                onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) })
             waves += view
             box.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(4) })
         }
@@ -343,6 +345,17 @@ class MainActivity : Activity() {
         }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         refresh()
+    }
+
+    private fun deleteRange(i: Int, a: Long, b: Long) {
+        if (busy() || b - a < RATE / 50) { refresh(); return }
+        fun t(f: Long) = "%d:%04.1f".format(Locale.GERMANY, f / RATE / 60, f % (60L * RATE) / RATE.toDouble())
+        AlertDialog.Builder(this)
+            .setMessage("Bereich ${t(a)} – ${t(b)} in Spur ${i + 1} löschen?\nEr wird still, alles andere bleibt an seinem Platz.")
+            .setPositiveButton("Löschen") { _, _ -> change { song.tracks[i].holes += longArrayOf(a, b) } }
+            .setNegativeButton("Abbrechen", null)
+            .setOnDismissListener { refresh() } // Markierung entfernen
+            .show()
     }
 
     // --- Datei importieren ---
@@ -652,7 +665,18 @@ class MainActivity : Activity() {
 
 /** Wellenform einer Spur wie in Audacity, alle Spuren auf derselben Zeitachse; rote Linie = Abspielposition.
  *  Antippen setzt die Position. */
-class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, private val onSeek: (Float) -> Unit) : View(ctx) {
+class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, private val onSeek: (Float) -> Unit,
+                private val onSelect: (Float, Float) -> Unit) : View(ctx) {
+    private var sel: FloatArray? = null // markierter Bereich (Anteile 0..1)
+    private var downX = 0f
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+    private val longPress = Runnable {
+        val f = (downX / width).coerceIn(0f, 1f)
+        sel = floatArrayOf(f, f)
+        parent.requestDisallowInterceptTouchEvent(true) // Seite soll beim Ziehen nicht scrollen
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        invalidate()
+    }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     var head = head
         set(v) { field = v; invalidate() }
@@ -673,6 +697,10 @@ class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, priva
                 c.drawRect(x, mid - y, x + max(1f, w / n), mid + y, p)
             }
         }
+        sel?.let { s ->
+            p.color = 0x55D9534F
+            c.drawRect(min(s[0], s[1]) * w, 0f, max(s[0], s[1]) * w, h, p)
+        }
         p.color = C.RED
         val x = head * w
         c.drawRect(x - 1, 0f, x + 1, h, p)
@@ -680,7 +708,22 @@ class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, priva
 
     @android.annotation.SuppressLint("ClickableViewAccessibility") // Position auch per Schieberegler einstellbar
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-        if (e.action == android.view.MotionEvent.ACTION_UP && width > 0) onSeek((e.x / width).coerceIn(0f, 1f))
+        if (width == 0) return true
+        val f = (e.x / width).coerceIn(0f, 1f)
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; sel = null; postDelayed(longPress, 400) }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val s = sel
+                if (s != null) { s[1] = f; invalidate() }
+                else if (kotlin.math.abs(e.x - downX) > slop) removeCallbacks(longPress)
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
+                val s = sel
+                if (s != null) onSelect(min(s[0], s[1]), max(s[0], s[1])) else onSeek(f)
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); sel = null; invalidate() }
+        }
         return true
     }
 }

@@ -24,6 +24,7 @@ class Track(var name: String) {
     var instr = 0         // Melodie: Instrument
     var echo = 0f         // 0..1
     var hall = 0f         // 0..1
+    val holes = ArrayList<LongArray>() // gelöschte (still gemachte) Bereiche [von, bis) in Song-Frames
     var steps = Array(ROWS) { BooleanArray(STEPS) }
 
     fun rows() = if (kind == Kind.MELODY) ROWS else Drums.NAMES.size
@@ -33,6 +34,7 @@ class Track(var name: String) {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
         file = ""; instr = 0; echo = 0f; hall = 0f
+        holes.clear()
         steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
@@ -48,6 +50,7 @@ class Song(var name: String) {
             .put("mute", t.mute).put("start", t.start).put("cutStart", t.cutStart).put("cutEnd", t.cutEnd)
             .put("startBar", t.startBar).put("bars", t.bars)
             .put("file", t.file).put("instr", t.instr).put("echo", t.echo.toDouble()).put("hall", t.hall.toDouble())
+            .put("holes", JSONArray(t.holes.map { JSONArray(listOf(it[0], it[1])) }))
             .put("steps", JSONArray(t.steps.map { r -> r.joinToString("") { if (it) "x" else "." } }))
     }))
 
@@ -67,6 +70,7 @@ class Song(var name: String) {
                     startBar = j.optInt("startBar"); bars = j.optInt("bars", 8)
                     // Songs aus v1.0.2 hatten feste Dateinamen
                     file = j.optString("file", "").ifEmpty { if (kind == Kind.AUDIO) "spur$i.pcm" else "" }
+                    j.optJSONArray("holes")?.let { h -> for (k in 0 until h.length()) holes += longArrayOf(h.getJSONArray(k).getLong(0), h.getJSONArray(k).getLong(1)) }
                     instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()
                     val s = j.optJSONArray("steps")
                     if (s != null) for (r in 0 until minOf(s.length(), steps.size))

@@ -52,6 +52,10 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
             if (t.kind == Kind.EMPTY || (only >= 0 && i != only) || (t.mute && only < 0)) return@forEachIndexed
             tmp.fill(0f, 0, frames * 2)
             if (t.kind == Kind.AUDIO) audio(i, t, pos, tmp, frames) else pattern(t, pos, tmp, frames)
+            for (h in t.holes) { // vor den Effekten: Echo/Hall von davor klingt natürlich aus
+                val a = max(pos, h[0]); val b = min(pos + frames, h[1])
+                if (a < b) tmp.fill(0f, ((a - pos) * 2).toInt(), ((b - pos) * 2).toInt())
+            }
             if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
             val l = t.vol * min(1f, 1 - t.pan)
             val r = t.vol * min(1f, 1 + t.pan)

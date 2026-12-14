@@ -135,4 +135,17 @@ class MixerTest {
         assertEquals(0f, p[0], 0f); assertEquals(0f, p[1], 0f) // erste Hälfte: Spur 0 noch still
         assertEquals(999 / 32768f, p[3], 1e-6f)
     }
+
+    @Test fun deletedRangeIsSilentAndSaved() {
+        val s = Song("t")
+        ramp(s.tracks[0], 1000)
+        s.tracks[0].apply { vol = 1f; holes += longArrayOf(100, 200) }
+        val out = FloatArray(2000)
+        Mixer(s, dir).use { it.render(0, out, 1000) }
+        assertEquals(99 / 32768f, out[2 * 99], 1e-7f)
+        assertEquals(0f, out[2 * 150], 0f)
+        assertEquals(200 / 32768f, out[2 * 200], 1e-7f) // danach unverschoben
+        val back = Song.fromJson(JSONObject(s.toJson().toString()))
+        assertEquals(200L, back.tracks[0].holes[0][1])
+    }
 }
