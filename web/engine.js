@@ -6,7 +6,7 @@ export const INSTR = ['Klavier', 'Bass', 'Synthesizer', 'Glocke'];
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -109,6 +109,16 @@ export class Mixer {
     this.data = song.tracks.map((t, i) => (i !== skip && t.kind === 'AUDIO' && t.file && pcm.get(t.file)) || null);
     this.fx = song.tracks.map(() => null);
     this.tmp = new Float32Array(0);
+    this.master = 1; this.limit = false; // Export: Lautstärke-Ausgleich + weicher Begrenzer
+  }
+  span(i) { const t = this.song.tracks[i]; return t.kind === 'AUDIO' ? [t.start, t.start + this.audioLen(i)] : [this.patStart(t), this.patStart(t) + Math.floor(t.bars * STEPS * stepFrames(this.song))]; }
+  /** Verstärkung, damit der Song etwa gleich laut klingt (Ziel-Effektivwert, höchstens +12 dB). */
+  normalize() {
+    const len = this.length(); this.master = 1; this.limit = false; if (len <= 0) return;
+    const n = 8192, f = new Float32Array(n * 2); let sum = 0;
+    for (let p = 0; p < len; p += n) { const c = Math.min(n, len - p); this.render(p, f, c); for (let k = 0; k < c * 2; k++) sum += f[k] * f[k]; }
+    const rms = Math.sqrt(sum / (len * 2)); if (rms < 1e-5) return;
+    this.master = Math.min(TARGET_RMS / rms, 4); this.limit = true;
   }
   loopLen(i) { const t = this.song.tracks[i], d = this.data[i]; return d ? Math.max(0, d.length - t.cutStart - t.cutEnd) : 0; }
   audioLen(i) { return this.loopLen(i) * Math.max(1, this.song.tracks[i].repeat || 1); } // Loop: Clip wird repeat-mal hintereinander gespielt
@@ -131,11 +141,17 @@ export class Mixer {
       if (t.kind === 'AUDIO') this.audio(i, t, pos, tmp, frames); else this.pattern(t, pos, tmp, frames);
       for (const [a0, b0] of t.holes) { const a = Math.max(pos, a0), b = Math.min(pos + frames, b0); if (a < b) tmp.fill(0, (a - pos) * 2, (b - pos) * 2); }
       for (const [a0, b0, g] of t.gains || []) { const a = Math.max(pos, a0), b = Math.min(pos + frames, b0); for (let k = (a - pos) * 2; k < (b - pos) * 2; k++) tmp[k] *= g; } // Bereich lauter/leiser
+      if (t.fadeIn > 0 || t.fadeOut > 0) { const [s, e] = this.span(i);
+        for (let k = 0; k < frames; k++) { const x = pos + k; let g = 1;
+          if (t.fadeIn > 0 && x < s + t.fadeIn) g = Math.max(0, Math.min(1, (x - s) / t.fadeIn));
+          if (t.fadeOut > 0 && x > e - t.fadeOut) g = Math.min(g, Math.max(0, Math.min(1, (e - x) / t.fadeOut)));
+          tmp[2 * k] *= g; tmp[2 * k + 1] *= g; } }
       if (t.echo > 0 || t.hall > 0) (this.fx[i] ||= new TrackFx(stepFrames(this.song))).process(t, tmp, frames);
       const l = t.vol * Math.min(1, 1 - t.pan), r = t.vol * Math.min(1, 1 + t.pan);
       for (let k = 0; k < frames; k++) { out[2 * k] += tmp[2 * k] * l; out[2 * k + 1] += tmp[2 * k + 1] * r; }
     });
     if (pos < 0 || this.metronome) this.clicks(pos, out, frames);
+    if (this.master !== 1 || this.limit) for (let k = 0; k < frames * 2; k++) out[k] = this.limit ? softLimit(out[k] * this.master) : out[k] * this.master;
   }
   clicks(pos, out, frames) {
     const beat = 4 * stepFrames(this.song);
@@ -161,6 +177,9 @@ export class Mixer {
     }
   }
 }
+export const TARGET_RMS = 0.15; // etwa -16 dBFS
+/** Weicher Begrenzer: bis 0,8 unverändert, darüber sanft gegen 1. */
+export function softLimit(x) { const a = Math.abs(x); return a <= 0.8 ? x : Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)); }
 function add(s, at, pos, out, frames) {
   const a = Math.max(pos, at), b = Math.min(pos + frames, at + s.length);
   for (let x = a; x < b; x++) { const v = s[x - at], o = x - pos; out[2 * o] += v; out[2 * o + 1] += v; }
@@ -249,6 +268,12 @@ export class Nextcloud {
     if (!r.ok) throw new Error('Nextcloud antwortet ' + r.status);
   }
   async delete(path) { await this.req(path, 'DELETE'); }
+  /** Öffentlicher Nur-Lesen-Link (Nextcloud-Freigabe) für eine Datei im SoundClaude-Ordner. */
+  async share(path) {
+    const r = await fetch('dav.php?share=' + encodeURIComponent(path), { method: 'POST', headers: { 'X-SC-Auth': this.auth } });
+    if (!r.ok) throw new Error('Freigabe fehlgeschlagen (' + r.status + ')');
+    return (await r.json()).ocs.data.url;
+  }
 }
 
 const files = song => new Set(song.tracks.map(t => t.file).filter(Boolean));

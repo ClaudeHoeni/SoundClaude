@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private val trackViews = HashMap<Int, TrackView>()
     private val waves = ArrayList<HeadView>() // alles mit roter Positionslinie
     private val undo = ArrayList<String>()                  // Song-Zustände als JSON
+    private val redo = ArrayList<String>()                  // zurückgenommene Zustände für „Wiederholen“
     private var recCount = 0L                               // Vorzähler-Länge der laufenden Aufnahme
     private var importTrack = -1
     private val ui = Handler(Looper.getMainLooper())
@@ -85,11 +86,17 @@ class MainActivity : Activity() {
         lateinit var expBtn: Button
         setBtn = button3d("⚙  Einstellungen ▾", C.SLATE) { settingsMenu(setBtn) }
         expBtn = button3d("💾  Export ▾", C.MAIN) { exportMenu(expBtn) }
-        val back = button3d("↶  Zurück", C.SLATE) { undoLast() }
-        for (b in listOf(back, setBtn, expBtn)) b.apply { // einzeilig, Schrift passt sich an statt umzubrechen
+        val back = button3d("↶", C.SLATE) { undoLast() }
+        val fwd = button3d("↷", C.SLATE) { redoLast() }
+        for (b in listOf(back, fwd, setBtn, expBtn)) b.apply { // einzeilig, Schrift passt sich an statt umzubrechen
             maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
-        add(row(back, setBtn, expBtn))
+        add(LinearLayout(context).apply { // ↶ ↷ schmal, Menüs breit
+            addView(back, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.6f).apply { marginEnd = dp(4) })
+            addView(fwd, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.6f).apply { marginEnd = dp(4) })
+            addView(setBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.4f).apply { marginEnd = dp(4) })
+            addView(expBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.2f))
+        })
         seek = SeekBar(this).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
@@ -103,7 +110,7 @@ class MainActivity : Activity() {
         timeView = TextView(this).apply { setTextColor(C.SLATE); gravity = Gravity.CENTER }
         add(timeView, 0)
         tempoBtn = button3d("", C.SLATE) { tempoDialog() }
-        add(row(tempoBtn, button3d("Songs", C.SLATE) { songsDialog() }))
+        add(row(tempoBtn, button3d("🎛 Mischpult", C.SLATE) { mixerDialog() }, button3d("Songs", C.SLATE) { songsDialog() }))
 
         add(sectionTitle("Spuren"))
         tracksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -228,10 +235,16 @@ class MainActivity : Activity() {
         PopupMenu(this, anchor).apply {
             menu.add(0, 0, 0, "🎵  Als M4A speichern (klein, spielt überall)")
             menu.add(0, 1, 1, "🎚  Als WAV speichern (beste Qualität)")
-            menu.add(0, 2, 2, "☁  Jetzt mit Nextcloud abgleichen")
-            menu.add(0, 3, 3, "📂  Songs: öffnen, neu, löschen")
+            menu.add(0, 4, 2, "🔗  Anhör-Link teilen (über Nextcloud)")
+            menu.add(0, 5, 3, "🔊  Gleiche Lautstärke beim Export: " + if (normalizeExport()) "an" else "aus")
+            menu.add(0, 2, 4, "☁  Jetzt mit Nextcloud abgleichen")
+            menu.add(0, 3, 5, "📂  Songs: öffnen, neu, löschen")
             setOnMenuItemClickListener {
-                when (it.itemId) { 0 -> export("m4a"); 1 -> export("wav"); 2 -> runSync(loud = true); else -> songsDialog() }
+                when (it.itemId) {
+                    0 -> export("m4a"); 1 -> export("wav"); 2 -> runSync(loud = true); 4 -> shareLink()
+                    5 -> { prefs().edit().putBoolean("normalize", !normalizeExport()).apply(); toast("Gleiche Lautstärke beim Export: " + if (normalizeExport()) "an" else "aus") }
+                    else -> songsDialog()
+                }
                 true
             }
         }.show()
@@ -258,7 +271,7 @@ class MainActivity : Activity() {
         else Song("Song " + SimpleDateFormat("d.M. HH:mm", Locale.GERMANY).format(Date()))
         prefs().edit().putString("current", sid).apply()
         peakCache.clear()
-        undo.clear()
+        undo.clear(); redo.clear()
         seekPos = 0
         lastContent = content()
         // Rückgängig-Stapel ist jetzt leer -> nicht mehr benutzte Aufnahmen aufräumen
@@ -288,11 +301,21 @@ class MainActivity : Activity() {
     private fun snapshot() {
         undo += song.toJson().toString()
         if (undo.size > 30) undo.removeAt(0)
+        redo.clear()
     }
 
     private fun undoLast() {
         stopAll()
         val s = undo.removeLastOrNull() ?: return toast("Nichts zum Rückgängigmachen")
+        redo += song.toJson().toString()
+        song = Song.fromJson(JSONObject(s))
+        save(); refresh()
+    }
+
+    private fun redoLast() {
+        stopAll()
+        val s = redo.removeLastOrNull() ?: return toast("Nichts zum Wiederholen")
+        undo += song.toJson().toString()
         song = Song.fromJson(JSONObject(s))
         save(); refresh()
     }
@@ -1147,13 +1170,13 @@ class MainActivity : Activity() {
 
     // --- Spur bearbeiten ---
     /** Schieberegler mit −/+ für Feineinstellung. */
-    private fun slider(box: LinearLayout, label: String, lo: Int, hi: Int, v: Int, fmt: (Int) -> String): SeekBar {
+    private fun slider(box: LinearLayout, label: String, lo: Int, hi: Int, v: Int, onChange: ((Int) -> Unit)? = null, fmt: (Int) -> String): SeekBar {
         val tv = TextView(this).apply { setTextColor(C.TEXT); setPadding(0, dp(12), 0, 0) }
         val top = max(lo + 1, hi)
         val sb = SeekBar(this).apply { min = lo; max = top; progress = v.coerceIn(lo, top) }
         fun upd() { tv.text = "$label: ${fmt(sb.progress)}" }
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) = upd()
+            override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) { upd(); onChange?.invoke(p) }
             override fun onStartTrackingTouch(s: SeekBar) {}
             override fun onStopTrackingTouch(s: SeekBar) {}
         })
@@ -1182,11 +1205,14 @@ class MainActivity : Activity() {
         }
         val echo = slider(box, "Echo", 0, 100, (t.echo * 100).toInt()) { if (it == 0) "aus" else "$it %" }
         val hall = slider(box, "Hall (Raumklang)", 0, 100, (t.hall * 100).toInt()) { if (it == 0) "aus" else "$it %" }
+        val tenth = { v: Int -> if (v == 0) "aus" else "%.1f s".format(Locale.GERMANY, v / 10.0) }
+        val fIn = slider(box, "Einblenden", 0, 100, (t.fadeIn * 10 / RATE).toInt(), fmt = tenth)
+        val fOut = slider(box, "Ausblenden", 0, 100, (t.fadeOut * 10 / RATE).toInt(), fmt = tenth)
         val audio = t.kind == Kind.AUDIO
         val len = (audioFrames(t) / cs).toInt()
-        val startS = if (audio) slider(box, "Beginnt bei", 0, (songLength / cs).toInt() + 3000, (t.start / cs).toInt(), ::sec) else null
-        val cutA = if (audio) slider(box, "Anfang abschneiden", 0, len, (t.cutStart / cs).toInt(), ::sec) else null
-        val cutB = if (audio) slider(box, "Ende abschneiden", 0, len, (t.cutEnd / cs).toInt(), ::sec) else null
+        val startS = if (audio) slider(box, "Beginnt bei", 0, (songLength / cs).toInt() + 3000, (t.start / cs).toInt(), fmt = ::sec) else null
+        val cutA = if (audio) slider(box, "Anfang abschneiden", 0, len, (t.cutStart / cs).toInt(), fmt = ::sec) else null
+        val cutB = if (audio) slider(box, "Ende abschneiden", 0, len, (t.cutEnd / cs).toInt(), fmt = ::sec) else null
         if (audio) box.addView(hint("Klingt die Aufnahme zu spät, „Anfang abschneiden“ etwas erhöhen."))
         val rep = if (audio) slider(box, "Wiederholungen (Loop)", 1, 64, t.repeat) { if (it == 1) "einmal" else "$it×" } else null
         val startBar = if (!audio) slider(box, "Beginnt bei Takt", 0, 64, t.startBar) { "${it + 1}" } else null
@@ -1199,6 +1225,7 @@ class MainActivity : Activity() {
                     t.pan = pan.progress / 100f - 1
                     t.echo = echo.progress / 100f
                     t.hall = hall.progress / 100f
+                    t.fadeIn = fIn.progress.toLong() * RATE / 10; t.fadeOut = fOut.progress.toLong() * RATE / 10
                     if (startS != null && cutA != null && cutB != null) {
                         rep?.let { t.repeat = it.progress }
                         t.start = startS.progress.toLong() * cs
@@ -1285,16 +1312,61 @@ class MainActivity : Activity() {
         thread {
             try {
                 contentResolver.openOutputStream(uri)!!.use { out ->
-                    if (kind == "wav") exportWav(song, dir, out)
+                    if (kind == "wav") exportWav(song, dir, out, normalizeExport())
                     else {
                         val tmp = File(cacheDir, "export.m4a")
-                        exportM4a(song, dir, tmp)
+                        exportM4a(song, dir, tmp, normalizeExport())
                         tmp.inputStream().use { it.copyTo(out) }
                         tmp.delete()
                     }
                 }
                 toast("Gespeichert ✔")
             } catch (e: Exception) { toast("Fehler beim Speichern: ${e.message}") }
+        }
+    }
+
+    /** Mischpult: Lautstärke, Links/Rechts und Stumm aller Spuren auf einer Seite; wirkt sofort, auch beim Abspielen. */
+    private fun mixerDialog() {
+        val used = song.tracks.indices.filter { song.tracks[it].kind != Kind.EMPTY }
+        if (used.isEmpty()) { toast("Noch keine Spuren"); return }
+        snapshot() // ein Rückgängig-Punkt für alle Regler zusammen
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(8)) }
+        for (i in used) {
+            val t = song.tracks[i]
+            box.addView(TextView(this).apply { text = "${i + 1}. ${t.name}"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(C.TEXT); setPadding(0, dp(14), 0, 0) })
+            box.addView(CheckBox(this).apply { text = "stumm"; isChecked = t.mute; setTextColor(C.TEXT); setOnCheckedChangeListener { _, c -> t.mute = c } })
+            slider(box, "Lautstärke", 0, 150, (t.vol * 100).toInt(), { t.vol = it / 100f }) { "$it %" }
+            slider(box, "Links ↔ Rechts", -100, 100, (t.pan * 100).toInt(), { t.pan = it / 100f }) { if (it == 0) "Mitte" else if (it < 0) "${-it} % links" else "$it % rechts" }
+        }
+        AlertDialog.Builder(this).setTitle("🎛 Mischpult").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Fertig", null).setOnDismissListener { save(); refresh() }.show()
+    }
+
+    /** Lautstärke beim Export angleichen (Standard an): klingt auf allen Geräten etwa gleich laut. */
+    private fun normalizeExport() = prefs().getBoolean("normalize", true)
+
+    /** Song als M4A in die Nextcloud (SoundClaude/Export) legen und einen Anhör-Link teilen. */
+    private fun shareLink() {
+        stopAll()
+        if (songLen() == 0L) { toast("Der Song ist noch leer"); return }
+        val p = prefs()
+        if ((p.getString("ncServer", "") ?: "").isEmpty()) { toast("Bitte zuerst den Nextcloud-Zugang einrichten"); return }
+        val nc = Nextcloud(p.getString("ncServer", "")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
+        val name = song.name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").ifEmpty { "Song" } + ".m4a"
+        toast("Rechnet und lädt hoch …")
+        thread {
+            val tmp = File(cacheDir, "share.m4a")
+            try {
+                exportM4a(song, dir, tmp, normalizeExport())
+                nc.put("Export/$name", tmp)
+                val url = nc.share("Export/$name")
+                runOnUiThread {
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Link", url))
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "Hör mal rein: „${song.name}“ $url"), "Link teilen (auch in der Zwischenablage)"))
+                }
+            } catch (e: Exception) { toast("Teilen fehlgeschlagen: ${e.message}") }
+            tmp.delete()
         }
     }
 

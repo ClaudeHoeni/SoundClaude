@@ -8,6 +8,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /** Aufnahmen: rohes PCM, 16 Bit, mono, RATE Hz. */
 fun audioFile(dir: File, t: Track) = File(dir, t.file)
@@ -39,6 +40,16 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
 
     fun drumStart(t: Track) = (t.startBar * STEPS * song.stepFrames()).toLong()
 
+    var master = 1f      // Gesamtlautstärke (Export: Lautstärke-Ausgleich)
+    var limit = false    // weicher Begrenzer, damit nichts übersteuert
+
+    /** Bereich, in dem die Spur klingt (ohne Nachhall) – für Ein-/Ausblenden. */
+    fun span(i: Int): Pair<Long, Long> {
+        val t = song.tracks[i]
+        return if (t.kind == Kind.AUDIO) t.start to t.start + audioLen(i)
+        else drumStart(t) to drumStart(t) + (t.bars * STEPS * song.stepFrames()).toLong()
+    }
+
     fun end(i: Int): Long {
         val t = song.tracks[i]
         val e = when {
@@ -67,6 +78,7 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
                 val a = max(pos, g[0].toLong()); val b = min(pos + frames, g[1].toLong())
                 for (k in ((a - pos) * 2).toInt() until ((b - pos) * 2).toInt()) tmp[k] *= g[2].toFloat()
             }
+            if (t.fadeIn > 0 || t.fadeOut > 0) fade(i, t, pos, frames)
             if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
             val l = t.vol * min(1f, 1 - t.pan)
             val r = t.vol * min(1f, 1 + t.pan)
@@ -74,6 +86,33 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
         }
         val metro = live && Live.metronome // Metronom nur beim Hören, nie im Export
         if (pos < 0 || metro) clicks(pos, out, frames, metro)
+        if (master != 1f || limit) for (k in 0 until frames * 2) out[k] = if (limit) softLimit(out[k] * master) else out[k] * master
+    }
+
+    private fun fade(i: Int, t: Track, pos: Long, frames: Int) {
+        val (s, e) = span(i)
+        for (k in 0 until frames) {
+            val x = pos + k
+            var g = 1f
+            if (t.fadeIn > 0 && x < s + t.fadeIn) g = ((x - s).toFloat() / t.fadeIn).coerceIn(0f, 1f)
+            if (t.fadeOut > 0 && x > e - t.fadeOut) g = min(g, ((e - x).toFloat() / t.fadeOut).coerceIn(0f, 1f))
+            tmp[2 * k] *= g; tmp[2 * k + 1] *= g
+        }
+    }
+
+    /** Für den Export: Verstärkung, damit der Song etwa gleich laut klingt (Ziel-Effektivwert, höchstens +12 dB). */
+    fun normalize() {
+        val len = length(); if (len <= 0) return
+        master = 1f; limit = false
+        val n = 8192; val f = FloatArray(n * 2); var sum = 0.0; var peak = 0f; var p = 0L
+        while (p < len) {
+            val c = min(n.toLong(), len - p).toInt(); render(p, f, c)
+            for (k in 0 until c * 2) { sum += f[k] * f[k]; peak = max(peak, abs(f[k])) }
+            p += c
+        }
+        val rms = sqrt(sum / (len * 2)).toFloat()
+        if (rms < 1e-5f) return
+        master = min(TARGET_RMS / rms, 4f); limit = true
     }
 
     /** Klicks auf jedem Schlag: im Vorzähler (< 0) immer, danach nur mit Metronom. */
@@ -206,7 +245,8 @@ fun wavHeader(frames: Long, channels: Int = 2): ByteArray {
 }
 
 /** Ganzen Song als Stereo-WAV (16 Bit) schreiben. */
-fun exportWav(song: Song, dir: File, out: OutputStream) = Mixer(song, dir).use { m ->
+fun exportWav(song: Song, dir: File, out: OutputStream, normalize: Boolean = false) = Mixer(song, dir).use { m ->
+    if (normalize) m.normalize()
     val len = m.length()
     out.write(wavHeader(len))
     val n = 4096
@@ -306,3 +346,8 @@ fun expandRepeat(old: ShortArray, t: Track): ShortArray {
     for (r in 0 until n) System.arraycopy(old, t.cutStart.toInt(), out, r * l, l)
     return out
 }
+
+const val TARGET_RMS = 0.15f // etwa -16 dBFS – laut wie übliche Musik, mit Luft für Spitzen
+
+/** Weicher Begrenzer: bis 0,8 unverändert, darüber sanft gegen 1 – nie Übersteuern. */
+fun softLimit(x: Float): Float { val a = abs(x); return if (a <= 0.8f) x else Math.copySign(0.8f + 0.2f * kotlin.math.tanh((a - 0.8f) / 0.2f), x) }

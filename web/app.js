@@ -10,7 +10,7 @@ const pref = (k, d) => { try { const v = LS.getItem('sc.' + k); return v === nul
 const setPref = (k, v) => { try { LS.setItem('sc.' + k, JSON.stringify(v)); } catch {} };
 
 let cloud = null, songId = null, song = null, baseRev = 0, uploaded = new Set();
-let undo = [], seekPos = 0, songLength = 0;
+let undo = [], redo = [], seekPos = 0, songLength = 0;
 let player = null, rec = null, recTrack = -1, recFrom = 0, recCount = 0;
 const peaks = new Map(); // Schlüssel aus Spurzustand -> Float32Array
 let metronome = pref('metronome', false);
@@ -80,7 +80,7 @@ async function openSong(id) {
   if (id) song = await cloud.load(id);
   else { id = 'song' + Date.now(); song = E.newSong('Song ' + new Date().toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })); song.rev = Date.now(); }
   songId = id; baseRev = song.rev; uploaded = new Set(song.tracks.map(t => t.file).filter(Boolean));
-  undo = []; seekPos = 0; setPref('song', id);
+  undo = []; redo = []; seekPos = 0; setPref('song', id);
   if (!song.tracks.some(t => t.file || t.kind !== 'EMPTY')) await persist();
   status(''); refresh();
 }
@@ -103,13 +103,15 @@ async function checkRemote() {
   try { if (await cloud.revOf(songId) > baseRev) { await openSong(songId); status('vom Handy aktualisiert ✓'); } } catch {}
 }
 
+function snapshot() { undo.push(E.songJson(song)); if (undo.length > 30) undo.shift(); redo = []; }
 function change(fn) {
-  undo.push(E.songJson(song)); if (undo.length > 30) undo.shift();
+  snapshot();
   fn(); changed(); refresh();
   // Wiedergabe ist vorgerechnet: bei Änderungen (z. B. Stumm) an gleicher Stelle neu starten, damit es sofort hörbar ist
   if (player && !rec) { const p = seekPos; stopAll(); seekPos = p; play(); }
 }
-function undoLast() { stopAll(); const s = undo.pop(); if (!s) return alert('Nichts zum Rückgängigmachen'); song = E.parseSong(s); changed(); refresh(); }
+function undoLast() { stopAll(); const s = undo.pop(); if (!s) return alert('Nichts zum Rückgängigmachen'); redo.push(E.songJson(song)); song = E.parseSong(s); changed(); refresh(); }
+function redoLast() { stopAll(); const s = redo.pop(); if (!s) return alert('Nichts zum Wiederholen'); undo.push(E.songJson(song)); song = E.parseSong(s); changed(); refresh(); }
 
 // ---------- Anzeige ----------
 const mixer = (o = {}) => new E.Mixer(song, cloud.pcm, o);
@@ -139,9 +141,9 @@ function refresh() {
   const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
   app.replaceChildren(h('div', { class: 'cols' }, h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
-    h('div', { class: 'row' }, btn('↶  Zurück', '', undoLast)),
+    h('div', { class: 'row' }, btn('↶  Zurück', '', undoLast), btn('↷  Wiederholen', '', redoLast)),
     seek, timeEl,
-    h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('Songs', '', songsDialog)),
+    h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('🎛  Mischpult', '', mixerDialog), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
     h('p', { class: 'hint' }, 'Wellenform: Klick = Position, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V, Esc.')),
     h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel()))));
@@ -175,6 +177,8 @@ document.getElementById('export').onclick = e => popup(e.currentTarget, [
   ['Export & Speichern', null],
   ['💾  Jetzt in der Nextcloud speichern', () => persist()],
   ['⬇  Als WAV herunterladen', exportWav],
+  ['🔗  Anhör-Link teilen (über Nextcloud)', shareLink],
+  [`🔊  Gleiche Lautstärke beim Export: ${pref('normalize', true) ? 'an' : 'aus'}`, () => setPref('normalize', !pref('normalize', true))],
   ['📂  Anderen Song öffnen / neuer Song', songsDialog],
 ]);
 
@@ -376,6 +380,8 @@ addEventListener('keydown', e => {
   if (!song || e.target.closest('input, textarea, select, dialog')) return; // beim Tippen nichts abfangen
   const i = selection?.i ?? anchor?.i;
   if (e.code === 'Space') { e.preventDefault(); busy() ? stopAll() : play(); } // Abspielen ab roter Linie / Stopp
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redoLast() : undoLast(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); redoLast(); }
   else if (e.key === 'Escape') { closeMenu(); selection = null; anchor = null; redrawWaves(); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { e.preventDefault(); const s = selection; change(() => song.tracks[s.i].holes.push([s.a, s.b])); }
   else if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selection) { clip = E.copyRange(song, cloud.pcm, selection.i, selection.a, selection.b); status('kopiert ✓'); }
@@ -837,7 +843,7 @@ function newPattern(i, kind, name) {
 
 function patternEditor(i, undoPoint = true) {
   stopAll();
-  if (undoPoint) { undo.push(E.songJson(song)); if (undo.length > 30) undo.shift(); }
+  if (undoPoint) snapshot();
   const t = song.tracks[i], melody = t.kind === 'MELODY';
   const grid = h('div', { class: 'grid' }), headEl = h('div', { class: 'head' }), cells = [];
   const paint = () => cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, k) ? 'var(--main)' : (Math.floor(k / 4) % 2 ? 'var(--b)' : 'var(--a)'); });
@@ -894,6 +900,8 @@ function editDialog(i) {
   const pan = slider(box, 'Links ↔ Rechts', 0, 200, Math.round((t.pan + 1) * 100), v => v < 98 ? `${100 - v} % links` : v > 102 ? `${v - 100} % rechts` : 'Mitte');
   const echo = slider(box, 'Echo', 0, 100, Math.round(t.echo * 100), v => v ? v + ' %' : 'aus');
   const hall = slider(box, 'Hall (Raumklang)', 0, 100, Math.round(t.hall * 100), v => v ? v + ' %' : 'aus');
+  const tenth = v => v ? (v / 10).toFixed(1).replace('.', ',') + ' s' : 'aus';
+  const fIn = slider(box, 'Einblenden', 0, 100, Math.round(t.fadeIn * 10 / RATE), tenth), fOut = slider(box, 'Ausblenden', 0, 100, Math.round(t.fadeOut * 10 / RATE), tenth);
   const audio = t.kind === 'AUDIO', alen = cloud.pcm.get(t.file)?.length ?? 0, len = Math.floor(alen / cs);
   const startS = audio && slider(box, 'Beginnt bei', 0, Math.floor(songLength / cs) + 3000, Math.floor(t.start / cs), sec);
   const cutA = audio && slider(box, 'Anfang abschneiden', 0, len, Math.floor(t.cutStart / cs), sec);
@@ -905,6 +913,7 @@ function editDialog(i) {
   const d = dialog(`Spur ${i + 1} bearbeiten`, box, [
     ['OK', 'main', () => change(() => {
       t.name = name.value.trim() || `Spur ${i + 1}`; t.vol = vol.value / 100; t.pan = pan.value / 100 - 1; t.echo = echo.value / 100; t.hall = hall.value / 100;
+      t.fadeIn = Math.round(fIn.value * RATE / 10); t.fadeOut = Math.round(fOut.value * RATE / 10);
       if (audio) { t.repeat = +rep.value; t.start = startS.value * cs; t.cutStart = cutA.value * cs; t.cutEnd = Math.min(cutB.value * cs, Math.max(0, alen - t.cutStart - RATE / 10)); }
       else { t.startBar = +startBar.value; t.bars = +bars.value; }
     })],
@@ -935,11 +944,44 @@ async function songsDialog() {
     ['Schließen', '', null]]);
 }
 
+/** Fertiger Song als WAV, auf Wunsch mit Lautstärke-Ausgleich. */
+function mixdown() { const m = mixer(); if (pref('normalize', true)) m.normalize(); return E.wav(E.renderAll(m, 0, songLength)); }
+
+async function shareLink() {
+  stopAll(); if (!songLength) return alert('Der Song ist noch leer');
+  status('rechnet und lädt hoch …');
+  try {
+    const name = 'Export/' + (song.name.replace(/[^\p{L}\p{N} ._-]/gu, '') || 'Song') + '.wav';
+    await cloud.r.put(name, new Uint8Array(await mixdown().arrayBuffer()));
+    const url = await cloud.r.share(name);
+    status('');
+    try { await navigator.clipboard.writeText(url); } catch {}
+    dialog('Anhör-Link', h('div', {}, h('p', { class: 'hint' }, 'In die Zwischenablage kopiert. Jeder mit dem Link kann den Song anhören und herunterladen.'),
+      h('input', { type: 'text', value: url, readonly: true, onclick: e => e.target.select() })), [['OK', 'main', null]]);
+  } catch (e) { status(''); alert('Teilen fehlgeschlagen: ' + e.message); }
+}
+
+/** Mischpult: Lautstärke, Links/Rechts, Stumm aller Spuren; wirkt beim nächsten Abspielen. */
+function mixerDialog() {
+  const used = song.tracks.map((t, i) => i).filter(i => song.tracks[i].kind !== 'EMPTY');
+  if (!used.length) return alert('Noch keine Spuren');
+  stopAll(); snapshot();
+  const box = h('div', { class: 'mixer' });
+  for (const i of used) {
+    const t = song.tracks[i];
+    box.append(h('b', {}, `${i + 1}. ${t.name}`),
+      h('label', { class: 'f' }, h('input', { type: 'checkbox', checked: t.mute, onchange: e => { t.mute = e.target.checked; } }), ' stumm'));
+    slider(box, 'Lautstärke', 0, 150, Math.round(t.vol * 100), v => v + ' %').addEventListener('input', e => { t.vol = e.target.value / 100; });
+    slider(box, 'Links ↔ Rechts', -100, 100, Math.round(t.pan * 100), v => v === 0 ? 'Mitte' : v < 0 ? `${-v} % links` : `${v} % rechts`).addEventListener('input', e => { t.pan = e.target.value / 100; });
+  }
+  dialog('🎛  Mischpult', box, [['Fertig', 'main', null]]).addEventListener('close', () => { changed(); refresh(); }); // auch bei Esc speichern
+}
+
 function exportWav() {
   stopAll(); if (!songLength) return alert('Der Song ist noch leer');
   status('rechnet …');
   setTimeout(() => {
-    const blob = E.wav(E.renderAll(mixer(), 0, songLength));
+    const blob = mixdown();
     const a = h('a', { href: URL.createObjectURL(blob), download: song.name.replace(/[^\p{L}\p{N} ._-]/gu, '') + '.wav' });
     a.click(); status('');
   }, 30);

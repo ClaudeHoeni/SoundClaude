@@ -3,6 +3,19 @@
 // Nötig, weil der Browser von musik.3dib.de aus nicht direkt auf eine andere Domain zugreifen darf.
 $NEXTCLOUD = getenv('SC_NEXTCLOUD') ?: 'https://nextcloudy.3dib.de'; // hier anpassen, falls andere Nextcloud
 
+// Anhör-Link: öffentliche Nur-Lesen-Freigabe einer Datei im Ordner „SoundClaude“ (POST dav.php?share=Export/Name.wav)
+if (isset($_GET['share'])) {
+    $rel = $_GET['share'];
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $rel === '' || str_contains($rel, '..') || str_starts_with($rel, '/')) { http_response_code(400); exit('Pfad nicht erlaubt'); }
+    $ch = curl_init("$NEXTCLOUD/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json");
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+        CURLOPT_POSTFIELDS => http_build_query(['path' => "/SoundClaude/$rel", 'shareType' => 3, 'permissions' => 1]),
+        CURLOPT_HTTPHEADER => ['Authorization: ' . ($_SERVER['HTTP_X_SC_AUTH'] ?? ''), 'OCS-APIRequest: true']]);
+    $r = curl_exec($ch);
+    http_response_code(curl_getinfo($ch, CURLINFO_HTTP_CODE) ?: 502);
+    header('Content-Type: application/json'); exit($r);
+}
+
 $p = $_GET['p'] ?? '';
 $m = $_SERVER['REQUEST_METHOD'];
 // nur der Ordner „SoundClaude“ eines Nutzers und die Abfrage der eigenen Benutzer-ID – kein offener Proxy

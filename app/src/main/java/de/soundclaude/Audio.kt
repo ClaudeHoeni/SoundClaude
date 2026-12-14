@@ -132,7 +132,8 @@ fun playOnce(s: FloatArray) {
 }
 
 /** Ganzen Song als M4A (AAC 192 kbit/s) – spielt auf praktisch jedem Gerät. */
-fun exportM4a(song: Song, dir: File, file: File) = Mixer(song, dir).use { mx ->
+fun exportM4a(song: Song, dir: File, file: File, normalize: Boolean = false) = Mixer(song, dir).use { mx ->
+    if (normalize) mx.normalize()
     val len = mx.length()
     require(len > 0) { "Song ist leer" }
     val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2).apply {

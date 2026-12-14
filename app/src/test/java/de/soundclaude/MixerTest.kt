@@ -215,4 +215,35 @@ class MixerTest {
         assertEquals(0f, out[2 * 29], 0f)
         assertEquals(24, expandRepeat(ShortArray(10) { it.toShort() }, s.tracks[0]).size)
     }
+
+    /** Konstante Datei (alle Samples = v) an Spur t hängen */
+    private fun flat(t: Track, n: Int, v: Int) {
+        t.kind = Kind.AUDIO; t.file = "f${t.name}.pcm"
+        File(dir, t.file).outputStream().use { o -> repeat(n) { o.write(v and 0xFF); o.write(v shr 8 and 0xFF) } }
+    }
+
+    @Test fun fadeInAndOut() {
+        val s = Song("f")
+        flat(s.tracks[0], 100, 16384); s.tracks[0].apply { vol = 1f; fadeIn = 50; fadeOut = 20 }
+        val out = FloatArray(200)
+        Mixer(s, dir).use { it.render(0, out, 100) }
+        assertEquals(0f, out[0], 1e-6f)
+        assertEquals(0.25f, out[2 * 25], 1e-3f)   // halb eingeblendet
+        assertEquals(0.5f, out[2 * 60], 1e-3f)    // voll
+        assertEquals(0.25f, out[2 * 90], 1e-3f)   // halb ausgeblendet (10 von 20 vor Ende)
+    }
+
+    @Test fun normalizeRaisesQuietSongAndLimits() {
+        val s = Song("n")
+        flat(s.tracks[0], 1000, 328); s.tracks[0].vol = 1f // ~0,01
+        Mixer(s, dir).use { m ->
+            m.normalize()
+            assertEquals(4f, m.master, 1e-6f) // höchstens +12 dB
+            val out = FloatArray(20); m.render(500, out, 10)
+            assertEquals(0.04f, out[0], 1e-3f)
+        }
+        assertEquals(0.5f, softLimit(0.5f), 0f)
+        assertTrue(softLimit(3f) < 1f && softLimit(3f) > 0.95f)
+        assertTrue(softLimit(-3f) > -1f)
+    }
 }

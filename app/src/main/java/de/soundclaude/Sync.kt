@@ -105,6 +105,19 @@ class Nextcloud(server: String, user: String, pass: String) : Remote {
         val c = open(path, "DELETE")
         try { check(c, 200, 204, 404) } finally { c.disconnect() }
     }
+
+    /** Öffentlichen Nur-Lesen-Link für eine Datei im SoundClaude-Ordner anlegen (Nextcloud-Freigabe). */
+    fun share(path: String): String {
+        val c = conn(URL("$server/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json"), "POST")
+        try {
+            c.setRequestProperty("OCS-APIRequest", "true")
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            c.doOutput = true
+            c.outputStream.use { it.write("path=${enc("/SoundClaude/$path")}&shareType=3&permissions=1".toByteArray()) }
+            check(c, 200)
+            return JSONObject(c.inputStream.bufferedReader().readText()).getJSONObject("ocs").getJSONObject("data").getString("url")
+        } finally { c.disconnect() }
+    }
 }
 
 /**
