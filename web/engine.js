@@ -604,3 +604,58 @@ export function accompaniment(style) {
   });
   return { chords: chords.map(r => r.join('')), bass: bass.map(r => r.join('')) };
 }
+
+// ---------- KI-Arrangement (gleiche Regeln wie Arrange.kt) ----------
+/** Ablauf in Takten: Name, Länge, welche Rollen spielen. */
+export const SECTIONS = [
+  ['Intro', 4, ['harmony', 'texture']],
+  ['Strophe', 8, ['drums', 'bass', 'lead', 'texture']],
+  ['Refrain', 8, ['drums', 'bass', 'lead', 'harmony', 'texture']],
+  ['Strophe', 8, ['drums', 'bass', 'lead', 'texture']],
+  ['Refrain', 8, ['drums', 'bass', 'lead', 'harmony', 'texture']],
+  ['Zwischenteil', 4, ['bass', 'harmony']],
+  ['Refrain', 8, ['drums', 'bass', 'lead', 'harmony', 'texture']],
+  ['Schluss', 4, ['drums', 'harmony', 'bass']],
+];
+/** Rolle einer Spur aus Art, Instrument und Name. */
+export function roleOf(t) {
+  const n = t.name.toLowerCase();
+  if (t.kind === 'DRUMS' || /schlagzeug|drum|beat|perc/.test(n)) return 'drums';
+  if ((t.kind === 'MELODY' && t.instr === 1) || /bass/.test(n)) return 'bass';
+  if (/gesang|vocal|stimme|gesummt|melodie|lead|voice/.test(n)) return 'lead';
+  return t.kind === 'MELODY' ? 'harmony' : 'texture';
+}
+/**
+ * Aus den aktiven Spuren einen Song mit Intro, Strophen, Refrains, Zwischenteil und Schluss bauen.
+ * loopLen(i) = Länge der Aufnahme von Spur i in Frames. Lange Aufnahmen (> 8 Takte) bleiben am Stück, kurze werden geloopt.
+ * Rückgabe: neuer Song (das Original bleibt unverändert) + Ablauf für die Anzeige.
+ */
+export function arrange(song, loopLen) {
+  const out = parseSong(songJson(song)), bar = STEPS * stepFrames(song);
+  out.name = song.name + ' – Arrangement';
+  const plan = []; let at = 0;
+  for (const [name, bars, roles] of SECTIONS) { plan.push({ name, from: at, to: at + bars, roles }); at += bars; }
+  const total = at, F = b => Math.round(b * bar);
+  const active = out.tracks.map((t, i) => i).filter(i => out.tracks[i].kind !== 'EMPTY' && !out.tracks[i].mute);
+  const roles = new Set(active.map(i => roleOf(out.tracks[i])));
+  for (const i of active) {
+    const t = out.tracks[i]; let role = roleOf(t);
+    if (role === 'harmony' && !roles.has('lead') && !roles.has('texture')) role = 'lead'; // nur Melodien: eine davon führt
+    const plays = s => s.roles.includes(role) || (s.name === 'Intro' && roles.size === 1); // einzige Rolle: immer
+    t.holes = []; t.gains = []; t.fadeIn = 0; t.fadeOut = 0;
+    if (t.kind === 'AUDIO') {
+      const L = loopLen(i);
+      if (L > F(8)) { t.start = F(4); t.repeat = 1; continue; } // lange Aufnahme: am Stück ab Strophe 1
+      t.start = 0; t.repeat = Math.max(1, Math.ceil(F(total) / Math.max(1, L)));
+    } else { t.startBar = 0; t.bars = total; }
+    for (const s of plan) if (!plays(s)) t.holes.push([F(s.from), F(s.to)]);
+    if (role === 'lead' || role === 'harmony') for (const s of plan) if (s.name === 'Refrain') t.gains.push([F(s.from), F(s.to), 1.26]); // Refrain etwas lauter
+    if (plays(plan[0])) t.fadeIn = F(2);
+    if (plays(plan[plan.length - 1])) t.fadeOut = F(4);
+    if (t.kind === 'AUDIO') { // Loop über das Songende hinaus kappen
+      const over = t.repeat * Math.max(1, loopLen(i)) - F(total); if (over > 0) t.holes.push([F(total), F(total) + over]);
+      if (t.fadeOut) t.fadeOut += Math.max(0, over); // Ausblenden endet am Songende
+    }
+  }
+  return { song: out, plan, bars: total };
+}

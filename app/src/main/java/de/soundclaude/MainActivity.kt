@@ -375,6 +375,8 @@ class MainActivity : Activity() {
         }
         if (song.tracks.count { it.kind != Kind.EMPTY } >= 2)
             tracksBox.addView(button3d("⧉  Spuren zusammenfassen", C.SLATE) { mergeDialog() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        if (song.tracks.any { it.kind != Kind.EMPTY && !it.mute })
+            tracksBox.addView(button3d("✨  KI-Arrangement: fertiger Song aus meinen Spuren", C.MAIN) { arrangeDialog() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
     private fun showTime() { timeView.text = "${time(seekPos)} / ${time(max(songLength, seekPos))}" }
@@ -566,6 +568,28 @@ class MainActivity : Activity() {
         humTrack = i
         startRecording(i)
         toast("Nach dem Vorzähler die Melodie summen oder auf „da-da“ singen, deutlich und nicht zu leise. Dann Stopp.")
+    }
+
+    /** KI-Arrangement: Ablauf zeigen, dann als neuen Song anlegen (Original bleibt). */
+    private fun arrangeDialog() {
+        stopAll()
+        val (arr, plan) = Arrange.arrange(song) { i -> song.tracks[i].let { t -> max(0L, audioFrames(t) - t.cutStart - t.cutEnd) } }
+        val roleName = mapOf("drums" to "Schlagzeug", "bass" to "Bass", "lead" to "Hauptstimme", "harmony" to "Begleitung", "texture" to "Klangteppich")
+        val used = song.tracks.filter { it.kind != Kind.EMPTY && !it.mute }
+        val text = "Deine Spuren:\n" + used.joinToString("\n") { "• ${it.name} → ${roleName[Arrange.roleOf(it)]}" } +
+            "\n\nAblauf (${plan.last().to} Takte, ca. ${time((plan.last().to * STEPS * song.stepFrames()).toLong())}):\n" +
+            plan.joinToString(" → ") { it.name } +
+            "\n\nIntro ruhig, Refrains voller und etwas lauter, Schluss blendet aus. Kurze Aufnahmen werden geloopt, lange bleiben am Stück. Dein Song bleibt unverändert – das Arrangement wird ein neuer Song."
+        AlertDialog.Builder(this).setTitle("✨ KI-Arrangement").setMessage(text)
+            .setPositiveButton("Neuen Song erstellen") { _, _ ->
+                val id = "song${System.currentTimeMillis()}"
+                val nd = File(songsRoot(), id).apply { mkdirs() }
+                for (t in arr.tracks) if (t.file.isNotEmpty()) File(dir, t.file).takeIf { it.exists() }?.copyTo(File(nd, t.file), overwrite = true)
+                arr.rev = System.currentTimeMillis()
+                File(nd, "song.json").writeText(arr.toJson().toString())
+                openSong(id); refresh()
+                toast("Arrangement erstellt ✓ – zum Original zurück über „Songs“")
+            }.setNegativeButton("Abbrechen", null).show()
     }
 
     /** Begleitung: Stimmung wählen -> 2 neue Melodie-Spuren (Akkorde + Bass), so lang wie der Song (mind. 8 Takte). */

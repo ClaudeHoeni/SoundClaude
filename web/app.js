@@ -140,6 +140,7 @@ function refresh() {
     tracks.append(nb, menu);
   }
   if (song.tracks.filter(t => t.kind !== 'EMPTY').length >= 2) tracks.append(btn('⧉  Spuren zusammenfassen', '', mergeDialog));
+  if (song.tracks.some(t => t.kind !== 'EMPTY' && !t.mute)) tracks.append(btn('✨  KI-Arrangement: fertiger Song aus meinen Spuren', 'main', arrangeDialog));
   const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
   app.replaceChildren(h('div', { class: 'cols' }, h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
@@ -773,6 +774,24 @@ function humToMelody(i, pcm, cut) {
   const rows = E.humToSteps(pcm, Math.round(startBar * bar - recFrom + cut), sf);
   if (!rows) { refresh(); return alert('Keine Melodie erkannt – bitte lauter und deutlicher summen.'); }
   change(() => Object.assign(song.tracks[i], E.newTrack('Gesummte Melodie'), { kind: 'MELODY', instr: 0, steps: rows, startBar, bars: rows[0].length / STEPS }));
+}
+
+/** KI-Arrangement: Ablauf zeigen, dann als neuen Song anlegen (Original bleibt). */
+function arrangeDialog() {
+  stopAll();
+  const len = i => { const t = song.tracks[i]; return Math.max(0, (cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd); };
+  const { song: arr, plan, bars } = E.arrange(song, len);
+  const RN = { drums: 'Schlagzeug', bass: 'Bass', lead: 'Hauptstimme', harmony: 'Begleitung', texture: 'Klangteppich' };
+  const body = h('div', {},
+    h('p', {}, h('b', {}, 'Deine Spuren')), h('ul', {}, song.tracks.filter(t => t.kind !== 'EMPTY' && !t.mute).map(t => h('li', {}, `${t.name} → ${RN[E.roleOf(t)]}`))),
+    h('p', {}, h('b', {}, `Ablauf (${bars} Takte, ca. ${time(Math.round(bars * STEPS * E.stepFrames(song)))})`)), h('p', {}, plan.map(s => s.name).join(' → ')),
+    h('p', { class: 'hint' }, 'Intro ruhig, Refrains voller und etwas lauter, Schluss blendet aus. Kurze Aufnahmen werden geloopt, lange bleiben am Stück. Dein Song bleibt unverändert – das Arrangement wird ein neuer Song.'));
+  dialog('✨  KI-Arrangement', body, [['Neuen Song erstellen', 'main', async () => {
+    if (dirty) await persist();
+    songId = 'song' + Date.now(); song = arr; song.rev = Date.now(); baseRev = 0; uploaded = new Set(); // alle Aufnahmen in den neuen Song-Ordner laden
+    undo = []; redo = []; seekPos = 0; setPref('song', songId);
+    await persist(); refresh(); status('Arrangement erstellt ✓ – zum Original über „Songs“');
+  }], ['Abbrechen', '', null]]);
 }
 
 /** Begleitung: Stimmung wählen -> Akkorde + Bass als 2 neue Melodie-Spuren. */
