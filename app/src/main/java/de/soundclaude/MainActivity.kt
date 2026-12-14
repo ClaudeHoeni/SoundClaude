@@ -539,10 +539,10 @@ class MainActivity : Activity() {
             val byCat = names.groupBy { if ('/' in it) it.substringBefore('/') else "Eigene" }
             val cats = (libCats + byCat.keys).distinct().filter { it in byCat }
             runOnUiThread {
-                val items = cats.map { "$it (${byCat[it]!!.size})" } + "⚙  Adresse der Bibliothek"
+                val items = cats.map { "$it (${byCat[it]!!.size})" } + "🔗  Link-Bibliothek" + "⚙  Adresse der Bibliothek"
                 AlertDialog.Builder(this).setTitle("Bibliothek (${names.size})")
                     .setItems(items.toTypedArray()) { _, c ->
-                        if (c == cats.size) addressDialog() else soundList(lib, i, cats[c], byCat[cats[c]]!!, meta)
+                        when (c) { cats.size -> linksDialog(lib); cats.size + 1 -> addressDialog(); else -> soundList(lib, i, cats[c], byCat[cats[c]]!!, meta) }
                     }
                     .setPositiveButton("＋ Importieren") { _, _ ->
                         val opts = listOf("Automatisch einsortieren (empfohlen)") + libCats
@@ -563,6 +563,47 @@ class MainActivity : Activity() {
                     .setNegativeButton("Schließen", null).show()
             }
         }
+    }
+
+    /** Externe Sound-Quellen; Antippen öffnet sie im Browser. */
+    private fun linksDialog(lib: Library) {
+        thread {
+            val links = try { lib.links() } catch (e: Exception) { toast("${e.message}"); return@thread }
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("Link-Bibliothek")
+                    .setItems(links.map { "🔗 ${it.first}" + if (it.third.isNotEmpty()) "\n   ${it.third}" else "" }.toTypedArray()) { _, k ->
+                        val l = links[k]
+                        AlertDialog.Builder(this).setTitle(l.first).setMessage(l.second + if (l.third.isNotEmpty()) "\n\n${l.third}" else "")
+                            .setPositiveButton("Öffnen") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.second))) }
+                            .setNeutralButton("✎ Bearbeiten") { _, _ -> editLink(lib, links, k) }
+                            .setNegativeButton("Entfernen") { _, _ -> confirm("Link „${l.first}“ entfernen?") { saveLinks(lib, links.filterIndexed { j, _ -> j != k }) } }
+                            .show()
+                    }
+                    .setPositiveButton("＋ Link hinzufügen") { _, _ -> editLink(lib, links, -1) }
+                    .setNegativeButton("Schließen", null).show()
+            }
+        }
+    }
+
+    private fun editLink(lib: Library, links: List<Triple<String, String, String>>, k: Int) {
+        val l = links.getOrNull(k) ?: Triple("", "https://", "")
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val name = EditText(this).apply { hint = "Name"; setText(l.first) }
+        val url = EditText(this).apply { hint = "Adresse"; setText(l.second); inputType = InputType.TYPE_TEXT_VARIATION_URI }
+        val note = EditText(this).apply { hint = "Notiz, z. B. Lizenz"; setText(l.third) }
+        box.addView(name); box.addView(url); box.addView(note)
+        AlertDialog.Builder(this).setTitle(if (k < 0) "Link hinzufügen" else "Link bearbeiten").setView(box)
+            .setPositiveButton("Speichern") { _, _ ->
+                val u = url.text.toString().trim()
+                if (!u.startsWith("http://") && !u.startsWith("https://")) { toast("Adresse muss mit http:// oder https:// beginnen"); return@setPositiveButton }
+                val n = Triple(name.text.toString().trim().ifEmpty { u }, u, note.text.toString().trim())
+                saveLinks(lib, if (k < 0) links + n else links.mapIndexed { j, x -> if (j == k) n else x })
+            }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun saveLinks(lib: Library, list: List<Triple<String, String, String>>) = thread {
+        try { lib.setLinks(list); toast("Gespeichert ✔"); runOnUiThread { linksDialog(lib) } } catch (e: Exception) { toast("Speichern fehlgeschlagen: ${e.message}") }
     }
 
     private fun addressDialog() {

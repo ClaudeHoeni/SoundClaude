@@ -39,6 +39,32 @@ function meta_edit(string $file, callable $fn) { // mit Sperre, damit gleichzeit
     ftruncate($h, 0); rewind($h); fwrite($h, json_encode($m ?: new stdClass(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); // leer = {} statt []
     flock($h, LOCK_UN); fclose($h);
 }
+// Link-Bibliothek: externe Sound-Quellen (bibliothek/links.json), von allen Geräten gemeinsam gepflegt
+const LINKS = [
+    ['name' => 'Soundza', 'url' => 'https://soundza.com/', 'note' => 'Lizenzfrei, auch kommerziell, ohne Namensnennung. Nicht: einzelne Sounds weiterverkaufen oder KI damit trainieren.'],
+    ['name' => 'sample.cloud – Natur', 'url' => 'https://sample.cloud/sound-effects/nature', 'note' => 'Echte Naturaufnahmen. Teils CC0, teils CC BY 3.0 (Namensnennung nötig) – Lizenz je Sound prüfen. Download mit kostenlosem Konto.'],
+    ['name' => 'Freesound', 'url' => 'https://freesound.org/search/?f=license:%22Creative+Commons+0%22', 'note' => 'Riesige Sammlung; Link filtert auf CC0. Konto zum Herunterladen nötig.'],
+    ['name' => 'Audio Tools Sample Pack', 'url' => 'https://audiotools.com.ar/samplepack/', 'note' => 'CC0. Bereits in der Bibliothek.'],
+    ['name' => 'Versilian Community Sample Library (VCSL)', 'url' => 'https://github.com/sgossner/VCSL', 'note' => 'CC0, akustische Instrumente und Percussion. Teilweise in der Bibliothek.'],
+    ['name' => 'Kenney Audio', 'url' => 'https://kenney.nl/assets/category:Audio', 'note' => 'CC0, Spiel- und Interface-Geräusche.'],
+    ['name' => 'OpenGameArt – CC0 Sound Effects', 'url' => 'https://opengameart.org/content/cc0-sound-effects', 'note' => 'CC0-Sammlung, Lizenz je Paket prüfen.'],
+    ['name' => 'smpldsnds Drum Machines', 'url' => 'https://github.com/smpldsnds/drum-machines', 'note' => 'Public Domain, klassische Drum-Computer. Teilweise in der Bibliothek.'],
+];
+if (isset($_GET['links'])) {
+    $LF = "$DIR/links.json";
+    if ($m === 'GET') { header('Content-Type: application/json'); exit(is_file($LF) ? file_get_contents($LF) : json_encode(LINKS, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
+    if ($m !== 'POST') { http_response_code(405); exit; }
+    $in = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($in) || count($in) > 500) { http_response_code(400); exit('Ungültige Liste'); }
+    $out = [];
+    foreach ($in as $l) {
+        $url = trim((string)($l['url'] ?? ''));
+        if (!preg_match('#^https?://#i', $url) || strlen($url) > 500) continue; // nur Web-Adressen, kein javascript: o. Ä.
+        $out[] = ['name' => mb_substr(trim((string)($l['name'] ?? '')) ?: $url, 0, 100), 'url' => $url, 'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 1000)];
+    }
+    file_put_contents($LF, json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+    exit(json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
 if (isset($_GET['meta']) && !isset($_GET['f'])) {
     header('Content-Type: application/json');
     exit(is_file($META) ? file_get_contents($META) : '{}');

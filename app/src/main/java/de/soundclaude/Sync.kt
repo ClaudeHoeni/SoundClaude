@@ -216,6 +216,27 @@ class Library(site: String, user: String, pass: String) {
         } finally { c.disconnect() }
     }
 
+    /** Link-Bibliothek: (Name, Adresse, Notiz). */
+    fun links(): List<Triple<String, String, String>> {
+        val c = conn(null, "GET", "links")
+        try { ok(c, 200); return parseLinks(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
+    }
+
+    fun setLinks(list: List<Triple<String, String, String>>): List<Triple<String, String, String>> {
+        val a = org.json.JSONArray(list.map { org.json.JSONObject().put("name", it.first).put("url", it.second).put("note", it.third) })
+        val c = conn(null, "POST", "links")
+        try {
+            c.doOutput = true
+            c.outputStream.use { it.write(a.toString().toByteArray()) }
+            ok(c, 200)
+            return parseLinks(c.inputStream.bufferedReader().readText())
+        } finally { c.disconnect() }
+    }
+
+    private fun parseLinks(s: String) = org.json.JSONArray(s).let { a ->
+        (0 until a.length()).map { a.getJSONObject(it).let { o -> Triple(o.optString("name"), o.optString("url"), o.optString("note")) } }
+    }
+
     fun setMeta(name: String, tags: List<String>, note: String) = post(name, "meta",
         org.json.JSONObject().put("tags", org.json.JSONArray(tags)).put("note", note).toString())
 

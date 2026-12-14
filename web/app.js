@@ -126,6 +126,7 @@ function refresh() {
     h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
     h('h3', {}, 'Bibliothek'), libPanel(),
+    h('h3', {}, 'Link-Bibliothek'), linksPanel(),
     h('h3', {}, 'Fertigen Song speichern'), btn('Als WAV herunterladen', 'main', exportWav),
     h('h3', {}, 'Einstellungen'),
     h('div', { class: 'row' },
@@ -275,8 +276,31 @@ function editSound(s) {
     ['Abbrechen', '', null]]);
 }
 
+// ---------- Link-Bibliothek: externe Quellen, gemeinsam für alle Geräte ----------
+let links = [];
+function linksPanel() {
+  const box = h('div', { class: 'drop' }, h('p', { class: 'hint' }, 'Seiten mit weiteren Sounds. Lizenz vor dem Benutzen prüfen; Sounds von dort per Import in die Bibliothek holen.'));
+  links.forEach((l, k) => box.append(h('div', { class: 'chip', title: l.url },
+    h('span', {}, h('a', { href: l.url, target: '_blank', rel: 'noopener' }, '🔗 ' + l.name), l.note ? h('small', { class: 'hint', style: 'display:block;white-space:normal' }, l.note) : ''),
+    btn('✎', 'mini', () => editLink(k)),
+    btn('🗑', 'mini red', () => ask(`Link „${l.name}“ entfernen?`, () => saveLinks(links.filter((_, j) => j !== k)))))));
+  box.append(btn('＋ Link hinzufügen', '', () => editLink(-1)));
+  return box;
+}
+function editLink(k) {
+  const l = links[k] || { name: '', url: 'https://', note: '' };
+  const name = h('input', { type: 'text', value: l.name, placeholder: 'Name' }), url = h('input', { type: 'url', value: l.url }), note = h('textarea', { rows: 3, style: 'width:100%;font:inherit', value: l.note, placeholder: 'Notiz, z. B. Lizenz' });
+  dialog(k < 0 ? 'Link hinzufügen' : 'Link bearbeiten', h('div', {}, h('label', { class: 'f' }, 'Name', name), h('label', { class: 'f' }, 'Adresse', url), h('label', { class: 'f' }, 'Notiz', note)), [
+    ['Speichern', 'main', () => {
+      if (!/^https?:\/\//i.test(url.value.trim())) { alert('Adresse muss mit http:// oder https:// beginnen'); return false; }
+      const n = { name: name.value.trim() || url.value.trim(), url: url.value.trim(), note: note.value.trim() };
+      saveLinks(k < 0 ? [...links, n] : links.map((x, j) => j === k ? n : x));
+    }], ['Abbrechen', '', null]]);
+}
+async function saveLinks(list) { try { links = await lib.setLinks(list); refresh(); } catch (e) { alert('Speichern fehlgeschlagen: ' + e.message); } }
+
 async function loadLib() {
-  try { [libList, libMeta] = await Promise.all([lib.list(), lib.meta()]); } catch (e) { libList = []; status('Bibliothek: ' + e.message); }
+  try { [libList, libMeta, links] = await Promise.all([lib.list(), lib.meta(), lib.links()]); } catch (e) { libList = []; status('Bibliothek: ' + e.message); }
   if (song) refresh();
 }
 

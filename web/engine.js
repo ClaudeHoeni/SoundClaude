@@ -306,6 +306,8 @@ export class Library {
   async put(name, file) { await this.req('?f=' + encodeURIComponent(name), 'PUT', file); }
   async remove(name) { await this.req('?f=' + encodeURIComponent(name), 'DELETE'); }
   async meta() { return (await this.req('?meta')).json(); }
+  async links() { return (await this.req('?links')).json(); }
+  async setLinks(list) { return (await this.req('?links', 'POST', JSON.stringify(list))).json(); }
   async setMeta(name, tags, note) { await this.req('?meta&f=' + encodeURIComponent(name), 'POST', JSON.stringify({ tags, note })); }
   async move(name, cat) { return (await (await this.req('?f=' + encodeURIComponent(name) + '&move=' + encodeURIComponent(cat), 'POST')).json()).name; }
 }
