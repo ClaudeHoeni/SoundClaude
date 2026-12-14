@@ -470,3 +470,64 @@ export function expandRepeat(old, t) {
   for (let r = 0; r < n; r++) out.set(old.subarray(t.cutStart, t.cutStart + L), r * L);
   return out;
 }
+
+// ---------- Tempo erkennen, Länge/Tonhöhe ändern (gleiche Rechnung wie Dsp.kt) ----------
+/** Tempo in BPM (70–180) aus den ersten 60 s schätzen; null, wenn kein klarer Takt. */
+export function detectBpm(pcm) {
+  const hop = 512, n = Math.floor(Math.min(pcm.length, 60 * RATE) / hop);
+  if (n < 200) return null;
+  const env = new Float64Array(n); let prev = 0;
+  for (let b = 0; b < n; b++) {
+    let e = 0; for (let k = b * hop; k < (b + 1) * hop; k++) e += pcm[k] * pcm[k];
+    const l = Math.log(1e-9 + e / hop); env[b] = Math.max(0, l - prev); prev = l;
+  }
+  const mean = env.reduce((a, b) => a + b, 0) / n; for (let b = 0; b < n; b++) env[b] -= mean;
+  let c0 = 0; for (let b = 0; b < n; b++) c0 += env[b] * env[b]; c0 /= n;
+  const fps = RATE / hop; let best = 0, bestBpm = 0, bestC = 0;
+  for (let bpm10 = 700; bpm10 <= 1800; bpm10++) {
+    const lag = fps * 60 / (bpm10 / 10), l0 = Math.floor(lag), fr = lag - l0; let c = 0;
+    for (let b = 0; b < n - l0 - 1; b++) c += env[b] * (env[b + l0] * (1 - fr) + env[b + l0 + 1] * fr);
+    c /= n - l0;
+    const w = c * Math.exp(-0.5 * (Math.log2(bpm10 / 1200) / 0.9) ** 2); // leichte Vorliebe um 120
+    if (w > best) { best = w; bestBpm = bpm10 / 10; bestC = c; }
+  }
+  if (bestC < 0.15 * c0) return null; // Ähnlichkeit nach einem Schlag zu schwach: kein klarer Takt
+  return Math.round(bestBpm);
+}
+export function resampleTo(src, n) {
+  if (n <= 0 || !src.length) return new Int16Array(0);
+  const r = src.length / n, out = new Int16Array(n);
+  for (let j = 0; j < n; j++) { const x = j * r, i = Math.floor(x), f = x - i, a = src[Math.min(i, src.length - 1)], b = src[Math.min(i + 1, src.length - 1)]; out[j] = Math.round(a + (b - a) * f); }
+  return out;
+}
+/** Länge auf factor × ändern, Tonhöhe bleibt (WSOLA). */
+export function stretch(src, factor) {
+  if (Math.abs(factor - 1) < 1e-3) return src.slice();
+  if (src.length < 4096) return resampleTo(src, Math.floor(src.length * factor));
+  const N = 2048, hs = N / 2, ha = hs / factor, tol = 256, outLen = Math.floor(src.length * factor);
+  const out = new Float32Array(outLen + N), norm = new Float32Array(outLen + N);
+  const win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+  const at = i => (i >= 0 && i < src.length ? src[i] : 0);
+  let prevEnd = 0;
+  for (let o = 0, k = 0; o < outLen; o += hs, k++) {
+    const nominal = Math.floor(k * ha); let pos = nominal;
+    if (k > 0) {
+      let bestC = -Infinity;
+      for (let d = -tol; d <= tol; d += 2) {
+        const p = nominal + d; if (p < 0) continue;
+        let c = 0; for (let j = 0; j < hs; j += 4) c += at(p + j) * at(prevEnd + j);
+        if (c > bestC) { bestC = c; pos = p; }
+      }
+    }
+    for (let j = 0; j < N; j++) { out[o + j] += at(pos + j) * win[j]; norm[o + j] += win[j]; }
+    prevEnd = pos + hs;
+  }
+  const r = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) r[i] = Math.max(-32768, Math.min(32767, Math.round(out[i] / Math.max(norm[i], 1e-3))));
+  return r;
+}
+/** Tempo (1 = gleich, 1.25 = schneller) und Tonhöhe in Halbtönen ändern. */
+export function tempoPitch(src, tempo, semis) {
+  const q = 2 ** (semis / 12), shifted = semis ? resampleTo(src, Math.floor(src.length / q)) : src;
+  return stretch(shifted, Math.floor(src.length / tempo) / Math.max(1, shifted.length));
+}

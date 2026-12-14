@@ -20,7 +20,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - run: gradle testDebugUnitTest assembleDebug --no-daemon
+      - name: Bauen und testen
+        run: |
+          # Fehler als Anmerkungen ausgeben, damit sie ohne Anmeldung im Lauf sichtbar sind
+          set -o pipefail
+          gradle testDebugUnitTest assembleDebug --no-daemon 2>&1 | tee build.log || {
+            grep -E '^e: |FAILED|Expected|expected:|AssertionError' build.log | head -30 | sed 's/^/::error::/'
+            for f in app/build/test-results/testDebugUnitTest/*.xml; do grep -A3 '<failure' "$f" | head -8 | tr '\n' ' ' | sed 's/^/::error::/'; echo; done
+            exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: soundclaude-apk
