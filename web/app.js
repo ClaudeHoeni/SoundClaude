@@ -191,7 +191,8 @@ function card(i, t) {
     h('div', { class: 'thead' },
       h('button', { class: 'mini fold', title: t.collapsed ? 'Aufklappen' : 'Einklappen', onclick: () => change(() => { t.collapsed = !t.collapsed; }) }, t.collapsed ? '▸' : '▾'),
       h('b', { title: 'Antippen zum Beschriften', onclick: () => labelTrack(i) }, `${i + 1}. ${t.name} ✎`),
-      h('span', { class: 'hint' }, ` ${info}${fx}${t.mute ? ' · stumm' : ''}`)));
+      h('span', { class: 'hint' }, ` ${info}${fx}${t.mute ? ' · stumm' : ''}`),
+      t.collapsed ? h('button', { class: 'mini', style: 'margin-left:auto', onclick: () => change(() => { t.mute = !t.mute; }) }, t.mute ? '🔈 Ton an' : '🔇 Stumm') : ''));
   if (t.note) c.append(h('div', { class: 'tnote' }, t.note));
   if (t.collapsed && recTrack !== i) return c;
   if (t.kind !== 'EMPTY') c.append(wave(i, t));

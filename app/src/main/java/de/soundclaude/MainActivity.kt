@@ -85,7 +85,11 @@ class MainActivity : Activity() {
         lateinit var expBtn: Button
         setBtn = button3d("⚙  Einstellungen ▾", C.SLATE) { settingsMenu(setBtn) }
         expBtn = button3d("💾  Export ▾", C.MAIN) { exportMenu(expBtn) }
-        add(row(button3d("↶  Zurück", C.SLATE) { undoLast() }, setBtn, expBtn))
+        val back = button3d("↶  Zurück", C.SLATE) { undoLast() }
+        for (b in listOf(back, setBtn, expBtn)) b.apply { // einzeilig, Schrift passt sich an statt umzubrechen
+            maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        add(row(back, setBtn, expBtn))
         seek = SeekBar(this).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
@@ -374,6 +378,7 @@ class MainActivity : Activity() {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END // lange Namen kürzen statt umbrechen
             setOnClickListener { labelTrack(i) }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (t.collapsed && t.kind != Kind.EMPTY) head.addView(small(if (t.mute) "🔈 Ton an" else "🔇 Stumm", C.SLATE) { change { t.mute = !t.mute } })
         box.addView(head)
         box.addView(TextView(this).apply { text = info; textSize = 12f; setTextColor(C.SLATE); setPadding(dp(28), 0, 0, 0) })
         if (t.note.isNotEmpty()) box.addView(TextView(this).apply {
@@ -568,15 +573,30 @@ class MainActivity : Activity() {
             writePcm(File(dir, file), pcm)
             change { tr.file = file; tr.start = start; tr.cutStart = 0; tr.cutEnd = 0; tr.repeat = 1; tr.holes.clear(); tr.holes.addAll(holes) }
         }
-        val opts = listOf("Still machen (Rest bleibt an seinem Platz)") +
-            (if (audio) listOf("Herausschneiden ⇤ (Rest rückt nach vorne)", "Lücke einfügen ⇥ (Rest rückt nach hinten)") else emptyList())
+        val opts = listOf("📋  Bereich kopieren", "🔇  Still machen (Rest bleibt an seinem Platz)") +
+            (if (audio) listOf("⇤  Herausschneiden (Rest rückt nach vorne)", "⇥  Lücke einfügen (Rest rückt nach hinten)") else emptyList())
         AlertDialog.Builder(this).setTitle("Bereich ${t(a)} – ${t(b)} in Spur ${i + 1}")
             .setItems(opts.toTypedArray()) { _, w ->
-                when (w) { 0 -> change { tr.holes += longArrayOf(a, b) }; 1 -> ripple(true); else -> ripple(false) }
+                when (w) { 0 -> copyRange(i, a, b); 1 -> change { tr.holes += longArrayOf(a, b) }; 2 -> ripple(true); else -> ripple(false) }
             }
             .setNegativeButton("Abbrechen", null)
             .setOnDismissListener { refresh() } // Markierung entfernen
-            .show()
+            .show().lined()
+    }
+
+    /** Trennlinien zwischen den Einträgen einer Auswahlliste. */
+    private fun AlertDialog.lined() = apply { listView?.apply { divider = ColorDrawable(C.SLATE); dividerHeight = dp(1) } }
+
+    private var clip: ShortArray? = null // „Bereich kopieren“: so, wie er klingt (mit Effekten), mono
+
+    private fun copyRange(i: Int, a: Long, b: Long) {
+        val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
+        thread {
+            val n = (b - a).toInt(); val out = FloatArray(2 * n)
+            Mixer(s, dir, only = i).use { it.render(a, out, n) }
+            clip = ShortArray(n) { toPcm16((out[2 * it] + out[2 * it + 1]) / 2) }
+            toast("Bereich kopiert – lange auf eine Stelle drücken, dann „Kopierten Bereich hier einfügen“")
+        }
     }
 
     /** Mehrere Spuren zu einer Aufnahme mischen; die übrigen werden geleert. */
@@ -944,6 +964,12 @@ class MainActivity : Activity() {
         if (last != null) items += "🎵  „${last.substringAfterLast('/').substringBeforeLast('.')}“ hier nochmal einfügen" to {
             if (free == null) toast("Alle 12 Spuren sind belegt") else library()?.let { seekPos = at; insertFromLibrary(it, free, last) }
         }
+        clip?.let { c -> items += "📋  Kopierten Bereich hier einfügen (${time(c.size.toLong())})" to {
+            if (free == null) toast("Alle 12 Spuren sind belegt") else {
+                val n = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, n), c)
+                change { song.tracks[free].apply { clear(); kind = Kind.AUDIO; file = n; start = at; name = "Kopie" } }
+            }
+        } }
         items += "📚  Aus der Bibliothek hier einfügen …" to { if (free == null) toast("Alle 12 Spuren sind belegt") else { seekPos = at; libraryDialog(free) } }
         items += "▶  Ab hier abspielen" to { stopAll(); seekPos = at; play() }
         items += "📍  Rote Linie hierher" to { seekPos = at; showTime(); moveHead() }
@@ -952,7 +978,7 @@ class MainActivity : Activity() {
         items += "💡  Bereich markieren: lange drücken und ziehen" to {}
         AlertDialog.Builder(this).setTitle("Spur ${i + 1} bei ${time(at)}")
             .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
-            .setNegativeButton("Schließen", null).show()
+            .setNegativeButton("Schließen", null).show().lined()
     }
 
     private fun uploadToLibrary(data: Intent) {
