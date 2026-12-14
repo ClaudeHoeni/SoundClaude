@@ -43,6 +43,9 @@ function meta_edit(string $file, callable $fn) { // mit Sperre, damit gleichzeit
 const LINKS = [
     ['name' => 'Soundza', 'url' => 'https://soundza.com/', 'note' => 'Lizenzfrei, auch kommerziell, ohne Namensnennung. Nicht: einzelne Sounds weiterverkaufen oder KI damit trainieren.'],
     ['name' => 'sample.cloud – Natur', 'url' => 'https://sample.cloud/sound-effects/nature', 'note' => 'Echte Naturaufnahmen. Teils CC0, teils CC BY 3.0 (Namensnennung nötig) – Lizenz je Sound prüfen. Download mit kostenlosem Konto.'],
+    ['name' => 'SFX Free – Natur', 'url' => 'https://sfxfree.com/category/nature', 'note' => 'CC0, ohne Anmeldung und ohne Namensnennung. Gute Quelle für echte Naturaufnahmen.'],
+    ['name' => 'SlapAlert Sounds', 'url' => 'https://slapalert.com/sounds/', 'note' => 'CC0, ohne Anmeldung (E-Mail nur für das ZIP-Paket).'],
+    ['name' => 'GetAssetPack (Suchkatalog)', 'url' => 'https://getassetpack.com', 'note' => 'Sucht in ca. 80 Shops. Lizenzen gemischt (CC0, CC BY, nur nicht-kommerziell, Shop-Lizenzen) – je Eintrag prüfen.'],
     ['name' => 'Freesound', 'url' => 'https://freesound.org/search/?f=license:%22Creative+Commons+0%22', 'note' => 'Riesige Sammlung; Link filtert auf CC0. Konto zum Herunterladen nötig.'],
     ['name' => 'Audio Tools Sample Pack', 'url' => 'https://audiotools.com.ar/samplepack/', 'note' => 'CC0. Bereits in der Bibliothek.'],
     ['name' => 'Versilian Community Sample Library (VCSL)', 'url' => 'https://github.com/sgossner/VCSL', 'note' => 'CC0, akustische Instrumente und Percussion. Teilweise in der Bibliothek.'],
