@@ -57,6 +57,8 @@ class MainActivity : Activity() {
     private lateinit var tempoBtn: Button
     private lateinit var latBtn: Button
     private lateinit var ciBtn: Button
+    private lateinit var playBtn: Button
+    private lateinit var stopBtn: Button
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -74,7 +76,10 @@ class MainActivity : Activity() {
             setOnClickListener { renameSong() }
         }
         add(titleView)
-        add(row(button3d("▶  Abspielen", C.GREEN) { play() }, button3d("■  Stopp", C.RED) { stopAll() }, button3d("↶  Zurück", C.SLATE) { undoLast() }))
+        // eine Taste: je nach Zustand ist nur Abspielen oder Stopp sichtbar
+        playBtn = button3d("▶  Abspielen", C.GREEN) { play() }
+        stopBtn = button3d("■  Stopp", C.RED) { stopAll() }
+        add(row(playBtn, stopBtn, button3d("↶  Zurück", C.SLATE) { undoLast() }))
         seek = SeekBar(this).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
@@ -159,7 +164,13 @@ class MainActivity : Activity() {
     }
 
     // --- Anzeige ---
+    private fun updateTransport() {
+        playBtn.visibility = if (busy()) View.GONE else View.VISIBLE
+        stopBtn.visibility = if (busy()) View.VISIBLE else View.GONE
+    }
+
     private fun refresh() {
+        updateTransport()
         titleView.text = "${song.name}  ✎"
         tempoBtn.text = "Tempo: ${song.bpm} BPM"
         latBtn.text = "Aufnahme-Ausgleich: ${latency()} ms"
@@ -254,7 +265,7 @@ class MainActivity : Activity() {
 
     private val tick = object : Runnable {
         override fun run() {
-            val p = recorder?.let { recFrom - recCount + it.frames } ?: player?.pos ?: return
+            val p = recorder?.let { recFrom - recCount + it.frames } ?: player?.heard() ?: return
             seekPos = max(0L, p)
             val tenth = (seekPos * 10 / RATE).toInt()
             if (tenth > seek.max) seek.max = tenth
@@ -268,6 +279,7 @@ class MainActivity : Activity() {
 
     private fun startTick() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateTransport()
         ui.post(tick)
     }
 
@@ -371,6 +383,7 @@ class MainActivity : Activity() {
             "Jede Zeile ist ein Ton: oben hoch, unten tief. Alle Töne passen zueinander – falsch geht nicht. 16 Kästchen = 1 Takt, Farbgruppen = Zählzeiten 1-2-3-4. Auf die Zeilennummer tippen = Ton anhören."
         else "Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die 4 Zählzeiten (1-2-3-4). Volle Kästchen spielen. Auf den Namen tippen = Klang anhören."))
         val cells = ArrayList<Triple<View, Int, Int>>()
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun paint() = cells.forEach { (v, r, k) -> v.setBackgroundColor(if (t.steps[r][k]) C.MAIN else if (k / 4 % 2 == 0) C.CELL_A else C.CELL_B) }
         for (r in 0 until t.rows()) {
             val label = if (melody) (if (r == 0) "▲ ${ROWS - r}" else if (r == ROWS - 1) "▼ ${ROWS - r}" else "${ROWS - r}") else Drums.NAMES[r]
@@ -383,9 +396,27 @@ class MainActivity : Activity() {
                 line.addView(v, LinearLayout.LayoutParams(0, dp(if (melody) 28 else 34), 1f).apply { setMargins(if (k % 4 == 0) dp(3) else dp(1), dp(1), dp(1), dp(1)) })
                 cells += Triple(v, r, k)
             }
-            box.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
+            grid.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
         }
         paint()
+        // roter Strich über dem Raster = Stelle, die gerade zu hören ist (wie bei den Wellenformen)
+        val headLine = View(this).apply { setBackgroundColor(C.RED); visibility = View.GONE }
+        box.addView(FrameLayout(this).apply {
+            addView(grid)
+            addView(headLine, FrameLayout.LayoutParams(dp(3), MATCH_PARENT))
+        })
+        val sf = song.stepFrames()
+        val follow = object : Runnable {
+            override fun run() {
+                val p = preview ?: run { headLine.visibility = View.GONE; return }
+                val x = Math.floorMod(p.heard(), (STEPS * sf).toLong()) / sf
+                val k = x.toInt().coerceIn(0, STEPS - 1)
+                val c = cells[k].first // Zeile 0, Kästchen k
+                headLine.translationX = (c.parent as View).left + c.left + (x - k).toFloat() * c.width - dp(1)
+                headLine.visibility = View.VISIBLE
+                ui.postDelayed(this, 30)
+            }
+        }
         // Vorschau: nur dieses Muster, 1 Takt in Schleife; teilt sich steps -> Änderungen sofort hörbar
         val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = 1; instr = t.instr; steps = t.steps } }
         lateinit var playBtn: Button
@@ -394,6 +425,7 @@ class MainActivity : Activity() {
             if (p != null) { p.stop(); preview = null; playBtn.text = "▶ Anhören"; return@small }
             preview = Player(pv, dir).also { it.start(0, loop = true) {} }
             playBtn.text = "■ Stopp"
+            ui.post(follow)
         }
         val presetBtn = small("Vorlage", C.MAIN) {
             val names = (if (melody) Synth.PRESETS else Drums.PRESETS).keys.toTypedArray()
@@ -412,7 +444,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle((if (melody) "Melodie – " else "Schlagzeug – ") + t.name)
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Fertig", null)
-            .setOnDismissListener { preview?.stop(); save(); refresh() }
+            .setOnDismissListener { ui.removeCallbacks(follow); preview?.stop(); preview = null; save(); refresh() }
             .show()
     }
 

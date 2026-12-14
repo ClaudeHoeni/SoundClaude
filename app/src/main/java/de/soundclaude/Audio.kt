@@ -30,15 +30,21 @@ private fun track(channels: Int, bytes: Int, mode: Int) = AudioTrack.Builder()
 class Player(private val song: Song, private val dir: File, private val skip: Int = -1, private val countIn: Long = 0) {
     @Volatile var pos = 0L
         private set
+    @Volatile private var lag = 0L // Frames, die im Puffer liegen und noch nicht zu hören sind
     @Volatile private var stopped = false
     private var th: Thread? = null
+
+    /** Position, die gerade aus dem Lautsprecher kommt (kann bei Schleife kurz negativ sein). */
+    fun heard() = pos - lag
 
     fun start(from: Long, loop: Boolean = false, onEnd: () -> Unit) {
         pos = from
         th = thread {
             val mixer = Mixer(song, dir, skip, countIn)
             val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-            val at = track(2, max(min, 16384), AudioTrack.MODE_STREAM)
+            val bytes = max(min, 16384)
+            lag = bytes / 4L
+            val at = track(2, bytes, AudioTrack.MODE_STREAM)
             val n = 2048
             val f = FloatArray(n * 2)
             val s = ShortArray(n * 2)
