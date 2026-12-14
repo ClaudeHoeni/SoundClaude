@@ -322,6 +322,21 @@ export class Library {
   async move(name, cat) { return (await (await this.req('?f=' + encodeURIComponent(name) + '&move=' + encodeURIComponent(cat), 'POST')).json()).name; }
 }
 
+/** KI-Trennung über sep.php (rechnet als GitHub-Aktion mit Demucs). */
+export class Separator {
+  constructor(auth) { this.auth = auth; }
+  async req(q, method = 'GET', body) {
+    const r = await fetch('sep.php' + q, { method, body, headers: { 'X-SC-Auth': this.auth } });
+    if (!r.ok) throw new Error((await r.text()) || 'KI-Trennung antwortet ' + r.status);
+    return r;
+  }
+  async start(file) { return (await (await this.req('?ext=' + encodeURIComponent(file.name.split('.').pop().toLowerCase()), 'PUT', file)).json()).job; }
+  async state(job) { return (await this.req('?job=' + job)).json(); }
+  async get(job, f) { return (await this.req(`?job=${job}&f=${f}`)).arrayBuffer(); }
+  async remove(job) { await this.req('?job=' + job, 'DELETE'); }
+}
+export const STEMS = [['vocals', 'Gesang'], ['drums', 'Schlagzeug'], ['bass', 'Bass'], ['other', 'Rest']];
+
 // ---------- Automatisch einsortieren ----------
 /** Stichwörter je Kategorie (deutsch + englisch). Reihenfolge = Vorrang. */
 export const CAT_WORDS = [

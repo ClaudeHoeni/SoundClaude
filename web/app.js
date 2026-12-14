@@ -754,7 +754,8 @@ function pickImport(i) {
   inp.onchange = () => inp.files[0] && dialog('Wie importieren?', '', [
     ['Als eine Spur', 'main', () => doImport(i, inp.files[0], 0)],
     ['Links + rechts (2 Spuren)', '', () => doImport(i, inp.files[0], 1)],
-    ['Gesang/Mitte + Begleitung (2 Spuren)', '', () => doImport(i, inp.files[0], 2)]]);
+    ['Gesang/Mitte + Begleitung (2 Spuren)', '', () => doImport(i, inp.files[0], 2)],
+    ['KI: Gesang, Schlagzeug, Bass, Rest (4 Spuren, dauert ca. 5–15 min)', '', () => separate(i, inp.files[0])]]);
   inp.click();
 }
 
@@ -774,6 +775,40 @@ async function doImport(first, file, mode) {
     }));
     status('');
   } catch (e) { status(''); alert('Import fehlgeschlagen: ' + e.message); }
+}
+
+/** KI-Trennung: Datei zum Webspace, dort startet eine GitHub-Aktion (Demucs); danach 4 Spuren einfügen. */
+async function separate(first, file) {
+  const s0 = song, at = seekPos, sep = new E.Separator(cloud.r.auth);
+  const freeOf = () => [first, ...song.tracks.map((t, i) => i).filter(i => i !== first && song.tracks[i].kind === 'EMPTY')];
+  if (freeOf().length < 4) return alert('Für die KI-Trennung müssen 4 Spuren frei sein');
+  try {
+    status('KI-Trennung: lädt hoch …');
+    const job = await sep.start(file), t0 = Date.now();
+    for (let st = {}; st.state !== 'fertig';) {
+      if (Date.now() - t0 > 50 * 60000) throw new Error('dauert zu lange – bitte später nochmal');
+      await new Promise(r => setTimeout(r, 10000));
+      try { st = await sep.state(job); } catch { continue; } // kurzer Netzaussetzer: weiter warten
+      if (st.state === 'fehler') throw new Error(st.msg || 'fehlgeschlagen');
+      status(`KI-Trennung ${st.state === 'laeuft' ? 'rechnet' : 'wartet auf Server'} … ${Math.round((Date.now() - t0) / 60000)} min`);
+    }
+    status('KI-Trennung: lädt Spuren …');
+    const parts = [];
+    for (const [f, label] of E.STEMS) {
+      const ab = await ctx.decodeAudioData(await sep.get(job, f + '.mp3'));
+      const l = E.toInt16(ab.getChannelData(0)), r = ab.numberOfChannels > 1 ? E.toInt16(ab.getChannelData(1)) : l;
+      parts.push([label, E.half(l, r, 1)]);
+    }
+    sep.remove(job).catch(() => {});
+    status('');
+    if (song !== s0) return alert('KI-Trennung fertig, aber inzwischen ist ein anderer Song offen – bitte nochmal im richtigen Song starten.');
+    const targets = freeOf();
+    if (targets.length < 4) return alert('KI-Trennung fertig, aber es sind keine 4 Spuren mehr frei.');
+    change(() => parts.forEach(([label, pcm], k) => {
+      const name = `a${Date.now()}_${k}.pcm`; cloud.pcm.set(name, pcm);
+      Object.assign(song.tracks[targets[k]], { kind: 'AUDIO', file: name, start: at, cutStart: 0, cutEnd: 0, repeat: 1, name: label });
+    }));
+  } catch (e) { status(''); alert('KI-Trennung: ' + e.message); }
 }
 
 // ---------- Raster ----------

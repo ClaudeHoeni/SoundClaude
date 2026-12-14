@@ -614,8 +614,61 @@ class MainActivity : Activity() {
     }
 
     private fun doImport(uri: Uri) {
-        val modes = arrayOf("Als eine Spur", "Links und rechts getrennt (2 Spuren)", "Gesang/Mitte und Begleitung getrennt (2 Spuren)")
-        AlertDialog.Builder(this).setTitle("Wie importieren?").setItems(modes) { _, m -> doImport(uri, m) }.show()
+        val modes = arrayOf("Als eine Spur", "Links und rechts getrennt (2 Spuren)", "Gesang/Mitte und Begleitung getrennt (2 Spuren)",
+            "KI: Gesang, Schlagzeug, Bass, Rest (4 Spuren, dauert ca. 5–15 min)")
+        AlertDialog.Builder(this).setTitle("Wie importieren?").setItems(modes) { _, m -> if (m == 3) separate(uri) else doImport(uri, m) }.show()
+    }
+
+    /** KI-Trennung: Datei zum Webspace, dort rechnet eine GitHub-Aktion (Demucs); danach 4 Spuren einfügen. */
+    private fun separate(uri: Uri) {
+        val first = importTrack
+        fun targets() = listOf(first) + song.tracks.indices.filter { it != first && song.tracks[it].kind == Kind.EMPTY }
+        if (targets().size < 4) { toast("Für die KI-Trennung müssen 4 Spuren frei sein"); return }
+        val p = prefs()
+        if ((p.getString("ncServer", "") ?: "").isEmpty()) { toast("Bitte zuerst den Nextcloud-Abgleich einrichten (gleicher Zugang)"); return }
+        val sep = Separator(p.getString("libSite", "https://musik.3dib.de")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
+        val song0 = song; val at = seekPos
+        val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: ""
+        val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
+            android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri)) ?: "mp3" }
+        toast("KI-Trennung: lädt hoch … danach rechnet der Server ca. 5–15 min. App dabei offen lassen.")
+        thread {
+            val tmp = File(cacheDir, "sep_in.$ext"); val got = ArrayList<File>()
+            try {
+                contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                val job = sep.start(tmp, ext); tmp.delete()
+                val t0 = System.currentTimeMillis(); var lastNote = t0
+                while (true) {
+                    Thread.sleep(10_000)
+                    if (System.currentTimeMillis() - t0 > 50 * 60_000) error("dauert zu lange – bitte später nochmal")
+                    val st = try { sep.state(job) } catch (e: Exception) { continue } // kurzer Netzaussetzer: weiter warten
+                    if (st.optString("state") == "fehler") error(st.optString("msg", "fehlgeschlagen"))
+                    if (st.optString("state") == "fertig") break
+                    if (System.currentTimeMillis() - lastNote > 120_000) { lastNote = System.currentTimeMillis(); toast("KI-Trennung läuft … ${(lastNote - t0) / 60_000} min") }
+                }
+                val parts = Separator.STEMS.map { (f, label) ->
+                    val mp3 = File(cacheDir, "sep_$f.mp3").also { got += it }
+                    sep.download(job, "$f.mp3", mp3)
+                    val (l, r) = decodeStereo(this, Uri.fromFile(mp3))
+                    label to half(l, r, 1)
+                }
+                try { sep.remove(job) } catch (_: Exception) {}
+                runOnUiThread {
+                    val tg = targets()
+                    when {
+                        song !== song0 -> toast("KI-Trennung fertig, aber inzwischen ist ein anderer Song offen – bitte im richtigen Song nochmal starten")
+                        tg.size < 4 -> toast("KI-Trennung fertig, aber es sind keine 4 Spuren mehr frei")
+                        else -> change {
+                            parts.forEachIndexed { k, (label, pcm) ->
+                                val n = "a${System.currentTimeMillis()}_$k.pcm"; writePcm(File(dir, n), pcm)
+                                song.tracks[tg[k]].apply { clear(); kind = Kind.AUDIO; file = n; start = at; this.name = label }
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) { toast("KI-Trennung: ${e.message}") }
+            tmp.delete(); got.forEach { it.delete() }
+        }
     }
 
     private fun doImport(uri: Uri, mode: Int) {

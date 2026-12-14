@@ -266,3 +266,31 @@ class Library(site: String, user: String, pass: String) {
         } finally { c.disconnect() }
     }
 }
+
+/** KI-Trennung über sep.php auf dem Webspace (rechnet als GitHub-Aktion mit Demucs). */
+class Separator(site: String, user: String, pass: String) {
+    private val base = site.trimEnd('/') + "/sep.php"
+    private val auth = "Basic " + Base64.getEncoder().encodeToString("$user:$pass".toByteArray())
+
+    private fun conn(q: String, method: String) = (URL("$base?$q").openConnection() as HttpURLConnection).apply {
+        requestMethod = method; setRequestProperty("X-SC-Auth", auth); connectTimeout = 15_000; readTimeout = 120_000
+    }
+
+    private fun <T> call(q: String, method: String, body: File? = null, read: (HttpURLConnection) -> T): T {
+        val c = conn(q, method)
+        try {
+            if (body != null) { c.doOutput = true; c.setFixedLengthStreamingMode(body.length()); c.outputStream.use { o -> body.inputStream().use { it.copyTo(o) } } }
+            val code = c.responseCode
+            if (code == 401) error("Nextcloud-Zugang falsch oder nicht eingerichtet")
+            if (code != 200) error(c.errorStream?.bufferedReader()?.readText()?.take(200)?.ifEmpty { null } ?: "KI-Trennung antwortet $code")
+            return read(c)
+        } finally { c.disconnect() }
+    }
+
+    fun start(file: File, ext: String): String = call("ext=" + URLEncoder.encode(ext, "UTF-8"), "PUT", file) { JSONObject(it.inputStream.bufferedReader().readText()).getString("job") }
+    fun state(job: String): JSONObject = call("job=$job", "GET") { JSONObject(it.inputStream.bufferedReader().readText()) }
+    fun download(job: String, f: String, to: File) = call("job=$job&f=$f", "GET") { c -> c.inputStream.use { i -> to.outputStream().use { i.copyTo(it) } } }
+    fun remove(job: String) = call("job=$job", "DELETE") { }
+
+    companion object { val STEMS = listOf("vocals" to "Gesang", "drums" to "Schlagzeug", "bass" to "Bass", "other" to "Rest") }
+}

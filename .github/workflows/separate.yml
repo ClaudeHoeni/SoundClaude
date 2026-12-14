@@ -1,0 +1,63 @@
+# KI-Trennung: zerlegt einen Song mit Demucs (Meta, MIT-Lizenz) in Gesang, Schlagzeug, Bass und Rest.
+# Gestartet von web/sep.php; holt die Datei dort ab und liefert die vier Spuren als MP3 zurück.
+# Bei Änderungen an dieser Datei läuft ein Selbsttest mit einem erzeugten Klang (ohne Webspace).
+name: KI-Trennung
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Auftrag (von sep.php)
+        required: true
+  push:
+    paths: ['.github/workflows/separate.yml']
+
+jobs:
+  trennen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SITE: https://musik.3dib.de
+      JOB: ${{ github.event.inputs.job }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }} # daraus wird der Schlüssel für sep.php abgeleitet (gleiche Rechnung wie in build.yml)
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/torch
+          key: demucs-4.0.1-torch-2.5.1
+      - name: Demucs einrichten
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q demucs==4.0.1 "numpy<2"
+      - name: Trennen
+        run: |
+          set -euo pipefail
+          if [ -z "$JOB" ]; then
+            ffmpeg -loglevel error -f lavfi -i "sine=f=220:d=8" -f lavfi -i "anoisesrc=d=8:a=0.05" -filter_complex amix=inputs=2 -ac 2 in.wav
+          else
+            [[ "$JOB" =~ ^[0-9a-f]{16}$ ]] || { echo "ungültiger Auftrag"; exit 1; }
+            KEY=$(printf 'soundclaude-sep:%s' "$FTP_PASSWORD" | sha256sum | cut -c1-64); echo "::add-mask::$KEY"
+            IN=$(curl -fsS -H "X-SC-Key: $KEY" "$SITE/sep.php?job=$JOB" | python -c 'import json,sys; print(json.load(sys.stdin)["in"])')
+            [[ "$IN" =~ ^quelle\.[a-z0-9]+$ ]] || exit 1
+            curl -fsS -H "X-SC-Key: $KEY" -o "in.${IN#quelle.}" "$SITE/sep.php?job=$JOB&in"
+            curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=laeuft"
+          fi
+          python -m demucs -n htdemucs --mp3 --mp3-bitrate 192 -o out in.*
+          ls -l out/htdemucs/in/
+          if [ -n "$JOB" ]; then
+            for s in vocals drums bass other; do
+              curl -fsS -H "X-SC-Key: $KEY" -T "out/htdemucs/in/$s.mp3" "$SITE/sep.php?job=$JOB&f=$s.mp3"
+            done
+            curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=fertig"
+          fi
+      - name: Fehler melden
+        if: failure() && env.JOB != ''
+        run: |
+          [[ "$JOB" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          KEY=$(printf 'soundclaude-sep:%s' "$FTP_PASSWORD" | sha256sum | cut -c1-64); echo "::add-mask::$KEY"
+          curl -sS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=fehler&msg=Trennung+auf+dem+Server+fehlgeschlagen"

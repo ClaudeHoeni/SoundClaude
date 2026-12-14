@@ -35,7 +35,7 @@ jobs:
           # Versionsnummer an die Dateinamen hängen, damit Browser nach einem Update nicht die alte Fassung aus dem Zwischenspeicher nehmen
           sed -i "s#src=\"app.js\"#src=\"app.js?v=${{ github.run_number }}\"#" web/index.html
           sed -i "s#from './engine.js'#from './engine.js?v=${{ github.run_number }}'#" web/app.js
-          (cd web && zip -q ../soundclaude-web.zip index.html app.js engine.js dav.php lib.php)
+          (cd web && zip -q ../soundclaude-web.zip index.html app.js engine.js dav.php lib.php sep.php)
           gh release create "v1.0.${{ github.run_number }}" soundclaude.apk soundclaude-web.zip --repo "${{ github.repository }}" --title "SoundClaude 1.0.${{ github.run_number }}" --notes "App (APK) und Web-Version (ZIP), automatisch gebaut"
       # Web-Version per FTPS auf den Webspace laden – nur wenn die Secrets FTP_HOST, FTP_USER, FTP_PASSWORD, FTP_DIR gesetzt sind
       - name: Web-Version hochladen
@@ -44,7 +44,14 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_DIR: ${{ secrets.FTP_DIR }}
+          SEP_TOKEN: ${{ secrets.SEP_TOKEN }} # GitHub-Token, mit dem sep.php die KI-Trennung startet (optional)
         run: |
-          for f in index.html app.js engine.js dav.php lib.php; do
+          if [ -n "$SEP_TOKEN" ]; then # Zugangsdaten für sep.php; der Schlüssel ist aus FTP_PASSWORD abgeleitet (gleiche Rechnung wie in separate.yml)
+            KEY=$(printf 'soundclaude-sep:%s' "$FTP_PASSWORD" | sha256sum | cut -c1-64)
+            printf "<?php return ['token' => '%s', 'key' => '%s'];\n" "$SEP_TOKEN" "$KEY" > web/sep.config.php
+          fi
+          for f in index.html app.js engine.js dav.php lib.php sep.php sep.config.php; do
+            [ -f "web/$f" ] || continue
             curl -sS --ssl-reqd --ftp-create-dirs -T "web/$f" --user "$FTP_USER:$FTP_PASSWORD" "ftp://$FTP_HOST/$FTP_DIR/$f"
           done
+          rm -f web/sep.config.php
