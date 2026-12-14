@@ -1359,7 +1359,8 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                 removeCallbacks(longPress)
                 val s = sel
                 when {
-                    s != null -> { sel = null; if ((max(s[0], s[1]) - min(s[0], s[1])) * songLen >= RATE / 50) onSelect(min(s[0], s[1]), max(s[0], s[1])) else { invalidate(); onLongTap(s[0]) } }
+                    // Finger zittert beim langen Drücken: erst ab deutlicher Strecke (3× Touch-Slop) ist es eine Markierung, sonst das Menü
+                    s != null -> { sel = null; if (kotlin.math.abs(s[1] - s[0]) * width > 3 * slop) onSelect(min(s[0], s[1]), max(s[0], s[1])) else { invalidate(); onLongTap(s[0]) } }
                     drag >= 0 -> { val d = drag; drag = -1; onDrag(d, by) }
                     !decided -> onSeek(f)
                 }
