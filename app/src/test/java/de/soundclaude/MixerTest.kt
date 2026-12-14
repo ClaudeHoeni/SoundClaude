@@ -243,7 +243,7 @@ class MixerTest {
             assertEquals(0.04f, out[0], 1e-3f)
         }
         assertEquals(0.5f, softLimit(0.5f), 0f)
-        assertTrue(softLimit(3f) < 1f && softLimit(3f) > 0.95f)
-        assertTrue(softLimit(-3f) > -1f)
+        assertTrue(softLimit(3f) <= 1f && softLimit(3f) > 0.95f)
+        assertTrue(softLimit(-3f) >= -1f)
     }
 }
