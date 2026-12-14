@@ -32,6 +32,9 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk soundclaude.apk
           sed -i "s/__VERSION__/1.0.${{ github.run_number }}/" web/app.js
+          # Versionsnummer an die Dateinamen hängen, damit Browser nach einem Update nicht die alte Fassung aus dem Zwischenspeicher nehmen
+          sed -i "s#src=\"app.js\"#src=\"app.js?v=${{ github.run_number }}#" web/index.html
+          sed -i "s#from './engine.js'#from './engine.js?v=${{ github.run_number }}'#" web/app.js
           (cd web && zip -q ../soundclaude-web.zip index.html app.js engine.js dav.php lib.php)
           gh release create "v1.0.${{ github.run_number }}" soundclaude.apk soundclaude-web.zip --repo "${{ github.repository }}" --title "SoundClaude 1.0.${{ github.run_number }}" --notes "App (APK) und Web-Version (ZIP), automatisch gebaut"
       # Web-Version per FTPS auf den Webspace laden – nur wenn die Secrets FTP_HOST, FTP_USER, FTP_PASSWORD, FTP_DIR gesetzt sind
