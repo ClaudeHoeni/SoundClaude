@@ -1,0 +1,32 @@
+name: bibliothek
+# Baut die Sound-Bibliothek (CC0/Public Domain + Eigenproduktion) und lädt sie nach musik.3dib.de/bibliothek.
+# Läuft, wenn sich library/ auf main ändert (also beim Release), oder von Hand unter Actions → bibliothek → Run workflow.
+on:
+  push:
+    branches: [main]
+    paths: ['library/**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      FTP_HOST: ${{ secrets.FTP_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && pip install -q numpy scipy
+      - run: python library/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bibliothek
+          path: out
+      - name: Hochladen
+        if: env.FTP_HOST != ''
+        env:
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_DIR }}
+        run: python library/upload.py

@@ -302,7 +302,7 @@ export class Library {
     return r;
   }
   async list() { return (await this.req('')).json(); }
-  async get(name) { return (await this.req('?f=' + encodeURIComponent(name))).arrayBuffer(); }
+  async get(name) { return (await this.req('?f=' + encodeURIComponent(name))).arrayBuffer(); } // name = „Kategorie/Datei“
   async put(name, file) { await this.req('?f=' + encodeURIComponent(name), 'PUT', file); }
   async remove(name) { await this.req('?f=' + encodeURIComponent(name), 'DELETE'); }
 }

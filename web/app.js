@@ -202,25 +202,41 @@ function dropSound(el, pos, i) {
   });
 }
 
+const CATS = ['Instruments', 'Drums & Percussion', 'Loops', 'Nature', 'Ambient', 'Cinematic', 'SFX', 'Electronic', 'Eigene'];
+const openCats = new Set();
+const label = n => n.split('/').pop().replace(/\.[^.]+$/, '');
+
 function libPanel() {
   const list = h('div');
-  const fileIn = h('input', { type: 'file', accept: 'audio/*,video/*', multiple: true, hidden: true, onchange: () => upload([...fileIn.files]) });
+  const target = h('select', { onchange: () => setPref('libCat', target.value) }, CATS.map(c => h('option', { value: c, selected: c === pref('libCat', 'Eigene') }, c)));
+  const fileIn = h('input', { type: 'file', accept: 'audio/*,video/*', multiple: true, hidden: true, onchange: () => upload([...fileIn.files], target.value) });
   const zone = h('div', { class: 'drop' },
     h('p', { class: 'hint' }, 'Sounds hierher ziehen oder per Knopf hinzufügen. Dann einen Sound auf eine Spur ziehen: auf eine Aufnahme = hineinmischen, sonst neue Spur. ＋ = an der roten Linie als neue Spur.'),
-    btn('＋ Dateien hinzufügen', '', () => fileIn.click()), fileIn, list);
+    h('div', { class: 'row' }, btn('＋ Dateien hinzufügen', '', () => fileIn.click()), h('label', {}, 'nach: ', target)), fileIn, list,
+    h('p', { class: 'hint' }, h('a', { href: '#', onclick: async e => { e.preventDefault(); const r = await lib.req('?quellen'); dialog('Quellen & Lizenzen', h('pre', { style: 'white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto' }, await r.text()), [['Schließen', '', null]]); } }, 'Quellen & Lizenzen der Sounds')));
   zone.ondragover = e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } };
   zone.ondragleave = () => zone.classList.remove('over');
-  zone.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); zone.classList.remove('over'); upload([...e.dataTransfer.files]); };
+  zone.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); zone.classList.remove('over'); upload([...e.dataTransfer.files], target.value); };
   if (!libList.length) list.append(h('p', { class: 'hint' }, 'Noch keine Sounds in der Bibliothek.'));
-  for (const s of libList) {
-    const c = h('div', { class: 'chip', draggable: true }, h('span', { title: s.name }, '🎵 ' + s.name),
+  const cats = [...new Set([...CATS, ...libList.map(s => s.cat)])].filter(c => libList.some(s => s.cat === c));
+  for (const cat of cats) {
+    const items = libList.filter(s => s.cat === cat);
+    const box = h('details', { open: openCats.has(cat), ontoggle: e => e.target.open ? openCats.add(cat) : openCats.delete(cat) }, h('summary', {}, `${cat} (${items.length})`));
+    for (const s of items) box.append(chip(s));
+    list.append(box);
+  }
+  return zone;
+}
+
+function chip(s) {
+  {
+    const c = h('div', { class: 'chip', draggable: true }, h('span', { title: s.name }, '🎵 ' + label(s.name)),
       btn('▶', 'mini', () => previewSound(s.name)),
       btn('＋', 'mini main', () => insertSound(-1, s.name, seekPos)),
       btn('🗑', 'mini red', () => ask(`„${s.name}“ aus der Bibliothek löschen?`, async () => { await lib.remove(s.name); sounds.delete(s.name); loadLib(); })));
     c.ondragstart = e => { e.dataTransfer.setData('text/sc-sound', s.name); e.dataTransfer.effectAllowed = 'copy'; };
-    list.append(c);
+    return c;
   }
-  return zone;
 }
 
 async function loadLib() {
@@ -228,10 +244,10 @@ async function loadLib() {
   if (song) refresh();
 }
 
-async function upload(files) {
+async function upload(files, cat) {
   for (const f of files) {
     status(`lädt hoch: ${f.name}`);
-    try { await lib.put(f.name, f); } catch (e) { alert(`${f.name}: ${e.message}`); }
+    try { await lib.put(`${cat}/${f.name}`, f); } catch (e) { alert(`${f.name}: ${e.message}`); }
   }
   status(''); loadLib();
 }
@@ -267,7 +283,7 @@ async function insertSound(i, name, at) {
       const free = song.tracks.findIndex(x => x.kind === 'EMPTY');
       if (free < 0) { status(''); return alert('Keine Spur mehr frei'); }
       cloud.pcm.set(file, snd);
-      change(() => Object.assign(song.tracks[free], { kind: 'AUDIO', file, start: at, cutStart: 0, cutEnd: 0, name: name.replace(/\.[^.]+$/, '') }));
+      change(() => Object.assign(song.tracks[free], { kind: 'AUDIO', file, start: at, cutStart: 0, cutEnd: 0, name: label(name) }));
     }
     status('');
   } catch (e) { status(''); alert('Einfügen fehlgeschlagen: ' + e.message); }

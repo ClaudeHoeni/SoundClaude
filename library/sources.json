@@ -1,0 +1,71 @@
+{
+  "git": [
+    {
+      "repo": "https://github.com/sgossner/VCSL",
+      "license": "CC0 1.0 – Versilian Community Sample Library, Versilian Studios LLC (github.com/sgossner/VCSL)",
+      "picks": [
+        {"dir": "Chordophones/Zithers/Grand Piano, Steinway B", "match": "NoSus/JHPiano_NoSus_Close_(C\\d)_vl3_rr1\\.wav", "cat": "Instruments", "label": "Flügel {1}", "max": 7},
+        {"dir": "Chordophones/Composite Chordophones/Concert Harp", "match": "KSHarp_([A-G]#?\\d)_mf1\\.wav", "cat": "Instruments", "label": "Harfe {1}", "max": 8},
+        {"dir": "Chordophones/Composite Chordophones/Strumstick", "match": "Finger/Strumstick_Finger_Str1_Main_([A-G]#?\\d)_vl2_rr1\\.wav", "cat": "Instruments", "label": "Strumstick (Zupf) {1}", "max": 8},
+        {"dir": "Aerophones/Reed Aerophones/Tenor Saxophone", "match": "Non-Vibrato/BrettTenor_NV_Main_(C\\d)_vl3_rr1\\.wav", "cat": "Instruments", "label": "Tenorsaxophon {1}", "max": 4},
+        {"dir": "Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C", "match": "(?!Releases).*_(C\\d)[^/]*\\.wav", "cat": "Instruments", "label": "Mundharmonika {1}", "max": 4},
+        {"dir": "Aerophones/Edge-blown Aerophones/Pipe Organ", "match": "Loud Pedal/Rode_Pedal_(C\\d)\\.wav", "cat": "Instruments", "label": "Orgel {1}", "max": 3},
+        {"dir": "Idiophones/Struck Idiophones/Vibraphone", "match": "Hard Mallets/Vibes_hard_([A-G]#?\\d)_v2_rr1_Main\\.wav", "cat": "Instruments", "label": "Vibraphon {1}", "max": 6},
+        {"dir": "Idiophones/Struck Idiophones/Marimba", "match": "Marimba_hit_Outrigger_([A-G]#?\\d)_med_01\\.wav", "cat": "Instruments", "label": "Marimba {1}", "max": 6},
+        {"dir": "Idiophones/Plucked Idiophones/Kalimba, Kenya", "match": "Mbira6_Normal_MainSpirit_([A-G]#?\\d)_k\\d+_vl3_rr2\\.wav", "cat": "Instruments", "label": "Kalimba {1}", "max": 6},
+        {"dir": "Idiophones/Struck Idiophones/Glockenspiel", "match": ".*\\.wav", "cat": "Instruments", "label": "Glockenspiel", "max": 4},
+        {"dir": "Idiophones/Struck Idiophones/Tubular Bells 1", "match": ".*\\.wav", "cat": "Instruments", "label": "Röhrenglocke", "max": 3},
+
+        {"dir": "Membranophones/Struck Membranophones/Bass Drum 2", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Bassdrum", "max": 4},
+        {"dir": "Membranophones/Struck Membranophones/Snare Drum, Modern 1", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Snare", "max": 4},
+        {"dir": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Marschtrommel", "max": 3},
+        {"dir": "Membranophones/Struck Membranophones/Tom 1", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Tom", "max": 4},
+        {"dir": "Idiophones/Struck Idiophones/Hi-Hat Cymbal", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Hi-Hat", "max": 4},
+        {"dir": "Idiophones/Struck Idiophones/Suspended Cymbal 1", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Becken", "max": 3},
+        {"dir": "Idiophones/Struck Idiophones/Clash Cymbals 1", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Crash-Becken", "max": 2},
+        {"dir": "Membranophones/Struck Membranophones/Conga", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Conga", "max": 4},
+        {"dir": "Membranophones/Struck Membranophones/Bongos", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Bongo", "max": 4},
+        {"dir": "Idiophones/Struck Idiophones/Cajon", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Cajón", "max": 4},
+        {"dir": "Membranophones/Struck Membranophones/Darbuka", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Darbuka", "max": 3},
+        {"dir": "Membranophones/Struck Membranophones/Frame Drum", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Rahmentrommel", "max": 3},
+        {"dir": "Membranophones/Struck Membranophones/Timpani 1", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Pauke", "max": 3},
+        {"dir": "Idiophones/Struck Idiophones/Tambourine 1", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Tamburin", "max": 3},
+        {"dir": "Idiophones/Struck Idiophones/Shaker, Small", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Shaker", "max": 3},
+        {"dir": "Idiophones/Struck Idiophones/Claps", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Klatschen", "max": 3},
+        {"dir": "Idiophones/Struck Idiophones/Cowbells", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Kuhglocke", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Claves", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Claves", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Woodblock", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Holzblock", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Triangles", "match": ".*\\.wav", "cat": "Drums & Percussion", "label": "Triangel", "max": 2},
+
+        {"dir": "Electrophones/TX81Z/FM Piano", "match": "FMPiano_(C[2-5])_vl2\\.wav", "cat": "Electronic", "label": "FM-Piano {1}", "max": 4},
+        {"dir": "Electrophones/TX81Z/Clavisynth", "match": ".*\\.wav", "cat": "Electronic", "label": "Clavisynth", "max": 3},
+
+        {"dir": "Idiophones/Struck Idiophones/Ratchet", "match": ".*\\.wav", "cat": "SFX", "label": "Ratsche", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Anvil", "match": ".*\\.wav", "cat": "SFX", "label": "Amboss", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Brake Drum", "match": ".*\\.wav", "cat": "SFX", "label": "Bremstrommel (Metall)", "max": 2},
+        {"dir": "Aerophones/Free Aerophones/Siren", "match": ".*\\.wav", "cat": "SFX", "label": "Sirene", "max": 2},
+        {"dir": "Aerophones/Edge-blown Aerophones/Train Whistle, Toy", "match": ".*\\.wav", "cat": "SFX", "label": "Zugpfeife", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Slapstick", "match": ".*\\.wav", "cat": "SFX", "label": "Peitschenknall (Slapstick)", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Flexatone", "match": ".*\\.wav", "cat": "SFX", "label": "Flexaton", "max": 2},
+        {"dir": "Idiophones/Struck Idiophones/Vibraslap", "match": ".*\\.wav", "cat": "SFX", "label": "Vibraslap", "max": 2},
+        {"dir": "Membranophones/Other Membranophones/Ocean Drum", "match": ".*\\.wav", "cat": "Nature", "label": "Meerestrommel (Wellen)", "max": 2},
+        {"dir": "Idiophones/Friction Idiophones/Wine Glasses", "match": ".*\\.wav", "cat": "Ambient", "label": "Singende Gläser", "max": 3},
+        {"dir": "Idiophones/Struck Idiophones/Mark Trees", "match": ".*\\.wav", "cat": "Ambient", "label": "Windspiel", "max": 2}
+      ]
+    },
+    {
+      "repo": "https://github.com/smpldsnds/drum-machines",
+      "license": "Public Domain – smpldsnds/drum-machines (github.com/smpldsnds/drum-machines)",
+      "picks": [
+        {"dir": "808-mini", "match": "([a-z0-9-]+)\\.ogg", "cat": "Electronic", "label": "808 {1}", "max": 20},
+        {"dir": "LM-2", "match": "([a-z0-9-]+)\\.ogg", "cat": "Electronic", "label": "LinnDrum {1}", "max": 30},
+        {"dir": "Casio-RZ1", "match": "([a-z0-9-]+)\\.ogg", "cat": "Electronic", "label": "Casio RZ-1 {1}", "max": 20}
+      ]
+    }
+  ],
+  "kenney": [
+    {"page": "https://kenney.nl/assets/rpg-audio", "cat": "SFX", "prefix": "RPG", "license": "CC0 1.0 – Kenney (kenney.nl), RPG Audio"},
+    {"page": "https://kenney.nl/assets/impact-sounds", "cat": "SFX", "prefix": "Aufprall", "license": "CC0 1.0 – Kenney (kenney.nl), Impact Sounds"},
+    {"page": "https://kenney.nl/assets/sci-fi-sounds", "cat": "Electronic", "prefix": "Sci-Fi", "license": "CC0 1.0 – Kenney (kenney.nl), Sci-fi Sounds"}
+  ]
+}

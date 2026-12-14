@@ -520,18 +520,32 @@ class MainActivity : Activity() {
         return Library(p.getString("libSite", "https://musik.3dib.de")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
     }
 
+    private val libCats = listOf("Instruments", "Drums & Percussion", "Loops", "Nature", "Ambient", "Cinematic", "SFX", "Electronic", "Eigene")
+    private var uploadCat = "Eigene"
+
     private fun libraryDialog(i: Int) {
         stopAll()
         val lib = library() ?: return
         toast("Lade Bibliothek …")
         thread {
             val names = try { lib.list() } catch (e: Exception) { toast("${e.message}"); return@thread }
+            // „Kategorie/Datei“ -> erst Kategorie wählen, dann Sound
+            val byCat = names.groupBy { if ('/' in it) it.substringBefore('/') else "Eigene" }
+            val cats = (libCats + byCat.keys).distinct().filter { it in byCat }
             runOnUiThread {
                 AlertDialog.Builder(this).setTitle("Bibliothek (${names.size})")
-                    .setItems(names.toTypedArray()) { _, w -> insertFromLibrary(lib, i, names[w]) }
+                    .setItems(cats.map { "$it (${byCat[it]!!.size})" }.toTypedArray()) { _, c ->
+                        val items = byCat[cats[c]]!!
+                        AlertDialog.Builder(this).setTitle(cats[c])
+                            .setItems(items.map { it.substringAfterLast('/').substringBeforeLast('.') }.toTypedArray()) { _, w -> insertFromLibrary(lib, i, items[w]) }
+                            .setNegativeButton("Zurück") { _, _ -> libraryDialog(i) }.show()
+                    }
                     .setPositiveButton("＋ Sound hochladen") { _, _ ->
-                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*")).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
+                        AlertDialog.Builder(this).setTitle("In welche Kategorie?").setItems(libCats.toTypedArray()) { _, c ->
+                            uploadCat = libCats[c]
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*")).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
+                        }.show()
                     }
                     .setNeutralButton("Adresse") { _, _ ->
                         val input = EditText(this).apply { setText(prefs().getString("libSite", "https://musik.3dib.de")) }
@@ -548,14 +562,14 @@ class MainActivity : Activity() {
         toast("Hole „$name“ …")
         val at = seekPos
         thread {
-            val tmp = File(cacheDir, "lib_" + name.replace(Regex("[^\\p{L}\\p{N}._-]"), "_"))
+            val tmp = File(cacheDir, "lib_" + name.substringAfterLast('/').replace(Regex("[^\\p{L}\\p{N}._-]"), "_"))
             val file = "a${System.currentTimeMillis()}.pcm"
             try {
                 lib.download(name, tmp)
                 val (l, r) = decodeStereo(this, Uri.fromFile(tmp))
                 writePcm(File(dir, file), half(l, r, 1))
                 runOnUiThread {
-                    change { song.tracks[i].apply { kind = Kind.AUDIO; this.file = file; start = at; cutStart = 0; cutEnd = 0; this.name = name.substringBeforeLast('.') } }
+                    change { song.tracks[i].apply { kind = Kind.AUDIO; this.file = file; start = at; cutStart = 0; cutEnd = 0; this.name = name.substringAfterLast('/').substringBeforeLast('.') } }
                 }
             } catch (e: Exception) { File(dir, file).delete(); toast("Einfügen fehlgeschlagen: ${e.message}") }
             tmp.delete()
@@ -574,7 +588,7 @@ class MainActivity : Activity() {
                 val tmp = File(cacheDir, "upload.tmp")
                 try {
                     contentResolver.openInputStream(u)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                    lib.upload(name, tmp); ok++
+                    lib.upload("$uploadCat/$name", tmp); ok++
                 } catch (e: Exception) { toast("$name: ${e.message}") }
                 tmp.delete()
             }
