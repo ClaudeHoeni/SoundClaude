@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         for (b in listOf(back, fwd, setBtn, expBtn)) b.apply { // einzeilig, Schrift passt sich an statt umzubrechen
             maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
-        add(LinearLayout(context).apply { // ↶ ↷ schmal, Menüs breit
+        add(LinearLayout(this@MainActivity).apply { // ↶ ↷ schmal, Menüs breit
             addView(back, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.6f).apply { marginEnd = dp(4) })
             addView(fwd, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.6f).apply { marginEnd = dp(4) })
             addView(setBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.4f).apply { marginEnd = dp(4) })
