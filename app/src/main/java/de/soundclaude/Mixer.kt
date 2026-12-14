@@ -29,10 +29,13 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
     private var buf = ByteArray(0)
     private var tmp = FloatArray(0)
 
-    private fun audioLen(i: Int): Long {
+    private fun loopLen(i: Int): Long {
         val t = song.tracks[i]
         return files[i]?.let { max(0L, it.length() / 2 - t.cutStart - t.cutEnd) } ?: 0L
     }
+
+    /** Gesamtlänge; bei Loops (repeat > 1) wird der Clip so oft hintereinander gespielt. */
+    private fun audioLen(i: Int) = loopLen(i) * max(1, song.tracks[i].repeat)
 
     fun drumStart(t: Track) = (t.startBar * STEPS * song.stepFrames()).toLong()
 
@@ -59,6 +62,10 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
             for (h in t.holes) { // vor den Effekten: Echo/Hall von davor klingt natürlich aus
                 val a = max(pos, h[0]); val b = min(pos + frames, h[1])
                 if (a < b) tmp.fill(0f, ((a - pos) * 2).toInt(), ((b - pos) * 2).toInt())
+            }
+            for (g in t.gains) { // Bereich lauter/leiser
+                val a = max(pos, g[0].toLong()); val b = min(pos + frames, g[1].toLong())
+                for (k in ((a - pos) * 2).toInt() until ((b - pos) * 2).toInt()) tmp[k] *= g[2].toFloat()
             }
             if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
             val l = t.vol * min(1f, 1 - t.pan)
@@ -96,18 +103,22 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
 
     private fun audio(i: Int, t: Track, pos: Long, out: FloatArray, frames: Int) {
         val f = files[i] ?: return
-        val from = max(pos, t.start)
+        val loop = loopLen(i)
         val to = min(pos + frames, t.start + audioLen(i))
-        if (to <= from) return
-        val n = (to - from).toInt()
-        if (buf.size < n * 2) buf = ByteArray(n * 2)
-        f.seek((t.cutStart + from - t.start) * 2)
-        f.readFully(buf, 0, n * 2)
-        val o = (from - pos).toInt()
-        for (k in 0 until n) {
-            val s = ((buf[2 * k].toInt() and 0xFF) or (buf[2 * k + 1].toInt() shl 8)) / 32768f
-            out[2 * (o + k)] += s
-            out[2 * (o + k) + 1] += s
+        var x = max(pos, t.start)
+        while (x < to) { // stückweise je Loop-Durchlauf lesen
+            val inLoop = (x - t.start) % loop
+            val n = min(to - x, loop - inLoop).toInt()
+            if (buf.size < n * 2) buf = ByteArray(n * 2)
+            f.seek((t.cutStart + inLoop) * 2)
+            f.readFully(buf, 0, n * 2)
+            val o = (x - pos).toInt()
+            for (k in 0 until n) {
+                val s = ((buf[2 * k].toInt() and 0xFF) or (buf[2 * k + 1].toInt() shl 8)) / 32768f
+                out[2 * (o + k)] += s
+                out[2 * (o + k) + 1] += s
+            }
+            x += n
         }
     }
 
@@ -286,4 +297,12 @@ fun bounce(song: Song, dir: File, idx: List<Int>): Pair<ShortArray, Long> {
         }
         out to a
     }
+}
+
+/** Loop zu einer Datei ausrollen (für Schnitte): hörbarer Teil repeat-mal hintereinander. */
+fun expandRepeat(old: ShortArray, t: Track): ShortArray {
+    val l = max(0L, old.size - t.cutStart - t.cutEnd).toInt(); val n = max(1, t.repeat)
+    val out = ShortArray(l * n)
+    for (r in 0 until n) System.arraycopy(old, t.cutStart.toInt(), out, r * l, l)
+    return out
 }

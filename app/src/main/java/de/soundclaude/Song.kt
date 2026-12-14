@@ -2,6 +2,7 @@ package de.soundclaude
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.max
 
 const val RATE = 44100
 const val STEPS = 16 // Kästchen pro Takt (Sechzehntel)
@@ -25,6 +26,8 @@ class Track(var name: String) {
     var echo = 0f         // 0..1
     var hall = 0f         // 0..1
     val holes = ArrayList<LongArray>() // gelöschte (still gemachte) Bereiche [von, bis) in Song-Frames
+    val gains = ArrayList<DoubleArray>() // Bereiche lauter/leiser: [von, bis, Faktor] in Song-Frames
+    var repeat = 1        // Audio: Loop – Clip so oft hintereinander
     var collapsed = false // in der Liste eingeklappt
     var note = ""         // Beschriftung
     var steps = Array(ROWS) { BooleanArray(STEPS) }
@@ -36,7 +39,7 @@ class Track(var name: String) {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
         file = ""; instr = 0; echo = 0f; hall = 0f
-        holes.clear(); collapsed = false; note = ""
+        holes.clear(); gains.clear(); collapsed = false; note = ""; repeat = 1
         steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
@@ -54,7 +57,8 @@ class Song(var name: String) {
             .put("startBar", t.startBar).put("bars", t.bars)
             .put("file", t.file).put("instr", t.instr).put("echo", t.echo.toDouble()).put("hall", t.hall.toDouble())
             .put("holes", JSONArray(t.holes.map { JSONArray(listOf(it[0], it[1])) }))
-            .put("collapsed", t.collapsed).put("note", t.note)
+            .put("collapsed", t.collapsed).put("note", t.note).put("repeat", t.repeat)
+            .put("gains", JSONArray(t.gains.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2])) }))
             .put("steps", JSONArray(t.steps.map { r -> r.joinToString("") { if (it) "x" else "." } }))
     }))
 
@@ -76,7 +80,8 @@ class Song(var name: String) {
                     // Songs aus v1.0.2 hatten feste Dateinamen
                     file = j.optString("file", "").ifEmpty { if (kind == Kind.AUDIO) "spur$i.pcm" else "" }
                     j.optJSONArray("holes")?.let { h -> for (k in 0 until h.length()) holes += longArrayOf(h.getJSONArray(k).getLong(0), h.getJSONArray(k).getLong(1)) }
-                    collapsed = j.optBoolean("collapsed"); note = j.optString("note")
+                    collapsed = j.optBoolean("collapsed"); note = j.optString("note"); repeat = max(1, j.optInt("repeat", 1))
+                    j.optJSONArray("gains")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { gains += doubleArrayOf(it.getDouble(0), it.getDouble(1), it.getDouble(2)) } }
                     instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()
                     val s = j.optJSONArray("steps")
                     if (s != null) for (r in 0 until minOf(s.length(), steps.size))

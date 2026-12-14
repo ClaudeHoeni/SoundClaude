@@ -57,11 +57,6 @@ class MainActivity : Activity() {
     private lateinit var seek: SeekBar
     private lateinit var timeView: TextView
     private lateinit var tempoBtn: Button
-    private lateinit var latBtn: Button
-    private lateinit var ciBtn: Button
-    private lateinit var alongBtn: Button
-    private lateinit var playBtn: Button
-    private lateinit var stopBtn: Button
 
     override fun onCreate(state: Bundle?) {
         // Darstellung vor dem Aufbau festlegen: System, Hell oder Dunkel
@@ -85,10 +80,12 @@ class MainActivity : Activity() {
             setOnClickListener { renameSong() }
         }
         add(titleView)
-        // eine Taste: je nach Zustand ist nur Abspielen oder Stopp sichtbar
-        playBtn = button3d("▶  Abspielen", C.GREEN) { play() }
-        stopBtn = button3d("■  Stopp", C.RED) { stopAll() }
-        add(row(playBtn, stopBtn, button3d("↶  Zurück", C.SLATE) { undoLast() }))
+        // Abspielen/Stopp sitzt als ein Knopf oben in der Titelleiste (immer sichtbar)
+        lateinit var setBtn: Button
+        lateinit var expBtn: Button
+        setBtn = button3d("⚙  Einstellungen ▾", C.SLATE) { settingsMenu(setBtn) }
+        expBtn = button3d("💾  Export ▾", C.MAIN) { exportMenu(expBtn) }
+        add(row(button3d("↶  Zurück", C.SLATE) { undoLast() }, setBtn, expBtn))
         seek = SeekBar(this).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
@@ -108,26 +105,6 @@ class MainActivity : Activity() {
         tracksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         add(tracksBox, 0)
 
-        add(sectionTitle("Fertigen Song speichern"))
-        add(row(button3d("Als M4A (klein)", C.MAIN) { export("m4a") }, button3d("Als WAV (beste Qualität)", C.MAIN) { export("wav") }), 0)
-        add(hint("M4A spielt auf Handy, PC, Auto und Fernseher. Du wählst den Speicherort selbst, z. B. „Download“ oder deine Nextcloud."), 4)
-
-        add(sectionTitle("Einstellungen"))
-        latBtn = button3d("", C.SLATE) { latencyDialog() }
-        add(latBtn, 0)
-        val themeNames = mapOf("system" to "wie System", "light" to "Hell", "dark" to "Dunkel")
-        add(button3d("Darstellung: " + themeNames[prefs().getString("theme", "system")], C.SLATE) {
-            val next = mapOf("system" to "light", "light" to "dark", "dark" to "system")[prefs().getString("theme", "system")]
-            prefs().edit().putString("theme", next).apply()
-            stopAll(); recreate()
-        }, 0)
-        ciBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("countIn", !countIn()).apply(); refresh() }
-        add(ciBtn)
-        alongBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("playAlong", !playAlong()).apply(); refresh() }
-        add(alongBtn)
-        add(hint("Ohne Kopfhörer aus lassen: Sonst nimmt das Mikrofon den Song aus dem Lautsprecher mit auf."), 4)
-        add(button3d("☁  Nextcloud-Abgleich einrichten", C.SLATE) { cloudDialog() })
-        add(button3d("App-Update-Token  ·  v${BuildConfig.VERSION_NAME}", C.SLATE) { tokenDialog() })
         add(TextView(this).apply { text = "v${BuildConfig.VERSION_NAME}"; textSize = 11f; setTextColor(C.SLATE); gravity = Gravity.END })
 
         setContentView(ScrollView(this).apply {
@@ -210,12 +187,54 @@ class MainActivity : Activity() {
 
     // --- Metronom-Schalter oben rechts ---
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menu.add(0, 1, 0, if (Live.metronome) "♩ Metronom: an" else "♩ Metronom: aus")
-            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, 2, 0, if (busy()) "■ STOPP" else "▶ PLAY").setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, 1, 1, if (Live.metronome) "♩ an" else "♩ aus").setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
         return true
     }
 
+    /** Dropdown: Darstellung, Nextcloud, Aufnahme-Ausgleich, Vorzähler, Mitspielen, App-Token. */
+    private fun settingsMenu(anchor: View) {
+        val themeNames = mapOf("system" to "wie System", "light" to "Hell", "dark" to "Dunkel")
+        PopupMenu(this, anchor).apply {
+            menu.add(0, 0, 0, "🎨  Darstellung: ${themeNames[prefs().getString("theme", "system")]}")
+            menu.add(0, 1, 1, "☁  Nextcloud-Zugang")
+            menu.add(0, 2, 2, "🎙  Aufnahme-Ausgleich: ${latency()} ms")
+            menu.add(0, 3, 3, "⏱  Vorzähler: " + if (countIn()) "an" else "aus")
+            menu.add(0, 4, 4, "🎧  Mitspielen beim Aufnehmen: " + (if (playAlong()) "an" else "aus") + " (nur Kopfhörer)")
+            menu.add(0, 5, 5, "🔑  App-Update-Token  ·  v${BuildConfig.VERSION_NAME}")
+            setOnMenuItemClickListener {
+                when (it.itemId) {
+                    0 -> {
+                        val next = mapOf("system" to "light", "light" to "dark", "dark" to "system")[prefs().getString("theme", "system")]
+                        prefs().edit().putString("theme", next).apply(); stopAll(); recreate()
+                    }
+                    1 -> cloudDialog()
+                    2 -> latencyDialog()
+                    3 -> { prefs().edit().putBoolean("countIn", !countIn()).apply(); toast("Vorzähler: " + if (countIn()) "an" else "aus") }
+                    4 -> { prefs().edit().putBoolean("playAlong", !playAlong()).apply(); toast("Mitspielen: " + if (playAlong()) "an (nur mit Kopfhörer!)" else "aus") }
+                    else -> tokenDialog()
+                }
+                true
+            }
+        }.show()
+    }
+
+    /** Dropdown: Export und Speichern. */
+    private fun exportMenu(anchor: View) {
+        PopupMenu(this, anchor).apply {
+            menu.add(0, 0, 0, "🎵  Als M4A speichern (klein, spielt überall)")
+            menu.add(0, 1, 1, "🎚  Als WAV speichern (beste Qualität)")
+            menu.add(0, 2, 2, "☁  Jetzt mit Nextcloud abgleichen")
+            menu.add(0, 3, 3, "📂  Songs: öffnen, neu, löschen")
+            setOnMenuItemClickListener {
+                when (it.itemId) { 0 -> export("m4a"); 1 -> export("wav"); 2 -> runSync(loud = true); else -> songsDialog() }
+                true
+            }
+        }.show()
+    }
+
     override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId == 2) { if (busy()) stopAll() else play(); return true }
         if (item.itemId != 1) return super.onOptionsItemSelected(item)
         Live.metronome = !Live.metronome // wirkt sofort, auch während der Wiedergabe
         prefs().edit().putBoolean("metronome", Live.metronome).apply()
@@ -276,17 +295,13 @@ class MainActivity : Activity() {
 
     // --- Anzeige ---
     private fun updateTransport() {
-        playBtn.visibility = if (busy()) View.GONE else View.VISIBLE
-        stopBtn.visibility = if (busy()) View.VISIBLE else View.GONE
+        invalidateOptionsMenu() // Abspielen/Stopp in der Titelleiste
     }
 
     private fun refresh() {
         updateTransport()
         titleView.text = "${song.name}  ✎"
         tempoBtn.text = "Tempo: ${song.bpm} BPM"
-        latBtn.text = "Aufnahme-Ausgleich: ${latency()} ms"
-        ciBtn.text = "Vorzähler vor Aufnahme: " + if (countIn()) "an" else "aus"
-        alongBtn.text = "Song beim Aufnehmen mitspielen: " + if (playAlong()) "an" else "aus"
         songLength = songLen()
         seek.max = max(1, (songLength * 10 / RATE).toInt())
         seek.progress = (seekPos * 10 / RATE).toInt()
@@ -344,7 +359,7 @@ class MainActivity : Activity() {
         val fx = (if (t.echo > 0f) " · Echo" else "") + (if (t.hall > 0f) " · Hall" else "")
         val info = when (t.kind) {
             Kind.EMPTY -> "nimmt auf …"
-            Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd))
+            Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat) + if (t.repeat > 1) " · Loop ${t.repeat}×" else ""
             Kind.DRUMS -> "Schlagzeug · ${t.bars} Takte"
             Kind.MELODY -> "Melodie · ${Synth.INSTR[t.instr]} · ${t.bars} Takte"
         } + fx + if (t.mute) " · stumm" else ""
@@ -356,23 +371,25 @@ class MainActivity : Activity() {
         })
         head.addView(TextView(this).apply {
             text = "${i + 1}. ${t.name} ✎"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END // lange Namen kürzen statt umbrechen
             setOnClickListener { labelTrack(i) }
-        })
-        head.addView(TextView(this).apply { text = "  $info"; textSize = 12f; setTextColor(C.SLATE) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         box.addView(head)
+        box.addView(TextView(this).apply { text = info; textSize = 12f; setTextColor(C.SLATE); setPadding(dp(28), 0, 0, 0) })
         if (t.note.isNotEmpty()) box.addView(TextView(this).apply {
             text = t.note; textSize = 13f; setTextColor(C.SLATE); setTypeface(typeface, Typeface.ITALIC); setPadding(dp(28), 0, 0, dp(2))
         })
         if (t.collapsed && recTrack != i) return box
         if (t.kind != Kind.EMPTY) {
-            val alen = if (t.kind == Kind.AUDIO) max(0L, audioFrames(t) - t.cutStart - t.cutEnd) else 0L
+            val alen = if (t.kind == Kind.AUDIO) max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat else 0L
             val c0 = if (t.kind == Kind.AUDIO) t.start else (t.startBar * STEPS * song.stepFrames()).toLong()
             val c1 = if (t.kind == Kind.AUDIO) t.start + alen else c0 + (t.bars * STEPS * song.stepFrames()).toLong()
             val span = c1 - c0 + if (t.echo > 0f || t.hall > 0f) 2L * RATE else 0L
             val bar = if (t.kind == Kind.AUDIO) 0L else (STEPS * song.stepFrames()).toLong()
             val key = peakKey(i)
-            val view = TrackView(this, peakCache[key]?.takeIf { it.isNotEmpty() }, head(), c0, c1, span, max(1L, songLength), t.kind == Kind.AUDIO, bar,
+            val view = TrackView(this, peakCache[key]?.takeIf { it.isNotEmpty() }, head(), c0, c1, span, max(1L, songLength), t.kind == Kind.AUDIO && t.repeat == 1, bar,
                 onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
+                onLongTap = { f -> if (!busy()) trackMenu(i, (f * songLength).toLong()) },
                 onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) },
                 onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) })
             waves += view
@@ -542,10 +559,14 @@ class MainActivity : Activity() {
         val tr = song.tracks[i]
         val audio = tr.kind == Kind.AUDIO
         fun ripple(cut: Boolean) {
-            val (pcm, start, holes) = rippleEdit(readPcm(audioFile(dir, tr)), tr, a, b, cut)
+            val raw = readPcm(audioFile(dir, tr))
+            val loop = tr.repeat > 1 // Loop erst zu einer Datei ausrollen
+            val src = if (loop) expandRepeat(raw, tr) else raw
+            val tt = if (loop) Track(tr.name).apply { start = tr.start; holes.addAll(tr.holes) } else tr
+            val (pcm, start, holes) = rippleEdit(src, tt, a, b, cut)
             val file = "a${System.currentTimeMillis()}.pcm"
             writePcm(File(dir, file), pcm)
-            change { tr.file = file; tr.start = start; tr.cutStart = 0; tr.cutEnd = 0; tr.holes.clear(); tr.holes.addAll(holes) }
+            change { tr.file = file; tr.start = start; tr.cutStart = 0; tr.cutEnd = 0; tr.repeat = 1; tr.holes.clear(); tr.holes.addAll(holes) }
         }
         val opts = listOf("Still machen (Rest bleibt an seinem Platz)") +
             (if (audio) listOf("Herausschneiden ⇤ (Rest rückt nach vorne)", "Lücke einfügen ⇥ (Rest rückt nach hinten)") else emptyList())
@@ -783,7 +804,7 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this).setTitle(name.substringAfterLast('/').substringBeforeLast('.')).setView(box)
                     .setPositiveButton("An der roten Linie einfügen") { _, _ -> insertFromLibrary(lib, i, name) }
                     .setNeutralButton("✎ Tags, Notiz, Kategorie") { _, _ -> editSound(lib, i, name, meta[name]) }
-                    .setNegativeButton("Zurück", null)
+                    .setNegativeButton("Zurück") { _, _ -> soundList(lib, i, title, items, meta) } // zurück zur Auswahl
                     .setOnDismissListener { stopPreview() }.show()
             }
             .setNegativeButton("Zurück") { _, _ -> libraryDialog(i) }.show()
@@ -817,22 +838,52 @@ class MainActivity : Activity() {
     }
 
     /** Sound als neue Spur an der roten Linie einfügen. */
+    /** Sound als eigene Spur an der roten Linie einfügen; vorher fragen, wie oft er wiederholt wird (Loop). */
     private fun insertFromLibrary(lib: Library, i: Int, name: String) {
-        toast("Hole „$name“ …")
+        toast("Hole „${name.substringAfterLast('/')}“ …")
         val at = seekPos
+        prefs().edit().putString("lastSound", name).apply()
         thread {
             val tmp = File(cacheDir, "lib_" + name.substringAfterLast('/').replace(Regex("[^\\p{L}\\p{N}._-]"), "_"))
-            val file = "a${System.currentTimeMillis()}.pcm"
-            try {
-                lib.download(name, tmp)
-                val (l, r) = decodeStereo(this, Uri.fromFile(tmp))
-                writePcm(File(dir, file), half(l, r, 1))
-                runOnUiThread {
-                    change { song.tracks[i].apply { kind = Kind.AUDIO; this.file = file; start = at; cutStart = 0; cutEnd = 0; this.name = name.substringAfterLast('/').substringBeforeLast('.') } }
-                }
-            } catch (e: Exception) { File(dir, file).delete(); toast("Einfügen fehlgeschlagen: ${e.message}") }
-            tmp.delete()
+            val pcm = try {
+                previewCache[name] ?: run { lib.download(name, tmp); decodeStereo(this, Uri.fromFile(tmp)).let { (l, r) -> half(l, r, 1) } }
+            } catch (e: Exception) { toast("Einfügen fehlgeschlagen: ${e.message}"); tmp.delete(); return@thread }
+            tmp.delete(); previewCache[name] = pcm
+            runOnUiThread {
+                val len = pcm.size.toDouble() / RATE
+                fun f(x: Double) = "%d:%04.1f".format(Locale.GERMANY, (x / 60).toInt(), x % 60)
+                val toEnd = max(1, kotlin.math.ceil((songLength - at).toDouble() / max(1, pcm.size)).toInt())
+                val counts = listOf(1, 2, 4, 8, 16) + (if (songLength > at && toEnd > 1) listOf(toEnd) else emptyList())
+                val labels = counts.mapIndexed { k, n -> (if (k == 5) "bis Songende  " else "") + "$n×  (${f(n * len)})" }
+                AlertDialog.Builder(this).setTitle("Wie oft wiederholen?")
+                    .setItems(labels.toTypedArray()) { _, w ->
+                        val file = "a${System.currentTimeMillis()}.pcm"
+                        writePcm(File(dir, file), pcm)
+                        change { song.tracks[i].apply { clear(); kind = Kind.AUDIO; this.file = file; start = at; repeat = counts[w]; this.name = name.substringAfterLast('/').substringBeforeLast('.') } }
+                    }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
         }
+    }
+
+    /** Langer Druck auf eine Wellenform (ohne Ziehen): Menü an dieser Stelle. */
+    private fun trackMenu(i: Int, at: Long) {
+        val t = song.tracks[i]
+        val free = song.tracks.indices.firstOrNull { song.tracks[it].kind == Kind.EMPTY }
+        val last = prefs().getString("lastSound", null)
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (last != null) items += "🎵  „${last.substringAfterLast('/').substringBeforeLast('.')}“ hier nochmal einfügen" to {
+            if (free == null) toast("Alle 12 Spuren sind belegt") else library()?.let { seekPos = at; insertFromLibrary(it, free, last) }
+        }
+        items += "📚  Aus der Bibliothek hier einfügen …" to { if (free == null) toast("Alle 12 Spuren sind belegt") else { seekPos = at; libraryDialog(free) } }
+        items += "▶  Ab hier abspielen" to { stopAll(); seekPos = at; play() }
+        items += "📍  Rote Linie hierher" to { seekPos = at; showTime(); moveHead() }
+        items += (if (t.mute) "🔈  Ton an" else "🔇  Spur stumm") to { change { t.mute = !t.mute } }
+        items += "✎  Spur bearbeiten …" to { editDialog(i) }
+        items += "💡  Bereich markieren: lange drücken und ziehen" to {}
+        AlertDialog.Builder(this).setTitle("Spur ${i + 1} bei ${time(at)}")
+            .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
+            .setNegativeButton("Schließen", null).show()
     }
 
     private fun uploadToLibrary(data: Intent) {
@@ -996,6 +1047,7 @@ class MainActivity : Activity() {
         val cutA = if (audio) slider(box, "Anfang abschneiden", 0, len, (t.cutStart / cs).toInt(), ::sec) else null
         val cutB = if (audio) slider(box, "Ende abschneiden", 0, len, (t.cutEnd / cs).toInt(), ::sec) else null
         if (audio) box.addView(hint("Klingt die Aufnahme zu spät, „Anfang abschneiden“ etwas erhöhen."))
+        val rep = if (audio) slider(box, "Wiederholungen (Loop)", 1, 64, t.repeat) { if (it == 1) "einmal" else "$it×" } else null
         val startBar = if (!audio) slider(box, "Beginnt bei Takt", 0, 64, t.startBar) { "${it + 1}" } else null
         val bars = if (!audio) slider(box, "Anzahl Takte", 1, 64, t.bars) { "$it" } else null
         AlertDialog.Builder(this).setTitle("Spur ${i + 1} bearbeiten").setView(ScrollView(this).apply { addView(box) })
@@ -1007,6 +1059,7 @@ class MainActivity : Activity() {
                     t.echo = echo.progress / 100f
                     t.hall = hall.progress / 100f
                     if (startS != null && cutA != null && cutB != null) {
+                        rep?.let { t.repeat = it.progress }
                         t.start = startS.progress.toLong() * cs
                         t.cutStart = cutA.progress.toLong() * cs
                         // mind. 0,1 s muss übrig bleiben
@@ -1167,7 +1220,7 @@ abstract class HeadView(ctx: Context, head: Float) : View(ctx) {
  *  Antippen = Position, Clip greifen + ziehen = verschieben (Raster: auf Takte), Rand ziehen = kürzen, lange drücken + ziehen = markieren. */
 class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c0: Long, private val c1: Long, private val span: Long,
                 private val songLen: Long, private val trimmable: Boolean, private val bar: Long,
-                private val onSeek: (Float) -> Unit, private val onSelect: (Float, Float) -> Unit,
+                private val onSeek: (Float) -> Unit, private val onLongTap: (Float) -> Unit, private val onSelect: (Float, Float) -> Unit,
                 private val onDrag: (Int, Long) -> Unit) : HeadView(ctx, head) {
     private var sel: FloatArray? = null // markierter Bereich (Anteile 0..1)
     private var downX = 0f; private var downY = 0f
@@ -1253,7 +1306,7 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                 removeCallbacks(longPress)
                 val s = sel
                 when {
-                    s != null -> { sel = null; if ((max(s[0], s[1]) - min(s[0], s[1])) * songLen >= RATE / 50) onSelect(min(s[0], s[1]), max(s[0], s[1])) else invalidate() }
+                    s != null -> { sel = null; if ((max(s[0], s[1]) - min(s[0], s[1])) * songLen >= RATE / 50) onSelect(min(s[0], s[1]), max(s[0], s[1])) else { invalidate(); onLongTap(s[0]) } }
                     drag >= 0 -> { val d = drag; drag = -1; onDrag(d, by) }
                     !decided -> onSeek(f)
                 }

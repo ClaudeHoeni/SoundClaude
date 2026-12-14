@@ -193,4 +193,26 @@ class MixerTest {
         assertEquals(10L, start); assertEquals(80, pcm.size)
         assertTrue(kotlin.math.abs(pcm[35] - 40) <= 2) // Spur 0 Sample 35 + Spur 1 Sample 5
     }
+
+    @Test fun gainInRange() {
+        val s = Song("g")
+        ramp(s.tracks[0], 100); s.tracks[0].apply { vol = 1f; gains += doubleArrayOf(10.0, 20.0, 2.0) }
+        val out = FloatArray(60)
+        Mixer(s, dir).use { it.render(0, out, 30) }
+        assertEquals(2 * 15 / 32768f, out[30], 1e-6f)
+        assertEquals(25 / 32768f, out[50], 1e-6f)
+        assertEquals(2.0, Song.fromJson(JSONObject(s.toJson().toString())).tracks[0].gains[0][2], 1e-9)
+    }
+
+    @Test fun loopRepeats() {
+        val s = Song("r")
+        ramp(s.tracks[0], 10); s.tracks[0].apply { vol = 1f; start = 5; cutStart = 2; repeat = 3 }
+        val out = FloatArray(80)
+        Mixer(s, dir).use { m -> assertEquals(5L + 24, m.length()); m.render(0, out, 40) }
+        assertEquals(2 / 32768f, out[2 * 5], 1e-7f)   // 1. Durchlauf
+        assertEquals(2 / 32768f, out[2 * 13], 1e-7f)  // 2. Durchlauf beginnt wieder bei Sample 2
+        assertEquals(9 / 32768f, out[2 * 28], 1e-7f)
+        assertEquals(0f, out[2 * 29], 0f)
+        assertEquals(24, expandRepeat(ShortArray(10) { it.toShort() }, s.tracks[0]).size)
+    }
 }

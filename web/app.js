@@ -103,7 +103,12 @@ async function checkRemote() {
   try { if (await cloud.revOf(songId) > baseRev) { await openSong(songId); status('vom Handy aktualisiert ✓'); } } catch {}
 }
 
-function change(fn) { undo.push(E.songJson(song)); if (undo.length > 30) undo.shift(); fn(); changed(); refresh(); }
+function change(fn) {
+  undo.push(E.songJson(song)); if (undo.length > 30) undo.shift();
+  fn(); changed(); refresh();
+  // Wiedergabe ist vorgerechnet: bei Änderungen (z. B. Stumm) an gleicher Stelle neu starten, damit es sofort hörbar ist
+  if (player && !rec) { const p = seekPos; stopAll(); seekPos = p; play(); }
+}
 function undoLast() { stopAll(); const s = undo.pop(); if (!s) return alert('Nichts zum Rückgängigmachen'); song = E.parseSong(s); changed(); refresh(); }
 
 // ---------- Anzeige ----------
@@ -113,7 +118,6 @@ let ui = {};
 
 function refresh() {
   songLength = mixer().length();
-  const playBtn = busy() ? btn('■  Stopp', 'red', stopAll) : btn('▶  Abspielen', 'green', play);
   const seek = h('input', { type: 'range', min: 0, max: Math.max(1, songLength), value: seekPos, oninput: e => { if (!busy()) { seekPos = +e.target.value; showTime(); moveHead(); } } });
   const timeEl = h('div', { class: 'hint', style: 'text-align:center' });
   const tracks = h('div');
@@ -135,24 +139,44 @@ function refresh() {
   const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
   app.replaceChildren(h('div', { class: 'cols' }, h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
-    h('div', { class: 'row' }, playBtn, btn('↶  Zurück', '', undoLast)),
+    h('div', { class: 'row' }, btn('↶  Zurück', '', undoLast)),
     seek, timeEl,
     h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
-    h('h3', {}, 'Fertigen Song speichern'), btn('Als WAV herunterladen', 'main', exportWav),
-    h('h3', {}, 'Einstellungen'),
-    h('div', { class: 'row' },
-      btn(`Darstellung: ${{ system: 'wie System', light: 'Hell', dark: 'Dunkel' }[pref('theme', 'system')]}`, '', () => {
-        setPref('theme', { system: 'light', light: 'dark', dark: 'system' }[pref('theme', 'system')]); applyTheme(); refresh();
-      }),
-      btn(`Vorzähler: ${pref('countIn', true) ? 'an' : 'aus'}`, '', () => { setPref('countIn', !pref('countIn', true)); refresh(); }),
-      btn(`Song beim Aufnehmen mitspielen: ${pref('playAlong', false) ? 'an' : 'aus'}`, '', () => { setPref('playAlong', !pref('playAlong', false)); refresh(); })),
-    h('div', { class: 'row' }, btn(`Aufnahme-Ausgleich: ${pref('latency', 120)} ms`, '', latencyDialog), btn('Abmelden', '', () => { setPref('pass', ''); location.reload(); })),
-    h('p', { class: 'hint' }, 'Mitspielen ohne Kopfhörer aus lassen, sonst nimmt das Mikrofon den Song mit auf. Wellenform: antippen = Position setzen, Clip greifen und ziehen = verschieben, Clip-Rand ziehen = kürzen, lange drücken und ziehen = Bereich löschen.')),
+    h('p', { class: 'hint' }, 'Wellenform: Klick = Position, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V, Esc.')),
     h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel()))));
   showTime();
   document.getElementById('metro').textContent = `♩ Metronom: ${metronome ? 'an' : 'aus'}`;
+  const pb = document.getElementById('playbtn'); // ein Knopf, immer sichtbar in der Kopfzeile
+  pb.textContent = busy() ? '■ Stopp' : '▶ Abspielen'; pb.className = busy() ? 'red' : 'green';
 }
+
+// ---------- Kopfzeile: Abspielen/Stopp, Einstellungen, Export ----------
+function popup(anchor, items) {
+  closeMenu();
+  const m = h('div', { class: 'ctx' }, items.map(([text, fn]) => fn ? h('button', { onclick: () => { closeMenu(); fn(); } }, text) : h('div', { class: 'ctxhead' }, text)));
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect(), mr = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.right - mr.width, innerWidth - mr.width - 8)) + 'px'; m.style.top = (r.bottom + 6) + 'px';
+}
+document.getElementById('playbtn').onclick = () => { if (!song) return; busy() ? stopAll() : play(); };
+document.getElementById('settings').onclick = e => popup(e.currentTarget, [
+  ['Einstellungen', null],
+  [`🎨  Darstellung: ${{ system: 'wie System', light: 'Hell', dark: 'Dunkel' }[pref('theme', 'system')]}  → wechseln`, () => {
+    setPref('theme', { system: 'light', light: 'dark', dark: 'system' }[pref('theme', 'system')]); applyTheme(); refresh(); }],
+  [`☁  Nextcloud-Zugang: ${pref('user', '')}  → abmelden`, () => { setPref('pass', ''); location.reload(); }],
+  ['🔑  Passwort vergessen / neues App-Passwort', forgotPassword],
+  [`🎙  Aufnahme-Ausgleich: ${pref('latency', 120)} ms`, latencyDialog],
+  [`⏱  Vorzähler: ${pref('countIn', true) ? 'an' : 'aus'}`, () => { setPref('countIn', !pref('countIn', true)); refresh(); }],
+  [`🎧  Song beim Aufnehmen mitspielen: ${pref('playAlong', false) ? 'an' : 'aus'} (nur mit Kopfhörer)`, () => { setPref('playAlong', !pref('playAlong', false)); refresh(); }],
+  [`ℹ  Version ${VERSION.startsWith('__') ? 'dev' : VERSION} – App-Update-Token gibt es nur in der Handy-App`, null],
+]);
+document.getElementById('export').onclick = e => popup(e.currentTarget, [
+  ['Export & Speichern', null],
+  ['💾  Jetzt in der Nextcloud speichern', () => persist()],
+  ['⬇  Als WAV herunterladen', exportWav],
+  ['📂  Anderen Song öffnen / neuer Song', songsDialog],
+]);
 
 function showTime() { ui.timeEl.textContent = `${time(seekPos)} / ${time(Math.max(songLength, seekPos))}`; ui.seek.value = seekPos; }
 const head = () => songLength > 0 ? seekPos / songLength : 0;
@@ -160,7 +184,8 @@ function moveHead() { ui.waves.forEach(w => w.draw()); }
 
 function card(i, t) {
   const fx = (t.echo > 0 ? ' · Echo' : '') + (t.hall > 0 ? ' · Hall' : '');
-  const info = t.kind === 'AUDIO' ? 'Aufnahme · ' + time((cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd)
+  const one = (cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd, rep = t.repeat || 1;
+  const info = t.kind === 'AUDIO' ? 'Aufnahme · ' + time(one * rep) + (rep > 1 ? ` · Loop ${rep}×` : '')
     : t.kind === 'DRUMS' ? `Schlagzeug · ${t.bars} Takte` : t.kind === 'MELODY' ? `Melodie · ${E.INSTR[t.instr]} · ${t.bars} Takte` : 'nimmt auf …';
   const c = h('div', { class: 'card' + (t.mute ? ' muted' : '') },
     h('div', { class: 'thead' },
@@ -214,6 +239,11 @@ function wave(i, t) {
     });
     else { g.fillStyle = css('--slate'); g.font = `${12 * devicePixelRatio}px system-ui`; g.fillText('Wellenform wird berechnet …', X(c0) + 6, mid + 4); }
     if (sel) { g.fillStyle = 'rgba(217,83,79,.35)'; g.fillRect(Math.min(...sel) * w, 0, Math.abs(sel[1] - sel[0]) * w, hh); }
+    if (selection?.i === i) { // Auswahl (Klick + Shift-Klick)
+      g.fillStyle = 'rgba(33,150,243,.28)'; g.fillRect(X(selection.a), 0, X(selection.b) - X(selection.a), hh);
+      g.fillStyle = 'rgba(33,150,243,.9)'; g.fillRect(X(selection.a), 0, 2, hh); g.fillRect(X(selection.b) - 2, 0, 2, hh);
+    }
+    if (anchor?.i === i && !selection) { g.fillStyle = 'rgba(33,150,243,.9)'; g.fillRect(X(anchor.at) - 1, 0, 2, hh); }
     const gh = cv.ghost && ghostCache.get(cv.ghost.name);
     if (cv.ghost) { // Vorschau: hier landet der gezogene Sound
       const x0 = X(cv.ghost.at);
@@ -226,7 +256,7 @@ function wave(i, t) {
   };
   const frac = e => Math.min(1, Math.max(0, (e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth));
   cv.onpointerdown = e => {
-    if (busy()) return;
+    if (e.button === 2 || busy()) return; // Rechtsklick: Menü
     downX = e.clientX; sel = null; drag = null; cv.setPointerCapture(e.pointerId);
     timer = setTimeout(() => { sel = [frac(e), frac(e)]; navigator.vibrate?.(30); cv.draw(); }, 450);
   };
@@ -236,7 +266,7 @@ function wave(i, t) {
       clearTimeout(timer); timer = null;
       const x0 = (downX - cv.getBoundingClientRect().left) / cv.clientWidth * len(), edge = 12 / cv.clientWidth * len();
       // Ränder nur bei breiten Clips greifbar; sonst (auch daneben) = ganzen Clip verschieben
-      const wide = c1 - c0 > 4 * edge;
+      const wide = c1 - c0 > 4 * edge && (t.repeat || 1) === 1; // Loops: nur als Ganzes verschieben
       drag = { mode: audio && wide && Math.abs(x0 - c0) < edge ? 'left' : audio && wide && Math.abs(x0 - c1) < edge ? 'right' : 'move', from: x0, by: 0 };
     }
     if (drag) {
@@ -248,12 +278,21 @@ function wave(i, t) {
     }
   };
   cv.onpointerup = e => {
+    if (e.button === 2) return; // Rechtsklick: nur Menü, Auswahl behalten
     clearTimeout(timer); timer = null;
-    if (sel) { const [a, b] = [Math.min(...sel), Math.max(...sel)]; sel = null; if ((b - a) * len() < RATE / 50) { cv.draw(); return; } deleteRange(i, Math.floor(a * len()), Math.floor(b * len())); }
+    if (sel) { // lange gedrückt + gezogen: Auswahl setzen und Menü zeigen
+      const [a, b] = [Math.min(...sel), Math.max(...sel)]; sel = null;
+      if ((b - a) * len() < RATE / 50) { cv.draw(); return; }
+      selection = { i, a: Math.floor(a * len()), b: Math.floor(b * len()) }; redrawWaves(); openMenu(i, selection.a, e.clientX, e.clientY);
+    }
     else if (drag) { const d = drag; drag = null; applyDrag(t, d, alen); }
-    else if (!busy()) { seekPos = Math.floor(frac(e) * songLength); showTime(); moveHead(); }
+    else if (e.shiftKey && anchor?.i === i) { // Shift-Klick: Bereich vom Anker bis hier
+      const at = Math.floor(frac(e) * len()); selection = { i, a: Math.min(anchor.at, at), b: Math.max(anchor.at, at) }; redrawWaves();
+    }
+    else if (!busy()) { anchor = { i, at: Math.floor(frac(e) * len()) }; selection = null; seekPos = Math.floor(frac(e) * songLength); showTime(); moveHead(); redrawWaves(); }
   };
   cv.onpointercancel = () => { clearTimeout(timer); timer = null; sel = null; drag = null; cv.draw(); };
+  cv.oncontextmenu = e => { e.preventDefault(); clearTimeout(timer); timer = null; openMenu(i, Math.floor(frac(e) * len()), e.clientX, e.clientY); };
   dropSound(cv, e => Math.floor(frac(e) * songLength), i);
   ui.waves.push(cv); requestAnimationFrame(cv.draw);
   return cv;
@@ -279,6 +318,69 @@ function ruler() {
   return h('div', { class: 'rulerbox' }, cv);
 }
 
+// ---------- Auswahl, Zwischenablage, Rechtsklick-Menü, Tasten ----------
+/** Für Schnitte: Loop zu einer Datei ausrollen. Rückgabe [pcm, Spur-Werte]. */
+const unroll = t => (t.repeat || 1) > 1 ? [E.expandRepeat(cloud.pcm.get(t.file), t), { ...t, cutStart: 0, cutEnd: 0 }] : [cloud.pcm.get(t.file), t];
+let selection = null, anchor = null, clip = null, lastSound = null; // clip: Mono-PCM aus „Kopieren“
+const redrawWaves = () => ui.waves?.forEach(w => w.draw());
+const tFmt = f => fmtS(f / RATE);
+
+function selOps(i) {
+  const s = selection?.i === i ? selection : null, t = song.tracks[i];
+  if (!s) return [];
+  const gain = g => change(() => { t.gains = [...(t.gains || []), [s.a, s.b, g]]; });
+  return [
+    [`Auswahl ${tFmt(s.a)} – ${tFmt(s.b)}`, null],
+    ['⧉  Kopieren', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); status('kopiert ✓'); }],
+    ['✂  Ausschneiden (Stelle wird still)', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); change(() => t.holes.push([s.a, s.b])); }],
+    ['🔇  Löschen (still)', () => change(() => t.holes.push([s.a, s.b]))],
+    ...(t.kind === 'AUDIO' ? [['⇤  Herausschneiden (Rest rückt vor)', () => { const r = E.rippleEdit(...unroll(t), s.a, s.b, 'cut'), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, r.pcm); selection = null; change(() => Object.assign(t, { file: f, start: r.start, cutStart: 0, cutEnd: 0, repeat: 1, holes: r.holes })); }],
+      ['⇥  Lücke einfügen (Rest rückt nach hinten)', () => { const r = E.rippleEdit(...unroll(t), s.a, s.b, 'gap'), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, r.pcm); selection = null; change(() => Object.assign(t, { file: f, start: r.start, cutStart: 0, cutEnd: 0, repeat: 1, holes: r.holes })); }]] : []),
+    ['🔊  Lauter (+3 dB)', () => gain(1.4125)],
+    ['🔉  Leiser (−3 dB)', () => gain(0.7079)],
+    ['✕  Auswahl aufheben', () => { selection = null; redrawWaves(); }],
+  ];
+}
+
+/** Clip aus der Zwischenablage bei `at` einfügen: in Aufnahmen hineinmischen, sonst als neue Spur. */
+function pasteClip(i, at) {
+  if (!clip) return;
+  const f = `a${Date.now()}.pcm`, free = song.tracks.findIndex(x => x.kind === 'EMPTY'); // eigene Spur: einzeln verschiebbar
+  if (free < 0) return alert('Alle 12 Spuren sind belegt');
+  cloud.pcm.set(f, clip); change(() => Object.assign(song.tracks[free], E.newTrack('Eingefügt'), { kind: 'AUDIO', file: f, start: at }));
+}
+
+function closeMenu() { document.querySelector('.ctx')?.remove(); }
+function openMenu(i, at, x, y) {
+  closeMenu();
+  const t = song.tracks[i];
+  const items = [
+    ...selOps(i),
+    ['▶  Ab hier abspielen', () => { stopAll(); seekPos = at; play(); }],
+    ['📍  Rote Linie hierher', () => { seekPos = at; showTime(); moveHead(); }],
+    ...(lastSound ? [[`🎵  „${label(lastSound)}“ hier einfügen`, () => insertSound(i, lastSound, at)]] : []),
+    ...(clip ? [[`📋  Einfügen hier (${fmtS(clip.length / RATE)})`, () => pasteClip(i, at)]] : []),
+    [t.mute ? '🔈  Ton an' : '🔇  Spur stumm', () => change(() => { t.mute = !t.mute; })],
+    ['✎  Spur bearbeiten …', () => editDialog(i)],
+  ];
+  const m = h('div', { class: 'ctx' }, items.map(([text, fn]) => fn ? h('button', { onclick: () => { closeMenu(); fn(); } }, text) : h('div', { class: 'ctxhead' }, text)));
+  document.body.append(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+}
+addEventListener('pointerdown', e => { if (!e.target.closest('.ctx')) closeMenu(); }, true);
+
+addEventListener('keydown', e => {
+  if (!song || e.target.closest('input, textarea, select, dialog')) return; // beim Tippen nichts abfangen
+  const i = selection?.i ?? anchor?.i;
+  if (e.code === 'Space') { e.preventDefault(); busy() ? stopAll() : play(); } // Abspielen ab roter Linie / Stopp
+  else if (e.key === 'Escape') { closeMenu(); selection = null; anchor = null; redrawWaves(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { e.preventDefault(); const s = selection; change(() => song.tracks[s.i].holes.push([s.a, s.b])); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selection) { clip = E.copyRange(song, cloud.pcm, selection.i, selection.a, selection.b); status('kopiert ✓'); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'x' && selection) { const s = selection; clip = E.copyRange(song, cloud.pcm, s.i, s.a, s.b); change(() => song.tracks[s.i].holes.push([s.a, s.b])); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'v' && clip && i != null) { e.preventDefault(); pasteClip(i, seekPos); }
+});
+
 /** Ergebnis eines Zieh-Vorgangs übernehmen. */
 function applyDrag(t, d, alen) {
   if (d.by === 0 || Math.abs(d.by) < RATE / 200) return refresh();
@@ -301,9 +403,9 @@ function deleteRange(i, a, b) {
   const t = f => `${Math.floor(f / RATE / 60)}:${(f % (60 * RATE) / RATE).toFixed(1).padStart(4, '0')}`;
   const tr = song.tracks[i], audio = tr.kind === 'AUDIO';
   const ripple = mode => {
-    const r = E.rippleEdit(cloud.pcm.get(tr.file), tr, a, b, mode), file = `a${Date.now()}.pcm`;
+    const r = E.rippleEdit(...unroll(tr), a, b, mode), file = `a${Date.now()}.pcm`;
     cloud.pcm.set(file, r.pcm);
-    change(() => Object.assign(tr, { file, start: r.start, cutStart: 0, cutEnd: 0, holes: r.holes }));
+    change(() => Object.assign(tr, { file, start: r.start, cutStart: 0, cutEnd: 0, repeat: 1, holes: r.holes }));
   };
   dialog(`Bereich ${t(a)} – ${t(b)} in Spur ${i + 1}`, h('p', { class: 'hint' }, audio
     ? 'Still machen: Rest bleibt an seinem Platz. Herausschneiden: Rest rückt nach vorne. Lücke einfügen: Rest rückt um die Länge nach hinten.'
@@ -527,6 +629,7 @@ function showPreview() {
 }
 function stopPreview() { if (preview) { try { preview.src.stop(); } catch {} preview = null; showPreview(); } }
 async function previewSound(name) {
+  lastSound = name;
   const again = preview?.name === name;
   stopPreview();
   if (again) return; // zweiter Druck = Stopp
@@ -540,23 +643,35 @@ async function previewSound(name) {
 }
 
 /** Auf Aufnahme-Spur i: hineinmischen. Sonst (i = -1, Schlagzeug, Melodie): neue Spur ab `at`. */
+/** Sound als eigene Spur einfügen (einzeln greif- und verschiebbar); vorher fragen, wie oft er wiederholt wird.
+ *  Nur wenn alle Spuren belegt sind: in die Aufnahme-Spur i hineinmischen. */
 async function insertSound(i, name, at) {
+  lastSound = name;
   if (busy()) return;
-  status('fügt ein …');
-  try {
-    const snd = await soundPcm(name), file = `a${Date.now()}.pcm`, t = song.tracks[i];
-    if (t && t.kind === 'AUDIO') {
-      const { pcm, start } = E.overlay(cloud.pcm.get(t.file), t, snd, at);
-      cloud.pcm.set(file, pcm);
-      change(() => Object.assign(t, { file, start, cutStart: 0, cutEnd: 0 }));
-    } else {
-      const free = song.tracks.findIndex(x => x.kind === 'EMPTY');
-      if (free < 0) { status(''); return alert('Keine Spur mehr frei'); }
+  let snd;
+  try { status('lädt …'); snd = await soundPcm(name); status(''); } catch (e) { status(''); return alert('Einfügen fehlgeschlagen: ' + e.message); }
+  const len = snd.length / RATE, toEnd = Math.max(1, Math.ceil((songLength - at) / Math.max(1, snd.length)));
+  const opts = [1, 2, 4, 8, 16].map(n => [`${n}×  (${fmtS(n * len)})`, () => place(n)]);
+  if (songLength > at && toEnd > 1) opts.push([`bis Songende  (${toEnd}×)`, () => place(toEnd)]);
+  const custom = h('input', { type: 'number', min: 1, max: 999, value: 4, style: 'width:90px;font:inherit;padding:6px' });
+  const d = dialog(`„${label(name)}“ einfügen – wie oft wiederholen?`, h('div', {},
+    h('p', { class: 'hint' }, `Ein Durchlauf dauert ${fmtS(len)}. Später unter „Bearbeiten“ änderbar.`),
+    h('div', { class: 'menu' }, opts.map(([t, fn]) => btn(t, '', () => { d.close(); fn(); }))),
+    h('label', { class: 'f' }, 'Andere Anzahl: ', custom, ' ', btn('Einfügen', 'main', () => { d.close(); place(Math.max(1, Math.min(999, +custom.value || 1))); }))), [['Abbrechen', '', null]]);
+  function place(repeat) {
+    const file = `a${Date.now()}.pcm`, t = song.tracks[i], free = song.tracks.findIndex(x => x.kind === 'EMPTY');
+    if (free >= 0) {
       cloud.pcm.set(file, snd);
-      change(() => Object.assign(song.tracks[free], { kind: 'AUDIO', file, start: at, cutStart: 0, cutEnd: 0, name: label(name) }));
+      return change(() => Object.assign(song.tracks[free], E.newTrack(label(name)), { kind: 'AUDIO', file, start: at, repeat }));
     }
-    status('');
-  } catch (e) { status(''); alert('Einfügen fehlgeschlagen: ' + e.message); }
+    if (!(t && t.kind === 'AUDIO')) return alert('Alle 12 Spuren sind belegt. Sound auf eine Aufnahme ziehen, um ihn hineinzumischen.');
+    if (!confirm('Alle 12 Spuren sind belegt. Sound in diese Aufnahme hineinmischen? (Dann ist er nicht mehr einzeln verschiebbar.)')) return;
+    const full = new Int16Array(snd.length * repeat); for (let r = 0; r < repeat; r++) full.set(snd, r * snd.length);
+    const base = (t.repeat || 1) > 1 ? E.expandRepeat(cloud.pcm.get(t.file), t) : cloud.pcm.get(t.file);
+    const { pcm, start } = E.overlay(base, (t.repeat || 1) > 1 ? { ...t, cutStart: 0, cutEnd: 0 } : t, full, at);
+    cloud.pcm.set(file, pcm);
+    change(() => Object.assign(t, { file, start, cutStart: 0, cutEnd: 0, repeat: 1 }));
+  }
 }
 
 // ---------- Abspielen / Aufnehmen ----------
@@ -730,13 +845,14 @@ function editDialog(i) {
   const startS = audio && slider(box, 'Beginnt bei', 0, Math.floor(songLength / cs) + 3000, Math.floor(t.start / cs), sec);
   const cutA = audio && slider(box, 'Anfang abschneiden', 0, len, Math.floor(t.cutStart / cs), sec);
   const cutB = audio && slider(box, 'Ende abschneiden', 0, len, Math.floor(t.cutEnd / cs), sec);
+  const rep = audio && slider(box, 'Wiederholungen (Loop)', 1, 64, t.repeat || 1, v => v === 1 ? 'einmal' : v + '×');
   const startBar = !audio && slider(box, 'Beginnt bei Takt', 0, 64, t.startBar, v => v + 1);
   const bars = !audio && slider(box, 'Anzahl Takte', 1, 64, t.bars, v => v);
   if (t.holes.length) box.append(btn(`Gelöschte Bereiche wiederherstellen (${t.holes.length})`, '', () => { change(() => { t.holes = []; }); d.close(); }));
   const d = dialog(`Spur ${i + 1} bearbeiten`, box, [
     ['OK', 'main', () => change(() => {
       t.name = name.value.trim() || `Spur ${i + 1}`; t.vol = vol.value / 100; t.pan = pan.value / 100 - 1; t.echo = echo.value / 100; t.hall = hall.value / 100;
-      if (audio) { t.start = startS.value * cs; t.cutStart = cutA.value * cs; t.cutEnd = Math.min(cutB.value * cs, Math.max(0, alen - t.cutStart - RATE / 10)); }
+      if (audio) { t.repeat = +rep.value; t.start = startS.value * cs; t.cutStart = cutA.value * cs; t.cutEnd = Math.min(cutB.value * cs, Math.max(0, alen - t.cutStart - RATE / 10)); }
       else { t.startBar = +startBar.value; t.bars = +bars.value; }
     })],
     ['Spur leeren', 'red', () => change(() => E.clearTrack(t))],

@@ -6,7 +6,7 @@ export const INSTR = ['Klavier', 'Bass', 'Synthesizer', 'Glocke'];
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], collapsed: false, note: '', steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -15,7 +15,7 @@ export function parseSong(text) {
   s.bpm = o.bpm || 100; s.rev = o.rev || 0;
   (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
     const t = Object.assign(s.tracks[i], j);
-    t.holes = j.holes || [];
+    t.holes = j.holes || []; t.gains = j.gains || [];
     t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(STEPS, '.').slice(0, STEPS));
     if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
   });
@@ -110,7 +110,8 @@ export class Mixer {
     this.fx = song.tracks.map(() => null);
     this.tmp = new Float32Array(0);
   }
-  audioLen(i) { const t = this.song.tracks[i], d = this.data[i]; return d ? Math.max(0, d.length - t.cutStart - t.cutEnd) : 0; }
+  loopLen(i) { const t = this.song.tracks[i], d = this.data[i]; return d ? Math.max(0, d.length - t.cutStart - t.cutEnd) : 0; }
+  audioLen(i) { return this.loopLen(i) * Math.max(1, this.song.tracks[i].repeat || 1); } // Loop: Clip wird repeat-mal hintereinander gespielt
   patStart(t) { return Math.floor(t.startBar * STEPS * stepFrames(this.song)); }
   end(i) {
     const t = this.song.tracks[i]; let e;
@@ -129,6 +130,7 @@ export class Mixer {
       tmp.fill(0, 0, frames * 2);
       if (t.kind === 'AUDIO') this.audio(i, t, pos, tmp, frames); else this.pattern(t, pos, tmp, frames);
       for (const [a0, b0] of t.holes) { const a = Math.max(pos, a0), b = Math.min(pos + frames, b0); if (a < b) tmp.fill(0, (a - pos) * 2, (b - pos) * 2); }
+      for (const [a0, b0, g] of t.gains || []) { const a = Math.max(pos, a0), b = Math.min(pos + frames, b0); for (let k = (a - pos) * 2; k < (b - pos) * 2; k++) tmp[k] *= g; } // Bereich lauter/leiser
       if (t.echo > 0 || t.hall > 0) (this.fx[i] ||= new TrackFx(stepFrames(this.song))).process(t, tmp, frames);
       const l = t.vol * Math.min(1, 1 - t.pan), r = t.vol * Math.min(1, 1 + t.pan);
       for (let k = 0; k < frames; k++) { out[2 * k] += tmp[2 * k] * l; out[2 * k + 1] += tmp[2 * k + 1] * r; }
@@ -146,8 +148,8 @@ export class Mixer {
   }
   audio(i, t, pos, out, frames) {
     const d = this.data[i];
-    const from = Math.max(pos, t.start), to = Math.min(pos + frames, t.start + this.audioLen(i));
-    for (let x = from; x < to; x++) { const s = d[t.cutStart + x - t.start] / 32768, o = x - pos; out[2 * o] += s; out[2 * o + 1] += s; }
+    const L = this.loopLen(i), from = Math.max(pos, t.start), to = Math.min(pos + frames, t.start + this.audioLen(i));
+    for (let x = from; x < to; x++) { const s = d[t.cutStart + (x - t.start) % L] / 32768, o = x - pos; out[2 * o] += s; out[2 * o + 1] += s; }
   }
   pattern(t, pos, out, frames) {
     const sf = stepFrames(this.song), st = this.patStart(t), sounds = soundsOf(t);
@@ -189,7 +191,7 @@ export function trackPeaks(song, pcm, i, from, len, buckets) {
 /** Wo liegt der Clip einer Spur auf der Zeitachse? [Anfang, Ende) in Frames, inkl. Effekt-Nachklang. */
 export function clipRange(song, pcm, t) {
   const sf = stepFrames(song), fx = t.echo > 0 || t.hall > 0 ? 2 * RATE : 0;
-  if (t.kind === 'AUDIO') { const L = Math.max(0, (pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd); return [t.start, t.start + L, fx]; }
+  if (t.kind === 'AUDIO') { const L = Math.max(0, (pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd) * Math.max(1, t.repeat || 1); return [t.start, t.start + L, fx]; }
   const a = Math.trunc(t.startBar * STEPS * sf); return [a, a + Math.trunc(t.bars * STEPS * sf), fx];
 }
 
@@ -412,4 +414,19 @@ export function bounce(song, pcm, idx) {
   const st = renderAll(m, A, Math.max(0, B - A)), out = new Int16Array(st.length / 2);
   for (let k = 0; k < out.length; k++) out[k] = Math.trunc(Math.max(-1, Math.min(1, (st[2 * k] + st[2 * k + 1]) / 2)) * 32767);
   return { pcm: out, start: A };
+}
+
+/** Bereich [a,b) von Spur i als Mono-Aufnahme (für Kopieren/Einfügen), mit Lautstärke und Effekten. */
+export function copyRange(song, pcm, i, a, b) {
+  const tmp = parseSong(songJson(song)); tmp.tracks[i].mute = false;
+  const st = renderAll(new Mixer(tmp, pcm, { only: i }), a, Math.max(0, b - a)), out = new Int16Array(st.length / 2);
+  for (let k = 0; k < out.length; k++) out[k] = Math.trunc(Math.max(-1, Math.min(1, (st[2 * k] + st[2 * k + 1]) / 2)) * 32767);
+  return out;
+}
+
+/** Loop „ausrollen“: hörbarer Teil repeat-mal hintereinander, als eine Datei (für Schneiden/Einfügen). */
+export function expandRepeat(old, t) {
+  const L = Math.max(0, old.length - t.cutStart - t.cutEnd), n = Math.max(1, t.repeat || 1), out = new Int16Array(L * n);
+  for (let r = 0; r < n; r++) out.set(old.subarray(t.cutStart, t.cutStart + L), r * L);
+  return out;
 }
