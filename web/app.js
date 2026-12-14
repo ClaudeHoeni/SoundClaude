@@ -21,7 +21,7 @@ const app = document.getElementById('app');
 
 const h = (tag, props = {}, ...kids) => {
   const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'class') el.className = v; else el[k] = v;
+  for (const [k, v] of Object.entries(props)) if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'class') el.className = v; else if (k.startsWith('data-')) el.setAttribute(k, v); else el[k] = v;
   for (const c of kids.flat()) if (c != null) el.append(c);
   return el;
 };
@@ -119,6 +119,7 @@ function refresh() {
   const tracks = h('div');
   ui = { seek, timeEl, waves: [] };
   song.tracks.forEach((t, i) => { if (t.kind !== 'EMPTY' || recTrack === i) tracks.append(card(i, t)); });
+  if (song.tracks.some(t => t.kind !== 'EMPTY')) tracks.append(ruler());
   const free = song.tracks.findIndex((t, i) => t.kind === 'EMPTY' && i !== recTrack), nFree = song.tracks.filter((t, i) => t.kind === 'EMPTY' && i !== recTrack).length;
   if (free >= 0) {
     const menu = h('div', { class: 'menu', hidden: true },
@@ -141,6 +142,9 @@ function refresh() {
     h('h3', {}, 'Fertigen Song speichern'), btn('Als WAV herunterladen', 'main', exportWav),
     h('h3', {}, 'Einstellungen'),
     h('div', { class: 'row' },
+      btn(`Darstellung: ${{ system: 'wie System', light: 'Hell', dark: 'Dunkel' }[pref('theme', 'system')]}`, '', () => {
+        setPref('theme', { system: 'light', light: 'dark', dark: 'system' }[pref('theme', 'system')]); applyTheme(); refresh();
+      }),
       btn(`Vorzähler: ${pref('countIn', true) ? 'an' : 'aus'}`, '', () => { setPref('countIn', !pref('countIn', true)); refresh(); }),
       btn(`Song beim Aufnehmen mitspielen: ${pref('playAlong', false) ? 'an' : 'aus'}`, '', () => { setPref('playAlong', !pref('playAlong', false)); refresh(); })),
     h('div', { class: 'row' }, btn(`Aufnahme-Ausgleich: ${pref('latency', 120)} ms`, '', latencyDialog), btn('Abmelden', '', () => { setPref('pass', ''); location.reload(); })),
@@ -158,7 +162,13 @@ function card(i, t) {
   const fx = (t.echo > 0 ? ' · Echo' : '') + (t.hall > 0 ? ' · Hall' : '');
   const info = t.kind === 'AUDIO' ? 'Aufnahme · ' + time((cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd)
     : t.kind === 'DRUMS' ? `Schlagzeug · ${t.bars} Takte` : t.kind === 'MELODY' ? `Melodie · ${E.INSTR[t.instr]} · ${t.bars} Takte` : 'nimmt auf …';
-  const c = h('div', { class: 'card' + (t.mute ? ' muted' : '') }, h('b', {}, `${i + 1}. ${t.name}   (${info}${fx}${t.mute ? ' · stumm' : ''})`));
+  const c = h('div', { class: 'card' + (t.mute ? ' muted' : '') },
+    h('div', { class: 'thead' },
+      h('button', { class: 'mini fold', title: t.collapsed ? 'Aufklappen' : 'Einklappen', onclick: () => change(() => { t.collapsed = !t.collapsed; }) }, t.collapsed ? '▸' : '▾'),
+      h('b', { title: 'Antippen zum Beschriften', onclick: () => labelTrack(i) }, `${i + 1}. ${t.name} ✎`),
+      h('span', { class: 'hint' }, ` ${info}${fx}${t.mute ? ' · stumm' : ''}`)));
+  if (t.note) c.append(h('div', { class: 'tnote' }, t.note));
+  if (t.collapsed && recTrack !== i) return c;
   if (t.kind !== 'EMPTY') c.append(wave(i, t));
   if (recTrack === i) c.append(h('div', { class: 'row' }, btn('■  Aufnahme stoppen', 'red', stopAll)));
   else c.append(h('div', { class: 'row' },
@@ -168,62 +178,114 @@ function card(i, t) {
   return c;
 }
 
-/** Wellenform wie in der App: gemeinsame Zeitachse, rote Linie, Antippen = Position, langer Druck + Ziehen = löschen. */
+/** Spur beschriften: Name und Notiz. */
+function labelTrack(i) {
+  const t = song.tracks[i];
+  const name = h('input', { type: 'text', value: t.name }), note = h('textarea', { rows: 3, style: 'width:100%;font:inherit', value: t.note || '', placeholder: 'z. B. Strophe 2, Gitarre leiser' });
+  dialog(`Spur ${i + 1} beschriften`, h('div', {}, h('label', { class: 'f' }, 'Name', name), h('label', { class: 'f' }, 'Notiz', note)), [
+    ['Speichern', 'main', () => change(() => { t.name = name.value.trim() || `Spur ${i + 1}`; t.note = note.value.trim(); })], ['Abbrechen', '', null]]);
+}
+
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/** Wellenform wie in Audacity: gemeinsame Zeitachse, rote Linie = Position.
+ *  Antippen = Position, Clip greifen + ziehen = verschieben, Rand ziehen = kürzen, lange drücken + ziehen = Bereich markieren. */
 function wave(i, t) {
-  const cv = h('canvas', { class: 'wave' }), key = i + '|' + JSON.stringify(t) + '|' + song.bpm + '|' + songLength;
-  let sel = null, timer = null, downX = 0;
-  if (!peaks.has(key)) { peaks.set(key, null); setTimeout(() => { peaks.set(key, E.trackPeaks(song, cloud.pcm, i, songLength, 400)); cv.draw(); }, 0); }
+  const cv = h('canvas', { class: 'wave' });
+  const [c0, c1, tail] = E.clipRange(song, cloud.pcm, t), audio = t.kind === 'AUDIO', alen = c1 - c0;
+  // Umriss nur über den Clip berechnen – unabhängig von Lage und Songlänge, damit Verschieben nichts neu rechnen muss
+  const { start, startBar, ...content } = t, key = i + '|' + JSON.stringify(content) + '|' + song.bpm;
+  const span = c1 - c0 + tail, buckets = Math.max(8, Math.min(3000, Math.floor(span / RATE * 60)));
+  if (!peaks.has(key)) { peaks.set(key, null); setTimeout(() => { peaks.set(key, E.trackPeaks(song, cloud.pcm, i, c0, span, buckets)); cv.draw(); }, 0); }
+  let sel = null, timer = null, downX = 0, drag = null;
+  const len = () => Math.max(songLength, 1);
+  const shift = () => !drag ? [0, 0] : drag.mode === 'move' ? [drag.by, drag.by] : drag.mode === 'left' ? [drag.by, 0] : [0, drag.by];
   cv.draw = () => {
     const w = cv.width = cv.clientWidth * devicePixelRatio, hh = cv.height = cv.clientHeight * devicePixelRatio, mid = hh / 2, g = cv.getContext('2d');
-    g.fillStyle = '#E9E7F0'; g.fillRect(0, 0, w, hh); g.fillStyle = '#B7AEDB'; g.fillRect(0, mid - 0.5, w, 1);
-    const p = peaks.get(key);
-    g.fillStyle = '#6A3DE8';
-    if (p) p.forEach((v, k) => { const y = Math.min(1, v) * (mid - 2); if (y >= 0.5) g.fillRect(k * w / p.length, mid - y, Math.max(1, w / p.length), 2 * y); });
+    g.fillStyle = css('--wave-bg'); g.fillRect(0, 0, w, hh); g.fillStyle = css('--wave-line'); g.fillRect(0, mid - 0.5, w, 1);
+    const p = peaks.get(key), [dl, dr] = shift(), X = f => f / len() * w;
+    if (drag) { g.fillStyle = css('--a'); g.fillRect(X(c0 + dl), 0, X(c1 + dr) - X(c0 + dl), hh); }
+    g.fillStyle = css('--main');
+    if (p) p.forEach((v, k) => {
+      const f = c0 + k * span / p.length; // Frame dieses Balkens im Clip
+      if (drag?.mode === 'left' && f < c0 + dl) return;
+      if (drag?.mode === 'right' && f > c1 + dr) return;
+      const y = Math.min(1, v) * (mid - 2); if (y >= 0.5) g.fillRect(X(f + (drag?.mode === 'move' ? dl : 0)), mid - y, Math.max(1, X(span / p.length)), 2 * y);
+    });
+    else { g.fillStyle = css('--slate'); g.font = `${12 * devicePixelRatio}px system-ui`; g.fillText('Wellenform wird berechnet …', X(c0) + 6, mid + 4); }
     if (sel) { g.fillStyle = 'rgba(217,83,79,.35)'; g.fillRect(Math.min(...sel) * w, 0, Math.abs(sel[1] - sel[0]) * w, hh); }
-    if (drag && songLength) { // Vorschau: neue Lage des Clips
-      const L = drag.mode === 'right' ? c0 : c0 + drag.by, R = drag.mode === 'left' ? c1 : c1 + drag.by;
-      g.fillStyle = 'rgba(106,61,232,.25)'; g.fillRect(L / songLength * w, 0, (R - L) / songLength * w, hh);
-      g.strokeStyle = '#4E25C4'; g.lineWidth = 2; g.strokeRect(L / songLength * w, 1, (R - L) / songLength * w, hh - 2);
+    const gh = cv.ghost && ghostCache.get(cv.ghost.name);
+    if (cv.ghost) { // Vorschau: hier landet der gezogene Sound
+      const x0 = X(cv.ghost.at);
+      g.globalAlpha = 0.45; g.fillStyle = css('--green');
+      if (gh) gh.peaks.forEach((v, k) => { const y = Math.min(1, v) * (mid - 2); g.fillRect(x0 + X(k * gh.len / gh.peaks.length), mid - Math.max(1, y), Math.max(1, X(gh.len / gh.peaks.length)), 2 * Math.max(1, y)); });
+      g.globalAlpha = 1; g.fillRect(x0 - 1, 0, 2 * devicePixelRatio, hh);
+      g.font = `${11 * devicePixelRatio}px system-ui`; g.fillText((audio ? 'hineinmischen bei ' : 'neue Spur ab ') + fmtS(cv.ghost.at / RATE), x0 + 5, 13 * devicePixelRatio);
     }
-    g.fillStyle = '#D9534F'; g.fillRect(head() * w - 1, 0, 2 * devicePixelRatio, hh);
+    g.fillStyle = css('--red'); g.fillRect(head() * w - 1, 0, 2 * devicePixelRatio, hh);
   };
   const frac = e => Math.min(1, Math.max(0, (e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth));
-  // Clip-Bereich auf der Zeitachse (Anteile): zum Greifen, Verschieben, Kürzen
-  const audio = t.kind === 'AUDIO', alen = audio ? Math.max(0, (cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd) : 0;
-  const sf = E.stepFrames(song), c0 = audio ? t.start : Math.trunc(t.startBar * STEPS * sf), c1 = audio ? t.start + alen : c0 + Math.trunc(t.bars * STEPS * sf);
-  let drag = null; // { mode: 'move' | 'left' | 'right', from: Frame beim Greifen, by: Verschiebung in Frames }
   cv.onpointerdown = e => {
+    if (busy()) return;
     downX = e.clientX; sel = null; drag = null; cv.setPointerCapture(e.pointerId);
-    timer = setTimeout(() => { sel = [frac(e), frac(e)]; navigator.vibrate?.(30); cv.draw(); }, 400);
+    timer = setTimeout(() => { sel = [frac(e), frac(e)]; navigator.vibrate?.(30); cv.draw(); }, 450);
   };
   cv.onpointermove = e => {
     if (sel) { sel[1] = frac(e); cv.draw(); return; }
-    if (!drag && Math.abs(e.clientX - downX) > 8 && !busy() && songLength) {
-      clearTimeout(timer);
-      const x0 = (downX - cv.getBoundingClientRect().left) / cv.clientWidth * songLength, edge = 10 / cv.clientWidth * songLength;
-      const mode = audio && Math.abs(x0 - c0) < edge ? 'left' : audio && Math.abs(x0 - c1) < edge ? 'right' : x0 >= c0 - edge && x0 <= c1 + edge ? 'move' : null;
-      if (mode) drag = { mode, from: x0, by: 0 };
+    if (!drag && timer && Math.abs(e.clientX - downX) > 6) {
+      clearTimeout(timer); timer = null;
+      const x0 = (downX - cv.getBoundingClientRect().left) / cv.clientWidth * len(), edge = 12 / cv.clientWidth * len();
+      // Ränder nur bei breiten Clips greifbar; sonst (auch daneben) = ganzen Clip verschieben
+      const wide = c1 - c0 > 4 * edge;
+      drag = { mode: audio && wide && Math.abs(x0 - c0) < edge ? 'left' : audio && wide && Math.abs(x0 - c1) < edge ? 'right' : 'move', from: x0, by: 0 };
     }
-    if (drag) { drag.by = Math.trunc(frac(e) * songLength - drag.from); cv.draw(); }
+    if (drag) {
+      let by = Math.trunc(frac(e) * len() - drag.from);
+      if (!audio) { const bar = STEPS * E.stepFrames(song); by = Math.max(-c0, Math.round(by / bar) * bar); } // Raster rastet auf Takte ein
+      else if (drag.mode !== 'right') by = Math.max(-c0, by);
+      drag.by = by; cv.draw();
+      cv.title = (by >= 0 ? '+' : '−') + (Math.abs(by) / RATE).toFixed(2) + ' s';
+    }
   };
   cv.onpointerup = e => {
-    clearTimeout(timer);
-    if (sel) { const [a, b] = [Math.min(...sel), Math.max(...sel)]; sel = null; deleteRange(i, Math.floor(a * songLength), Math.floor(b * songLength)); }
+    clearTimeout(timer); timer = null;
+    if (sel) { const [a, b] = [Math.min(...sel), Math.max(...sel)]; sel = null; if ((b - a) * len() < RATE / 50) { cv.draw(); return; } deleteRange(i, Math.floor(a * len()), Math.floor(b * len())); }
     else if (drag) { const d = drag; drag = null; applyDrag(t, d, alen); }
     else if (!busy()) { seekPos = Math.floor(frac(e) * songLength); showTime(); moveHead(); }
   };
-  cv.onpointercancel = () => { clearTimeout(timer); sel = null; drag = null; cv.draw(); };
+  cv.onpointercancel = () => { clearTimeout(timer); timer = null; sel = null; drag = null; cv.draw(); };
   dropSound(cv, e => Math.floor(frac(e) * songLength), i);
   ui.waves.push(cv); requestAnimationFrame(cv.draw);
   return cv;
 }
 
+/** Zeitleiste unter den Spuren: Sekunden-Marken, rote Linie, Antippen = Position. */
+function ruler() {
+  const cv = h('canvas', { class: 'ruler' });
+  cv.draw = () => {
+    const w = cv.width = cv.clientWidth * devicePixelRatio, hh = cv.height = cv.clientHeight * devicePixelRatio, g = cv.getContext('2d'), L = Math.max(songLength, RATE);
+    g.clearRect(0, 0, w, hh);
+    const sec = L / RATE, step = [1, 2, 5, 10, 15, 30, 60, 120, 300].find(s => sec / s <= cv.clientWidth / 70) || 600;
+    g.fillStyle = css('--slate'); g.font = `${11 * devicePixelRatio}px system-ui`;
+    for (let s = 0; s <= sec; s += step / (step >= 10 ? 5 : step >= 2 ? 2 : 4)) {
+      const x = s * RATE / L * w, major = Math.abs(s / step - Math.round(s / step)) < 1e-6;
+      g.fillRect(x, 0, 1, major ? hh * 0.45 : hh * 0.22);
+      if (major) g.fillText(`${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`, x + 3 * devicePixelRatio, hh - 3 * devicePixelRatio);
+    }
+    g.fillStyle = css('--red'); g.fillRect(head() * w - 1, 0, 2 * devicePixelRatio, hh);
+  };
+  cv.onclick = e => { if (!busy()) { seekPos = Math.floor((e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth * songLength); showTime(); moveHead(); } };
+  ui.waves.push(cv); requestAnimationFrame(cv.draw);
+  return h('div', { class: 'rulerbox' }, cv);
+}
+
 /** Ergebnis eines Zieh-Vorgangs übernehmen. */
 function applyDrag(t, d, alen) {
-  if (Math.abs(d.by) < RATE / 100) return refresh();
+  if (d.by === 0 || Math.abs(d.by) < RATE / 200) return refresh();
   change(() => {
     if (t.kind !== 'AUDIO') { // Raster rastet auf Takte ein
       t.startBar = Math.max(0, t.startBar + Math.round(d.by / (STEPS * E.stepFrames(song))));
+      if (!Math.round(d.by / (STEPS * E.stepFrames(song)))) return;
     } else if (d.mode === 'move') {
       const by = Math.max(-t.start, d.by); t.start += by; t.holes = t.holes.map(([a, b]) => [a + by, b + by]);
     } else if (d.mode === 'left') { // Anfang kürzen (oder wieder verlängern), Rest bleibt stehen
@@ -276,13 +338,30 @@ function mergeDialog() {
 }
 
 // ---------- Bibliothek ----------
+// Beim Ziehen aus der Bibliothek: Wellenform des Sounds halbtransparent an der Ablegestelle zeigen
+let dragSound = null;
+const ghostCache = new Map(); // Name -> { peaks, len }
+async function ghostPeaks(name) {
+  if (ghostCache.has(name)) return;
+  ghostCache.set(name, null);
+  try {
+    const p = await soundPcm(name), n = 300, pk = new Float32Array(n);
+    for (let k = 0; k < p.length; k++) { const b = Math.floor(k * n / p.length), v = Math.abs(p[k]) / 32768; if (v > pk[b]) pk[b] = v; }
+    ghostCache.set(name, { peaks: pk, len: p.length });
+  } catch { ghostCache.delete(name); }
+}
+
 /** Element nimmt Sounds aus der Bibliothek an; pos(e) = Songzeit an der Ablegestelle. */
 function dropSound(el, pos, i) {
-  el.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/sc-sound')) { e.preventDefault(); el.classList.add('over'); } });
-  el.addEventListener('dragleave', () => el.classList.remove('over'));
+  el.addEventListener('dragover', e => {
+    if (!e.dataTransfer.types.includes('text/sc-sound')) return;
+    e.preventDefault(); el.classList.add('over');
+    if (el.draw && dragSound) { el.ghost = { name: dragSound, at: pos(e) }; el.draw(); }
+  });
+  el.addEventListener('dragleave', () => { el.classList.remove('over'); if (el.ghost) { el.ghost = null; el.draw(); } });
   el.addEventListener('drop', e => {
     const name = e.dataTransfer.getData('text/sc-sound');
-    el.classList.remove('over');
+    el.classList.remove('over'); if (el.ghost) { el.ghost = null; el.draw(); }
     if (name) { e.preventDefault(); insertSound(i, name, pos(e)); }
   });
 }
@@ -330,11 +409,16 @@ function chip(s) {
   const m = metaOf(s.name);
   const c = h('div', { class: 'chip', draggable: true, title: m.note || s.name },
     h('span', {}, '🎵 ' + label(s.name), ...m.tags.map(t => h('small', { class: 'tag' }, t)), m.note ? ' 📝' : ''),
-    btn('▶', 'mini', () => previewSound(s.name)),
+    h('small', { class: 'dur', 'data-sound': s.name }, durText(s.name)),
+    h('button', { class: 'mini play', 'data-sound': s.name, onclick: () => previewSound(s.name) }, preview?.name === s.name ? '■' : '▶'),
     btn('＋', 'mini main', () => insertSound(-1, s.name, seekPos)),
     btn('✎', 'mini', () => editSound(s)),
     btn('🗑', 'mini red', () => ask(`„${label(s.name)}“ aus der Bibliothek löschen?`, async () => { await lib.remove(s.name); sounds.delete(s.name); loadLib(); })));
-  c.ondragstart = e => { e.dataTransfer.setData('text/sc-sound', s.name); e.dataTransfer.effectAllowed = 'copy'; };
+  c.ondragstart = e => {
+    e.dataTransfer.setData('text/sc-sound', s.name); e.dataTransfer.effectAllowed = 'copy';
+    dragSound = s.name; ghostPeaks(s.name); // Wellenform schon mal vorbereiten
+  };
+  c.ondragend = () => { dragSound = null; ui.waves.forEach(w => { if (w.ghost) { w.ghost = null; w.draw(); } }); };
   return c;
 }
 
@@ -426,9 +510,34 @@ function playPcm(p) {
   const f = new Float32Array(p.length); for (let k = 0; k < p.length; k++) f[k] = p[k] / 32768;
   const b = ctx.createBuffer(1, f.length, RATE); b.copyToChannel(f, 0);
   const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start();
+  return n;
 }
 
-async function previewSound(name) { try { playPcm(await soundPcm(name)); } catch (e) { alert('Abspielen fehlgeschlagen: ' + e.message); } }
+// Vorhören in der Bibliothek: ▶ startet, ■ stoppt; Position/Dauer stehen am Sound
+let preview = null; // { name, src, t0, dur }
+const fmtS = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+const durText = name => sounds.has(name) ? fmtS(sounds.get(name).length / RATE) : '';
+function showPreview() {
+  for (const el of document.querySelectorAll('[data-sound]')) {
+    const on = preview && el.dataset.sound === preview.name;
+    if (el.classList.contains('play')) { el.textContent = on ? '■' : '▶'; el.classList.toggle('green', on); }
+    else el.textContent = on ? `${fmtS(Math.min(preview.dur, ctx.currentTime - preview.t0))} / ${fmtS(preview.dur)}` : durText(el.dataset.sound);
+  }
+  if (preview) requestAnimationFrame(showPreview);
+}
+function stopPreview() { if (preview) { try { preview.src.stop(); } catch {} preview = null; showPreview(); } }
+async function previewSound(name) {
+  const again = preview?.name === name;
+  stopPreview();
+  if (again) return; // zweiter Druck = Stopp
+  try {
+    for (const el of document.querySelectorAll(`.play[data-sound="${CSS.escape(name)}"]`)) el.textContent = '…';
+    const p = await soundPcm(name), src = playPcm(p);
+    preview = { name, src, t0: ctx.currentTime, dur: p.length / RATE };
+    src.onended = () => { if (preview?.src === src) { preview = null; showPreview(); } };
+    showPreview();
+  } catch (e) { alert('Abspielen fehlgeschlagen: ' + e.message); showPreview(); }
+}
 
 /** Auf Aufnahme-Spur i: hineinmischen. Sonst (i = -1, Schlagzeug, Melodie): neue Spur ab `at`. */
 async function insertSound(i, name, at) {
@@ -563,7 +672,7 @@ function patternEditor(i, undoPoint = true) {
   if (undoPoint) { undo.push(E.songJson(song)); if (undo.length > 30) undo.shift(); }
   const t = song.tracks[i], melody = t.kind === 'MELODY';
   const grid = h('div', { class: 'grid' }), headEl = h('div', { class: 'head' }), cells = [];
-  const paint = () => cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, k) ? '#6A3DE8' : (Math.floor(k / 4) % 2 ? '#F2EFFA' : '#E3DCF7'); });
+  const paint = () => cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, k) ? 'var(--main)' : (Math.floor(k / 4) % 2 ? 'var(--b)' : 'var(--a)'); });
   const one = s => { const b = ctx.createBuffer(1, s.length, RATE); b.copyToChannel(s, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start(); };
   let preview = null;
   const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: 1, instr: t.instr, steps: t.steps, vol: 0.8 }); return s; };

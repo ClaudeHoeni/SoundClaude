@@ -6,7 +6,7 @@ export const INSTR = ['Klavier', 'Bass', 'Synthesizer', 'Glocke'];
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], collapsed: false, note: '', steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -174,15 +174,23 @@ export function renderAll(mixer, from, len) {
   return out;
 }
 
-export function trackPeaks(song, pcm, i, len, buckets) {
+/** Lautstärke-Umriss von Spur i im Bereich [from, from+len), Werte 0..1. */
+export function trackPeaks(song, pcm, i, from, len, buckets) {
   const res = new Float32Array(buckets);
   if (len <= 0) return res;
   const m = new Mixer(song, pcm, { only: i }), n = 8192, f = new Float32Array(n * 2);
   for (let p = 0; p < len; p += n) {
-    const c = Math.min(n, len - p); m.render(p, f, c);
+    const c = Math.min(n, len - p); m.render(from + p, f, c);
     for (let k = 0; k < c; k++) { const v = Math.max(Math.abs(f[2 * k]), Math.abs(f[2 * k + 1])), b = Math.min(buckets - 1, Math.floor((p + k) * buckets / len)); if (v > res[b]) res[b] = v; }
   }
   return res;
+}
+
+/** Wo liegt der Clip einer Spur auf der Zeitachse? [Anfang, Ende) in Frames, inkl. Effekt-Nachklang. */
+export function clipRange(song, pcm, t) {
+  const sf = stepFrames(song), fx = t.echo > 0 || t.hall > 0 ? 2 * RATE : 0;
+  if (t.kind === 'AUDIO') { const L = Math.max(0, (pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd); return [t.start, t.start + L, fx]; }
+  const a = Math.trunc(t.startBar * STEPS * sf); return [a, a + Math.trunc(t.bars * STEPS * sf), fx];
 }
 
 export function resample(src, from) {

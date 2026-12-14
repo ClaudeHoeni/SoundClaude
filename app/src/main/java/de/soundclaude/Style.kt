@@ -9,18 +9,24 @@ import android.graphics.drawable.StateListDrawable
 import android.widget.Button
 import android.widget.TextView
 
+/** Farben; dark wird beim Start aus der Einstellung „Darstellung“ (System/Hell/Dunkel) gesetzt. */
 object C {
-    const val MAIN = 0xFF6A3DE8.toInt()   // Violett
-    const val MAIN_DARK = 0xFF4E25C4.toInt()
-    const val GREEN = 0xFF2E9E5B.toInt()
-    const val RED = 0xFFD9534F.toInt()
-    const val AMBER = 0xFFF0A020.toInt()
-    const val SLATE = 0xFF607D8B.toInt()
-    const val TEXT = 0xFF263238.toInt()
-    const val BG_TOP = 0xFFF0EBFD.toInt()
-    const val BG_BOTTOM = 0xFFF8F7FB.toInt()
-    const val CELL_A = 0xFFE3DCF7.toInt()  // Kästchen-Gruppen abwechselnd
-    const val CELL_B = 0xFFF2EFFA.toInt()
+    var dark = false
+    private fun c(light: Long, night: Long) = (if (dark) night else light).toInt()
+    val MAIN get() = c(0xFF6A3DE8, 0xFF8B67F0)   // Violett
+    val MAIN_DARK get() = c(0xFF4E25C4, 0xFF2A1A5E)
+    val GREEN get() = c(0xFF2E9E5B, 0xFF2E8B57)
+    val RED get() = c(0xFFD9534F, 0xFFC9463F)
+    val AMBER get() = c(0xFFF0A020, 0xFFD08A10)
+    val SLATE get() = c(0xFF607D8B, 0xFF546E7A)
+    val TEXT get() = c(0xFF263238, 0xFFE6E3F0)
+    val BG_TOP get() = c(0xFFF0EBFD, 0xFF16131F)
+    val BG_BOTTOM get() = c(0xFFF8F7FB, 0xFF1C1828)
+    val CARD get() = c(0xFFFFFFFF, 0xFF25202F)
+    val CELL_A get() = c(0xFFE3DCF7, 0xFF3A2F5E)  // Kästchen-Gruppen abwechselnd
+    val CELL_B get() = c(0xFFF2EFFA, 0xFF2B2540)
+    val WAVE_BG get() = c(0xFFE9E7F0, 0xFF1E1A28)
+    val WAVE_LINE get() = c(0xFFB7AEDB, 0xFF4A4166)
 }
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -59,7 +65,7 @@ fun Context.button3d(label: String, color: Int, onClick: () -> Unit) = Button(th
     setOnClickListener { onClick() }
 }
 
-fun Context.card(color: Int = Color.WHITE) = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(color) }
+fun Context.card(color: Int = C.CARD) = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(color) }
 
 fun Context.sectionTitle(t: String) = TextView(this).apply {
     text = t; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(C.SLATE)

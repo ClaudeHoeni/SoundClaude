@@ -24,6 +24,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.*
+import android.media.AudioTrack
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -44,7 +45,8 @@ class MainActivity : Activity() {
     private var exportKind = ""
     private val peakCache = HashMap<String, FloatArray>() // Schlüssel: Spur + ihr Zustand
     private val peakPool = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val waves = ArrayList<TrackView>()
+    private val trackViews = HashMap<Int, TrackView>()
+    private val waves = ArrayList<HeadView>() // alles mit roter Positionslinie
     private val undo = ArrayList<String>()                  // Song-Zustände als JSON
     private var recCount = 0L                               // Vorzähler-Länge der laufenden Aufnahme
     private var importTrack = -1
@@ -62,6 +64,11 @@ class MainActivity : Activity() {
     private lateinit var stopBtn: Button
 
     override fun onCreate(state: Bundle?) {
+        // Darstellung vor dem Aufbau festlegen: System, Hell oder Dunkel
+        val theme = getSharedPreferences("sc", MODE_PRIVATE).getString("theme", "system")
+        C.dark = theme == "dark" || (theme == "system" &&
+            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+        setTheme(if (C.dark) android.R.style.Theme_Material else android.R.style.Theme_Material_Light_DarkActionBar)
         super.onCreate(state)
         actionBar?.setBackgroundDrawable(ColorDrawable(C.MAIN))
         window.statusBarColor = C.MAIN_DARK
@@ -108,6 +115,12 @@ class MainActivity : Activity() {
         add(sectionTitle("Einstellungen"))
         latBtn = button3d("", C.SLATE) { latencyDialog() }
         add(latBtn, 0)
+        val themeNames = mapOf("system" to "wie System", "light" to "Hell", "dark" to "Dunkel")
+        add(button3d("Darstellung: " + themeNames[prefs().getString("theme", "system")], C.SLATE) {
+            val next = mapOf("system" to "light", "light" to "dark", "dark" to "system")[prefs().getString("theme", "system")]
+            prefs().edit().putString("theme", next).apply()
+            stopAll(); recreate()
+        }, 0)
         ciBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("countIn", !countIn()).apply(); refresh() }
         add(ciBtn)
         alongBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("playAlong", !playAlong()).apply(); refresh() }
@@ -279,10 +292,15 @@ class MainActivity : Activity() {
         seek.progress = (seekPos * 10 / RATE).toInt()
         showTime()
         tracksBox.removeAllViews()
-        waves.clear()
+        waves.clear(); trackViews.clear()
         song.tracks.forEachIndexed { i, t ->
             if (t.kind != Kind.EMPTY || recTrack == i)
                 tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+        if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste unter den Spuren, bündig mit den Wellenformen
+            val ruler = RulerView(this, max(RATE.toLong(), songLength), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
+            waves += ruler
+            tracksBox.addView(ruler, LinearLayout.LayoutParams(MATCH_PARENT, dp(26)).apply { setMargins(dp(10), dp(2), dp(10), 0) })
         }
         // leere Spuren nicht einzeln zeigen, sondern über ein Aufklappmenü belegen
         val free = song.tracks.indices.firstOrNull { song.tracks[it].kind == Kind.EMPTY && it != recTrack }
@@ -325,25 +343,41 @@ class MainActivity : Activity() {
         }
         val fx = (if (t.echo > 0f) " · Echo" else "") + (if (t.hall > 0f) " · Hall" else "")
         val info = when (t.kind) {
-            Kind.EMPTY -> "leer"
+            Kind.EMPTY -> "nimmt auf …"
             Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd))
             Kind.DRUMS -> "Schlagzeug · ${t.bars} Takte"
             Kind.MELODY -> "Melodie · ${Synth.INSTR[t.instr]} · ${t.bars} Takte"
         } + fx + if (t.mute) " · stumm" else ""
-        box.addView(TextView(this).apply {
-            text = "${i + 1}. ${t.name}   ($info)"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
+        // Kopfzeile: ▾/▸ klappt ein, Name antippen = beschriften
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply {
+            text = if (t.collapsed) "▸" else "▾"; textSize = 18f; setTextColor(C.SLATE); setPadding(dp(2), 0, dp(10), 0)
+            setOnClickListener { change { t.collapsed = !t.collapsed } }
         })
+        head.addView(TextView(this).apply {
+            text = "${i + 1}. ${t.name} ✎"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener { labelTrack(i) }
+        })
+        head.addView(TextView(this).apply { text = "  $info"; textSize = 12f; setTextColor(C.SLATE) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        box.addView(head)
+        if (t.note.isNotEmpty()) box.addView(TextView(this).apply {
+            text = t.note; textSize = 13f; setTextColor(C.SLATE); setTypeface(typeface, Typeface.ITALIC); setPadding(dp(28), 0, 0, dp(2))
+        })
+        if (t.collapsed && recTrack != i) return box
         if (t.kind != Kind.EMPTY) {
             val alen = if (t.kind == Kind.AUDIO) max(0L, audioFrames(t) - t.cutStart - t.cutEnd) else 0L
             val c0 = if (t.kind == Kind.AUDIO) t.start else (t.startBar * STEPS * song.stepFrames()).toLong()
             val c1 = if (t.kind == Kind.AUDIO) t.start + alen else c0 + (t.bars * STEPS * song.stepFrames()).toLong()
-            val len = max(1L, songLength).toFloat()
-            val view = TrackView(this, peaksFor(i), head(),
+            val span = c1 - c0 + if (t.echo > 0f || t.hall > 0f) 2L * RATE else 0L
+            val bar = if (t.kind == Kind.AUDIO) 0L else (STEPS * song.stepFrames()).toLong()
+            val key = peakKey(i)
+            val view = TrackView(this, peakCache[key]?.takeIf { it.isNotEmpty() }, head(), c0, c1, span, max(1L, songLength), t.kind == Kind.AUDIO, bar,
                 onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
                 onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) },
-                clip = floatArrayOf(c0 / len, c1 / len), trimmable = t.kind == Kind.AUDIO,
-                onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, (by * songLength).toLong(), alen) })
+                onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) })
             waves += view
+            trackViews[i] = view
+            if (view.peaks == null) computePeaks(i, key, c0, span)
             box.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(4) })
         }
         when {
@@ -356,18 +390,31 @@ class MainActivity : Activity() {
         return box
     }
 
-    /** Wellenform im Hintergrund berechnen; Schlüssel ändert sich mit jeder Änderung an Spur, Tempo oder Songlänge. */
-    private fun peaksFor(i: Int): FloatArray? {
-        val key = "$i|${song.toJson().getJSONArray("tracks").get(i)}|${song.bpm}|$songLength"
-        peakCache[key]?.let { return it.takeIf { p -> p.isNotEmpty() } }
+    private fun labelTrack(i: Int) {
+        val t = song.tracks[i]
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val name = EditText(this).apply { setText(t.name); hint = "Name" }
+        val note = EditText(this).apply { setText(t.note); hint = "Notiz, z. B. Strophe 2, Gitarre leiser" }
+        box.addView(name); box.addView(note)
+        AlertDialog.Builder(this).setTitle("Spur ${i + 1} beschriften").setView(box)
+            .setPositiveButton("Speichern") { _, _ -> change { t.name = name.text.toString().trim().ifEmpty { "Spur ${i + 1}" }; t.note = note.text.toString().trim() } }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Schlüssel ohne Lage (start/startBar): Verschieben muss die Wellenform nicht neu berechnen. */
+    private fun peakKey(i: Int) = "$i|" + song.toJson().getJSONArray("tracks").getJSONObject(i).apply { remove("start"); remove("startBar"); remove("collapsed"); remove("note") } + "|${song.bpm}"
+
+    /** Wellenform nur über den Clip im Hintergrund rechnen und nur diese Ansicht auffrischen. */
+    private fun computePeaks(i: Int, key: String, from: Long, span: Long) {
+        if (peakCache.containsKey(key)) return
         peakCache.keys.removeAll { it.startsWith("$i|") }
         peakCache[key] = FloatArray(0) // läuft schon
-        val s = song; val d = dir; val len = songLength
+        val s = Song.fromJson(song.toJson()); val d = dir
+        val buckets = (span / RATE * 60).toInt().coerceIn(8, 3000)
         peakPool.execute {
-            val p = runCatching { trackPeaks(s, d, i, len, 300) }.getOrNull() ?: return@execute
-            runOnUiThread { if (peakCache.containsKey(key)) { peakCache[key] = p; if (!busy()) refresh() } }
+            val p = runCatching { trackPeaks(s, d, i, from, span, buckets) }.getOrNull() ?: return@execute
+            runOnUiThread { if (peakCache.containsKey(key)) { peakCache[key] = p; trackViews[i]?.let { it.peaks = p; it.invalidate() } } }
         }
-        return null
     }
 
     private fun head() = if (songLength > 0) seekPos.toFloat() / songLength else 0f
@@ -481,7 +528,7 @@ class MainActivity : Activity() {
         if (kotlin.math.abs(by) < RATE / 100) { refresh(); return }
         change {
             when {
-                t.kind != Kind.AUDIO -> t.startBar = max(0, t.startBar + kotlin.math.round(by / (STEPS * song.stepFrames())).toInt()) // Raster rastet auf Takte ein
+                t.kind != Kind.AUDIO -> t.startBar = max(0, t.startBar + kotlin.math.round(by / (STEPS * song.stepFrames())).toInt()) // schon auf Takte gerastet
                 mode == 0 -> { val d = max(-t.start, by); t.start += d; t.holes.forEach { it[0] += d; it[1] += d } }
                 mode == 1 -> { val d = maxOf(-t.cutStart, -t.start, min(alen - RATE / 10, by)); t.cutStart += d; t.start += d }
                 else -> t.cutEnd = max(0L, min(t.cutEnd - by, t.cutEnd + alen - RATE / 10))
@@ -674,6 +721,46 @@ class MainActivity : Activity() {
         try { lib.setLinks(list); toast("Gespeichert ✔"); runOnUiThread { linksDialog(lib) } } catch (e: Exception) { toast("Speichern fehlgeschlagen: ${e.message}") }
     }
 
+    // --- Vorhören: ein Druck spielt, der zweite stoppt; Position / Dauer läuft mit ---
+    private var preview: AudioTrack? = null
+    private var previewTick: Runnable? = null
+    private val previewCache = HashMap<String, ShortArray>()
+
+    private fun stopPreview() {
+        previewTick?.let { ui.removeCallbacks(it) }; previewTick = null
+        preview?.let { runCatching { it.stop() }; it.release() }; preview = null
+    }
+
+    private fun togglePreview(lib: Library, name: String, btn: Button, pos: TextView) {
+        if (preview != null) { stopPreview(); btn.text = "▶  Anhören"; return }
+        btn.text = "…  lädt"
+        thread {
+            val pcm = previewCache[name] ?: try {
+                val tmp = File(cacheDir, "vorhoeren.tmp"); lib.download(name, tmp)
+                decodeStereo(this, Uri.fromFile(tmp)).let { (l, r) -> half(l, r, 1) }.also { previewCache[name] = it; tmp.delete() }
+            } catch (e: Exception) { toast("Abspielen fehlgeschlagen: ${e.message}"); runOnUiThread { btn.text = "▶  Anhören" }; return@thread }
+            runOnUiThread {
+                val at = AudioTrack.Builder().setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(RATE)
+                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(max(2, pcm.size * 2)).setTransferMode(AudioTrack.MODE_STATIC).build()
+                at.write(pcm, 0, pcm.size); at.play(); preview = at
+                btn.text = "■  Stopp"
+                val dur = pcm.size.toDouble() / RATE
+                fun f(x: Double) = "%d:%04.1f".format(Locale.GERMANY, (x / 60).toInt(), x % 60)
+                val tick = object : Runnable {
+                    override fun run() {
+                        val p = preview ?: return
+                        val now = p.playbackHeadPosition.toDouble() / RATE
+                        pos.text = "${f(min(now, dur))} / ${f(dur)}"
+                        if (now >= dur - 0.02) { stopPreview(); btn.text = "▶  Anhören"; pos.text = "Dauer ${f(dur)}"; return }
+                        ui.postDelayed(this, 100)
+                    }
+                }
+                previewTick = tick; ui.post(tick)
+            }
+        }
+    }
+
     private fun addressDialog() {
         val input = EditText(this).apply { setText(prefs().getString("libSite", "https://musik.3dib.de")) }
         AlertDialog.Builder(this).setTitle("Adresse der Bibliothek").setView(input)
@@ -687,11 +774,17 @@ class MainActivity : Activity() {
             .setItems(items.map { soundLabel(it, meta) }.toTypedArray()) { _, w ->
                 val name = items[w]
                 val note = meta[name]?.second.orEmpty()
-                AlertDialog.Builder(this).setTitle(name.substringAfterLast('/').substringBeforeLast('.'))
-                    .setMessage(note.ifEmpty { null })
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+                if (note.isNotEmpty()) box.addView(hint(note))
+                val pos = TextView(this).apply { textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(8), 0, dp(8)) }
+                lateinit var play: Button
+                play = small("▶  Anhören", C.GREEN) { togglePreview(lib, name, play, pos) }
+                box.addView(row(play)); box.addView(pos)
+                AlertDialog.Builder(this).setTitle(name.substringAfterLast('/').substringBeforeLast('.')).setView(box)
                     .setPositiveButton("An der roten Linie einfügen") { _, _ -> insertFromLibrary(lib, i, name) }
                     .setNeutralButton("✎ Tags, Notiz, Kategorie") { _, _ -> editSound(lib, i, name, meta[name]) }
-                    .setNegativeButton("Zurück", null).show()
+                    .setNegativeButton("Zurück", null)
+                    .setOnDismissListener { stopPreview() }.show()
             }
             .setNegativeButton("Zurück") { _, _ -> libraryDialog(i) }.show()
     }
@@ -1064,55 +1157,62 @@ class MainActivity : Activity() {
     }
 }
 
-/** Wellenform einer Spur wie in Audacity, alle Spuren auf derselben Zeitachse; rote Linie = Abspielposition.
- *  Antippen setzt die Position. */
-class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, private val onSeek: (Float) -> Unit,
-                private val onSelect: (Float, Float) -> Unit, private val clip: FloatArray, private val trimmable: Boolean,
-                private val onDrag: (Int, Float) -> Unit) : View(ctx) {
-    private var drag = -1   // -1 nichts, 0 verschieben, 1 Anfang, 2 Ende
-    private var dragBy = 0f
+/** Gemeinsame Basis: rote Positionslinie. */
+abstract class HeadView(ctx: Context, head: Float) : View(ctx) {
+    var head = head
+        set(v) { field = v; invalidate() }
+}
+
+/** Wellenform einer Spur wie in Audacity, alle Spuren auf derselben Zeitachse (Frames 0..songLen).
+ *  Antippen = Position, Clip greifen + ziehen = verschieben (Raster: auf Takte), Rand ziehen = kürzen, lange drücken + ziehen = markieren. */
+class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c0: Long, private val c1: Long, private val span: Long,
+                private val songLen: Long, private val trimmable: Boolean, private val bar: Long,
+                private val onSeek: (Float) -> Unit, private val onSelect: (Float, Float) -> Unit,
+                private val onDrag: (Int, Long) -> Unit) : HeadView(ctx, head) {
     private var sel: FloatArray? = null // markierter Bereich (Anteile 0..1)
-    private var downX = 0f
+    private var downX = 0f; private var downY = 0f
+    private var drag = -1   // -1 nichts, 0 verschieben, 1 Anfang, 2 Ende
+    private var by = 0L     // Verschiebung in Frames
+    private var decided = false
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     private val longPress = Runnable {
         val f = (downX / width).coerceIn(0f, 1f)
-        sel = floatArrayOf(f, f)
-        parent.requestDisallowInterceptTouchEvent(true) // Seite soll beim Ziehen nicht scrollen
+        sel = floatArrayOf(f, f); decided = true
+        parent.requestDisallowInterceptTouchEvent(true)
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         invalidate()
     }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    var head = head
-        set(v) { field = v; invalidate() }
+
+    private fun x(f: Long) = f.toFloat() / songLen * width
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val mid = h / 2
-        p.color = 0xFFE9E7F0.toInt(); c.drawRect(0f, 0f, w, h, p)
-        p.color = 0xFFB7AEDB.toInt(); c.drawRect(0f, mid - 0.5f, w, mid + 0.5f, p)
-        if (peaks == null) {
-            p.color = C.SLATE; p.textSize = h / 4; c.drawText("Wellenform wird berechnet …", 8f, mid + h / 10, p)
+        p.color = C.WAVE_BG; c.drawRect(0f, 0f, w, h, p)
+        p.color = C.WAVE_LINE; c.drawRect(0f, mid - 0.5f, w, mid + 0.5f, p)
+        val dl = if (drag == 0 || drag == 1) by else 0L
+        val dr = if (drag == 0 || drag == 2) by else 0L
+        if (drag >= 0) { p.color = C.CELL_A; c.drawRect(x(c0 + dl), 0f, x(c1 + dr), h, p) }
+        val pk = peaks
+        if (pk == null) {
+            p.color = C.SLATE; p.textSize = h / 4; c.drawText("Wellenform wird berechnet …", x(c0) + 8f, mid + h / 10, p)
         } else {
             p.color = C.MAIN
-            val n = peaks.size
+            val n = pk.size
             for (k in 0 until n) {
-                val y = peaks[k].coerceAtMost(1f) * (mid - 2)
+                val f = c0 + k * span / n
+                if (drag == 1 && f < c0 + dl) continue
+                if (drag == 2 && f > c1 + dr) continue
+                val y = pk[k].coerceAtMost(1f) * (mid - 2)
                 if (y < 0.5f) continue
-                val x = k * w / n
-                c.drawRect(x, mid - y, x + max(1f, w / n), mid + y, p)
+                val xx = x(f + if (drag == 0) by else 0L)
+                c.drawRect(xx, mid - y, xx + max(1f, x(span / n)), mid + y, p)
             }
         }
-        sel?.let { s ->
-            p.color = 0x55D9534F
-            c.drawRect(min(s[0], s[1]) * w, 0f, max(s[0], s[1]) * w, h, p)
-        }
-        if (drag >= 0) { // Vorschau: neue Lage des Clips
-            val l = (if (drag == 2) clip[0] else clip[0] + dragBy) * w
-            val r = (if (drag == 1) clip[1] else clip[1] + dragBy) * w
-            p.color = 0x406A3DE8; c.drawRect(l, 0f, r, h, p)
-        }
+        sel?.let { s -> p.color = 0x55D9534F; c.drawRect(min(s[0], s[1]) * w, 0f, max(s[0], s[1]) * w, h, p) }
         p.color = C.RED
-        val x = head * w
-        c.drawRect(x - 1, 0f, x + 1, h, p)
+        val hx = head * w
+        c.drawRect(hx - 1, 0f, hx + 1, h, p)
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility") // Position auch per Schieberegler einstellbar
@@ -1120,35 +1220,71 @@ class TrackView(ctx: Context, private val peaks: FloatArray?, head: Float, priva
         if (width == 0) return true
         val f = (e.x / width).coerceIn(0f, 1f)
         when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; sel = null; drag = -1; postDelayed(longPress, 400) }
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y; sel = null; drag = -1; by = 0; decided = false
+                parent.requestDisallowInterceptTouchEvent(true) // erst selbst entscheiden: ziehen oder scrollen
+                postDelayed(longPress, 450)
+            }
             android.view.MotionEvent.ACTION_MOVE -> {
+                val dx = kotlin.math.abs(e.x - downX); val dy = kotlin.math.abs(e.y - downY)
                 val s = sel
                 if (s != null) { s[1] = f; invalidate() }
-                else if (drag >= 0) { dragBy = f - downX / width; invalidate() }
-                else if (kotlin.math.abs(e.x - downX) > slop) {
-                    removeCallbacks(longPress)
-                    // Clip greifen: Rand = kürzen, Mitte = verschieben
-                    val x0 = downX / width; val edge = 24f / width
+                else if (!decided && dy > slop && dy > dx) { // senkrecht: Seite scrollen lassen
+                    removeCallbacks(longPress); decided = true
+                    parent.requestDisallowInterceptTouchEvent(false)
+                } else if (!decided && dx > slop) {
+                    removeCallbacks(longPress); decided = true
+                    val x0 = downX / width * songLen; val edge = 24f / width * songLen
+                    val wide = c1 - c0 > 4 * edge // Ränder nur bei breiten Clips; sonst (auch daneben) ganzen Clip verschieben
                     drag = when {
-                        trimmable && kotlin.math.abs(x0 - clip[0]) < edge -> 1
-                        trimmable && kotlin.math.abs(x0 - clip[1]) < edge -> 2
-                        x0 >= clip[0] - edge && x0 <= clip[1] + edge -> 0
-                        else -> -1
+                        trimmable && wide && kotlin.math.abs(x0 - c0) < edge -> 1
+                        trimmable && wide && kotlin.math.abs(x0 - c1) < edge -> 2
+                        else -> 0
                     }
-                    if (drag >= 0) parent.requestDisallowInterceptTouchEvent(true)
+                }
+                if (drag >= 0) {
+                    var d = ((e.x - downX) / width * songLen).toLong()
+                    if (bar > 0) d = kotlin.math.round(d.toDouble() / bar).toLong() * bar // Raster rastet auf Takte ein
+                    if (drag != 2) d = max(-c0, d)
+                    by = d; invalidate()
                 }
             }
             android.view.MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
                 val s = sel
                 when {
-                    s != null -> onSelect(min(s[0], s[1]), max(s[0], s[1]))
-                    drag >= 0 -> { val d = drag; drag = -1; onDrag(d, dragBy) }
-                    else -> onSeek(f)
+                    s != null -> { sel = null; if ((max(s[0], s[1]) - min(s[0], s[1])) * songLen >= RATE / 50) onSelect(min(s[0], s[1]), max(s[0], s[1])) else invalidate() }
+                    drag >= 0 -> { val d = drag; drag = -1; onDrag(d, by) }
+                    !decided -> onSeek(f)
                 }
             }
             android.view.MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); sel = null; drag = -1; invalidate() }
         }
+        return true
+    }
+}
+
+/** Zeitleiste unter den Spuren: Sekunden-Marken, rote Linie, Antippen = Position. */
+class RulerView(ctx: Context, private val len: Long, head: Float, private val onSeek: (Float) -> Unit) : HeadView(ctx, head) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); val sec = len.toDouble() / RATE
+        val step = listOf(1, 2, 5, 10, 15, 30, 60, 120, 300).firstOrNull { sec / it <= w / resources.displayMetrics.density / 60 } ?: 600
+        val minor = step / (if (step >= 10) 5.0 else if (step >= 2) 2.0 else 4.0)
+        p.color = C.SLATE; p.textSize = 10f * resources.displayMetrics.density
+        var s = 0.0
+        while (s <= sec) {
+            val x = (s / sec * w).toFloat(); val major = kotlin.math.abs(s / step - kotlin.math.round(s / step)) < 1e-6
+            c.drawRect(x, 0f, x + 1, if (major) h * 0.45f else h * 0.22f, p)
+            if (major) c.drawText("%d:%02d".format((s / 60).toInt(), kotlin.math.round(s % 60).toInt()), x + 3, h - 3, p)
+            s += minor
+        }
+        p.color = C.RED; c.drawRect(head * w - 1, 0f, head * w + 1, h, p)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.actionMasked == android.view.MotionEvent.ACTION_UP && width > 0) onSeek((e.x / width).coerceIn(0f, 1f))
         return true
     }
 }

@@ -215,7 +215,7 @@ fun exportWav(song: Song, dir: File, out: OutputStream) = Mixer(song, dir).use {
 }
 
 /** Wellenform von Spur i auf der Zeitachse des ganzen Songs (0..len), Werte 0..1; auch stumme Spuren. */
-fun trackPeaks(song: Song, dir: File, i: Int, len: Long, buckets: Int): FloatArray {
+fun trackPeaks(song: Song, dir: File, i: Int, from: Long, len: Long, buckets: Int): FloatArray {
     val res = FloatArray(buckets)
     if (len <= 0) return res
     Mixer(song, dir, only = i).use { m ->
@@ -224,7 +224,7 @@ fun trackPeaks(song: Song, dir: File, i: Int, len: Long, buckets: Int): FloatArr
         var p = 0L
         while (p < len) {
             val c = min(n.toLong(), len - p).toInt()
-            m.render(p, f, c)
+            m.render(from + p, f, c)
             for (k in 0 until c) {
                 val v = max(abs(f[2 * k]), abs(f[2 * k + 1]))
                 val b = ((p + k) * buckets / len).toInt().coerceAtMost(buckets - 1)

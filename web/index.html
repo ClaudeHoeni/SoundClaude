@@ -5,27 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SoundClaude</title>
 <style>
-  :root { --main: #6A3DE8; --dark: #4E25C4; --green: #2E9E5B; --red: #D9534F; --slate: #607D8B; --text: #263238; --a: #E3DCF7; --b: #F2EFFA; }
+  :root { --main: #6A3DE8; --dark: #4E25C4; --green: #2E9E5B; --red: #D9534F; --slate: #607D8B; --text: #263238; --a: #E3DCF7; --b: #F2EFFA;
+    --btn: #607D8B; --bg1: #F0EBFD; --bg2: #F8F7FB; --card: #fff; --side: rgba(255,255,255,.5); --wave-bg: #E9E7F0; --wave-line: #B7AEDB; --input: #fff; color-scheme: light; }
+  :root[data-theme=dark] { --btn: #3E4C55; --main: #8B67F0; --dark: #6A3DE8; --slate: #8FA4AE; --text: #E6E3F0; --a: #3A2F5E; --b: #2B2540;
+    --bg1: #16131F; --bg2: #1C1828; --card: #25202F; --side: rgba(255,255,255,.04); --wave-bg: #1E1A28; --wave-line: #4A4166; --input: #1E1A28; color-scheme: dark; }
+  dialog, input, textarea, select { background: var(--card); color: var(--text); }
+  input[type=text], input[type=password], input[type=url], textarea, select { background: var(--input); border: 1px solid var(--wave-line); border-radius: 8px; }
+  .thead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .thead b { cursor: pointer; margin: 0; }
+  button.fold { background: transparent; color: var(--slate); padding: 2px 6px; font-size: 16px; }
+  .tnote { font-size: 13px; color: var(--slate); font-style: italic; margin: 2px 0 4px 30px; }
+  .rulerbox { padding: 0 11px; } canvas.ruler { width: 100%; height: 26px; display: block; cursor: pointer; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, sans-serif; color: var(--text); background: linear-gradient(#F0EBFD, #F8F7FB) fixed; }
+  body { margin: 0; font-family: system-ui, sans-serif; color: var(--text); background: linear-gradient(var(--bg1), var(--bg2)) fixed; }
   header { background: var(--main); color: #fff; display: flex; align-items: center; padding: 10px 16px; position: sticky; top: 0; z-index: 5; }
   header h1 { font-size: 20px; margin: 0; flex: 1; }
   main { padding: 12px 14px 40px; }
   .cols { display: flex; gap: 18px; max-width: 1500px; margin: 0 auto; align-items: flex-start; }
   .mainc { flex: 1; min-width: 0; max-width: 950px; }
   aside { width: 400px; flex: none; position: sticky; top: 70px; max-height: calc(100vh - 80px); overflow: auto; }
-  details.side { background: rgba(255,255,255,.5); border-radius: 14px; padding: 4px 8px; margin-bottom: 10px; }
+  details.side { background: var(--side); border-radius: 14px; padding: 4px 8px; margin-bottom: 10px; }
   details.side > summary { font-size: 15px; color: var(--slate); text-transform: uppercase; letter-spacing: .05em; padding: 8px 2px; }
   @media (max-width: 1000px) { .cols { flex-direction: column; } aside { width: auto; position: static; max-height: none; } .mainc { max-width: none; } }
   #version { position: fixed; right: 8px; bottom: 4px; font-size: 11px; color: var(--slate); opacity: .7; pointer-events: none; }
-  button { font: inherit; border: 0; border-radius: 12px; padding: 10px 12px; color: #fff; background: var(--slate); cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+  button { font: inherit; border: 0; border-radius: 12px; padding: 10px 12px; color: #fff; background: var(--btn); cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
   button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
   button.green { background: var(--green); } button.red { background: var(--red); } button.main { background: var(--main); }
   header button { background: rgba(255,255,255,.18); box-shadow: none; }
   .row { display: flex; gap: 6px; margin: 6px 0; } .row > * { flex: 1; }
   h2 { font-size: 22px; margin: 8px 0; cursor: pointer; }
   h3 { color: var(--slate); font-size: 15px; margin: 20px 0 6px; text-transform: uppercase; letter-spacing: .05em; }
-  .card { background: #fff; border-radius: 14px; padding: 10px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .card { background: var(--card); border-radius: 14px; padding: 10px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
   .card.muted { opacity: .55; }
   .card b { display: block; margin-bottom: 4px; }
   canvas.wave { width: 100%; height: 64px; display: block; border-radius: 6px; touch-action: pan-y; cursor: text; }
@@ -41,13 +50,14 @@
   .head { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--red); display: none; pointer-events: none; }
   .menu { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
   .menu[hidden] { display: none; }
-  .drop { border: 2px dashed #B7AEDB; border-radius: 14px; padding: 10px; }
-  .drop.over, .over { background: #E3DCF7; }
-  .chip { display: flex; align-items: center; gap: 6px; background: #fff; border-radius: 10px; padding: 6px 8px; margin: 5px 0; cursor: grab; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .drop { border: 2px dashed var(--wave-line); border-radius: 14px; padding: 10px; }
+  .drop.over, .over { background: var(--a); }
+  .chip { display: flex; align-items: center; gap: 6px; background: var(--card); border-radius: 10px; padding: 6px 8px; margin: 5px 0; cursor: grab; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
   .chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   details { margin: 6px 0; } summary { cursor: pointer; font-weight: 600; padding: 6px 2px; }
   select { font: inherit; padding: 6px; }
-  .tag { background: #E3DCF7; color: #4E25C4; border-radius: 8px; padding: 1px 6px; margin-left: 5px; font-size: 11px; }
+  .tag { background: var(--a); color: var(--main); border-radius: 8px; padding: 1px 6px; margin-left: 5px; font-size: 11px; }
+  small.dur { color: var(--slate); font-variant-numeric: tabular-nums; flex: none; font-size: 12px; }
   button.mini { padding: 4px 10px; box-shadow: none; flex: none; }
   #status { font-size: 13px; opacity: .85; margin-right: 10px; }
   label.f { display: block; margin-top: 10px; }
@@ -57,6 +67,12 @@
 <body>
 <header><h1>SoundClaude</h1><span id="status"></span><button id="metro">♩ Metronom: aus</button></header>
 <main id="app"></main>
+<script>
+  // Farbschema vor dem ersten Zeichnen setzen (kein Aufblitzen): System, Hell oder Dunkel
+  function applyTheme() { let t = 'system'; try { t = JSON.parse(localStorage.getItem('sc.theme')) || 'system'; } catch {}
+    document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t; }
+  applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+</script>
 <script>if (location.protocol === 'http:' && location.hostname !== '127.0.0.1') location.replace('https:' + location.href.slice(5)); // App-Passwort nie unverschlüsselt</script>
 <script type="module" src="app.js"></script>
 </body>
