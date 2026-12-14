@@ -97,7 +97,39 @@ def kenney(cfg):
             print('WARNUNG Kenney', k['page'], e, file=sys.stderr)
 
 
-# ---------- 3. Eigenproduktion ----------
+# ---------- 3. ZIP-Pakete (Audio Tools: Ordner OneShots, Loops, Fx_Wet) ----------
+def zips(cfg):
+    for z in cfg.get('zips', []):
+        try:
+            path = WORK / (z['prefix'] + '.zip')
+            if not path.exists():
+                req = urllib.request.Request(z['url'], headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=600) as r, path.open('wb') as f:
+                    while chunk := r.read(1 << 20):
+                        f.write(chunk)
+            with zipfile.ZipFile(path) as zf:
+                for name in sorted(zf.namelist()):
+                    if not name.lower().endswith('.wav'):
+                        continue
+                    low = name.lower()
+                    stem = pathlib.Path(name).stem.replace('_', ' ')
+                    if 'fx_wet' in low or 'fx wet' in low:
+                        cat, maxsec, label = ('Ambient' if 'murmur' in low else 'Loops'), 30, f"{z['prefix']} {stem} (Effekt)"
+                    elif '/loops/' in low or low.startswith('loops/'):
+                        cat, maxsec, label = 'Loops', 30, f"{z['prefix']} {stem}"
+                    elif 'demo' in low:
+                        continue  # Website-Demos sind keine Bausteine
+                    else:
+                        cat, maxsec, label = z['oneshots'], 12, f"{z['prefix']} {stem}"
+                    f = WORK / 'z.wav'
+                    f.write_bytes(zf.read(name))
+                    to_mp3(f, cat, label, z['license'], maxsec)
+            path.unlink()  # Platz sparen
+        except Exception as e:  # eine fehlende Quelle soll den Rest nicht verhindern
+            print('WARNUNG ZIP', z['url'], e, file=sys.stderr)
+
+
+# ---------- 4. Eigenproduktion ----------
 rng = np.random.default_rng(7)
 t_ = lambda sec: np.arange(int(sec * R)) / R
 def lp(x, f):
@@ -236,6 +268,7 @@ def main():
     WORK.mkdir(exist_ok=True); OUT.mkdir(exist_ok=True)
     kits = git_sources(cfg)
     kenney(cfg)
+    zips(cfg)
     generated(kits)
     lines = ['SoundClaude-Bibliothek – Herkunft und Lizenzen', '', 'Alle Sounds: CC0 oder Public Domain (frei verwendbar, auch kommerziell, ohne Namensnennung).', '']
     lines += [f'{f}\t{lic}' for f, lic in sorted(credits)]
