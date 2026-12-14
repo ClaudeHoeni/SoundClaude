@@ -113,6 +113,7 @@ class MainActivity : Activity() {
         alongBtn = button3d("", C.SLATE) { prefs().edit().putBoolean("playAlong", !playAlong()).apply(); refresh() }
         add(alongBtn)
         add(hint("Ohne Kopfhörer aus lassen: Sonst nimmt das Mikrofon den Song aus dem Lautsprecher mit auf."), 4)
+        add(button3d("☁  Nextcloud-Abgleich einrichten", C.SLATE) { cloudDialog() })
         add(button3d("App-Update-Token  ·  v${BuildConfig.VERSION_NAME}", C.SLATE) { tokenDialog() })
 
         setContentView(ScrollView(this).apply {
@@ -125,6 +126,64 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() { stopAll(); super.onDestroy() }
+
+    // --- Abgleich mit Nextcloud (gleiche Daten nutzt die Web-Version) ---
+    @Volatile private var syncing = false
+
+    private fun sync(): Sync? {
+        val p = prefs()
+        val server = p.getString("ncServer", "") ?: ""
+        if (server.isEmpty()) return null
+        // shortcut: App-Passwort liegt unverschlüsselt in den App-Einstellungen (nur diese App kommt dran)
+        return Sync(songsRoot(), Nextcloud(server, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!))
+    }
+
+    private fun runSync(loud: Boolean = false) {
+        val s = sync() ?: return
+        if (syncing || busy()) return
+        syncing = true
+        if (loud) toast("Gleiche mit Nextcloud ab …")
+        save()
+        thread {
+            try {
+                val changed = s.run()
+                runOnUiThread {
+                    val id = dir.name
+                    if (id in changed) { // aktueller Song kam neu aus der Cloud
+                        val next = if (File(dir, "song.json").exists()) id
+                            else (songsRoot().listFiles() ?: arrayOf()).firstOrNull { File(it, "song.json").exists() }?.name
+                        openSong(next); refresh()
+                    }
+                    if (loud || changed.isNotEmpty()) toast("Abgleich fertig" + if (changed.isNotEmpty()) " · ${changed.size} Song(s) aktualisiert" else "")
+                }
+            } catch (e: Exception) { if (loud) toast("Abgleich: ${e.message}") }
+            syncing = false
+        }
+    }
+
+    override fun onStart() { super.onStart(); runSync() }
+    override fun onStop() { super.onStop(); runSync() }
+
+    private fun cloudDialog() {
+        val p = prefs()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        box.addView(hint("Songs werden im Nextcloud-Ordner „SoundClaude“ abgelegt und beim Öffnen und Schließen der App abgeglichen. Die Web-Version nutzt denselben Ordner.\n\nApp-Passwort anlegen: Nextcloud → Einstellungen → Sicherheit → „Neues App-Passwort erstellen“."))
+        fun field(h: String, v: String, pass: Boolean = false) = EditText(this).apply {
+            hint = h; setText(v); if (pass) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            box.addView(this)
+        }
+        val server = field("Adresse, z. B. https://cloud.example.de", p.getString("ncServer", "") ?: "")
+        val user = field("Benutzername", p.getString("ncUser", "") ?: "")
+        val pass = field("App-Passwort", p.getString("ncPass", "") ?: "", true)
+        AlertDialog.Builder(this).setTitle("Nextcloud-Abgleich").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Speichern & abgleichen") { _, _ ->
+                p.edit().putString("ncServer", server.text.toString().trim().let { if (it.isEmpty() || it.startsWith("http")) it else "https://$it" })
+                    .putString("ncUser", user.text.toString().trim()).putString("ncPass", pass.text.toString().trim()).apply()
+                runSync(loud = true)
+            }
+            .setNeutralButton("Abgleich aus") { _, _ -> p.edit().remove("ncServer").apply() }
+            .setNegativeButton("Abbrechen", null).show()
+    }
 
     // --- Metronom-Schalter oben rechts ---
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
@@ -155,13 +214,22 @@ class MainActivity : Activity() {
         peakCache.clear()
         undo.clear()
         seekPos = 0
+        lastContent = content()
         // Rückgängig-Stapel ist jetzt leer -> nicht mehr benutzte Aufnahmen aufräumen
         val used = song.tracks.map { it.file }.toSet()
         dir.listFiles()?.filter { it.name.endsWith(".pcm") && it.name !in used }?.forEach { it.delete() }
         save()
     }
 
-    private fun save() = File(dir, "song.json").writeText(song.toJson().toString())
+    private var lastContent = ""
+    private fun content() = song.toJson().apply { remove("rev") }.toString()
+
+    /** Speichern; rev nur bei echter Änderung erhöhen, sonst würde jeder Abgleich alles hochladen. */
+    private fun save() {
+        val c = content()
+        if (c != lastContent) { song.rev = System.currentTimeMillis(); lastContent = c }
+        File(dir, "song.json").writeText(song.toJson().toString())
+    }
 
     private fun songLen() = Mixer(song, dir).use { it.length() }
     private var songLength = 0L // in refresh() aktualisiert, damit die Zeitanzeige nicht ständig Dateien öffnet
@@ -633,6 +701,7 @@ class MainActivity : Activity() {
             .setNeutralButton("Diesen löschen") { _, _ ->
                 confirm("Song „${song.name}“ mit allen Aufnahmen löschen?") {
                     dir.deleteRecursively()
+                    sync()?.markDeleted(dir.name)
                     val next = (songsRoot().listFiles() ?: arrayOf()).firstOrNull { File(it, "song.json").exists() }
                     openSong(next?.name); refresh()
                 }

@@ -41,11 +41,12 @@ class Track(var name: String) {
 
 class Song(var name: String) {
     var bpm = 100
+    var rev = 0L // Zeitpunkt der letzten Änderung (ms), für den Abgleich
     val tracks = List(TRACKS) { Track("Spur ${it + 1}") }
 
     fun stepFrames() = RATE * 60.0 / bpm / 4
 
-    fun toJson(): JSONObject = JSONObject().put("name", name).put("bpm", bpm).put("tracks", JSONArray(tracks.map { t ->
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("bpm", bpm).put("rev", rev).put("tracks", JSONArray(tracks.map { t ->
         JSONObject().put("name", t.name).put("kind", t.kind.name).put("vol", t.vol.toDouble()).put("pan", t.pan.toDouble())
             .put("mute", t.mute).put("start", t.start).put("cutStart", t.cutStart).put("cutEnd", t.cutEnd)
             .put("startBar", t.startBar).put("bars", t.bars)
@@ -57,6 +58,7 @@ class Song(var name: String) {
     companion object {
         fun fromJson(o: JSONObject) = Song(o.optString("name", "Song")).apply {
             bpm = o.optInt("bpm", 100)
+            rev = o.optLong("rev")
             val a = o.optJSONArray("tracks") ?: JSONArray()
             for (i in 0 until minOf(a.length(), tracks.size)) {
                 val j = a.getJSONObject(i)
