@@ -55,7 +55,7 @@ class Track(var name: String) {
     val holes = ArrayList<LongArray>() // gelöschte (still gemachte) Bereiche [von, bis) in Song-Frames
     val gains = ArrayList<DoubleArray>() // Bereiche lauter/leiser: [von, bis, Faktor] oder [von, bis, Faktor am Anfang, Faktor am Ende] (Verlauf)
     val eqs = ArrayList<DoubleArray>()   // Bereiche Klang: [von, bis, Tiefen dB, Höhen dB]
-    val echoes = ArrayList<DoubleArray>() // Echo nur im Bereich: [von, bis, Stärke]
+    val fxr = ArrayList<DoubleArray>()   // Effekt nur im Bereich: [von, bis, Art (FX_NAMES), Stärke 0–1]
     var repeat = 1        // Audio: Loop – Clip so oft hintereinander
     var collapsed = false // in der Liste eingeklappt
     var fadeIn = 0L       // Einblenden am Anfang, in Frames
@@ -98,7 +98,7 @@ class Track(var name: String) {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
         file = ""; instr = 0; echo = 0f; hall = 0f
-        holes.clear(); gains.clear(); eqs.clear(); echoes.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear(); tone = ToneCfg(); sample = ""; sampleName = ""; sampleRoot = 0.0
+        holes.clear(); gains.clear(); eqs.clear(); fxr.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear(); tone = ToneCfg(); sample = ""; sampleName = ""; sampleRoot = 0.0
         steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
@@ -121,7 +121,7 @@ class Song(var name: String) {
             .put("sample", t.sample).put("sampleName", t.sampleName).put("sampleRoot", t.sampleRoot)
             .put("gains", JSONArray(t.gains.map { JSONArray(listOf(it[0].toLong(), it[1].toLong()) + it.drop(2)) }))
             .put("eqs", JSONArray(t.eqs.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2], it[3])) }))
-            .put("echoes", JSONArray(t.echoes.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2])) }))
+            .put("fxr", JSONArray(t.fxr.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2].toInt(), it[3])) }))
             .put("steps", JSONArray(t.steps.map { r -> r.joinToString("") { if (it) "x" else "." } }))
     }))
 
@@ -148,7 +148,7 @@ class Song(var name: String) {
                     sample = j.optString("sample"); sampleName = j.optString("sampleName"); sampleRoot = j.optDouble("sampleRoot", 0.0)
                     j.optJSONArray("clips")?.let { c -> for (k in 0 until c.length()) clips += Clip.fromJson(c.getJSONObject(k)) }
                     j.optJSONArray("gains")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { a -> gains += DoubleArray(a.length()) { a.getDouble(it) } } }
-                    j.optJSONArray("echoes")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { a -> if (a.length() >= 3) echoes += DoubleArray(3) { a.getDouble(it) } } }
+                    j.optJSONArray("fxr")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { a -> if (a.length() >= 4) fxr += DoubleArray(4) { a.getDouble(it) } } }
                     j.optJSONArray("eqs")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { a -> if (a.length() >= 4) eqs += DoubleArray(4) { a.getDouble(it) } } }
                     instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()
                     val s = j.optJSONArray("steps")

@@ -5,7 +5,7 @@ export const DRUM_NAMES = ['Bassdrum', 'Snare', 'Hi-Hat zu', 'Hi-Hat auf', 'Klat
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], eqs: [], echoes: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], eqs: [], fxr: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -14,7 +14,7 @@ export function parseSong(text) {
   s.bpm = o.bpm || 100; s.rev = o.rev || 0;
   (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
     const t = Object.assign(s.tracks[i], j);
-    t.holes = j.holes || []; t.gains = j.gains || []; t.eqs = j.eqs || []; t.echoes = j.echoes || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
+    t.holes = j.holes || []; t.gains = j.gains || []; t.eqs = j.eqs || []; t.fxr = j.fxr || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
     const len = Math.min(MAX_PAT, Math.max(1, Math.ceil(Math.max(0, ...(j.steps || []).map(x => x.length)) / STEPS))) * STEPS; // mehrtaktige Muster
     t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(len, '.').slice(0, len));
     if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
@@ -241,18 +241,41 @@ export class Mixer {
     }
     s.at = to; this.eqState.set(key, s);
   }
-  /** Echo nur für [a, b, Stärke]: was im Bereich klingt, wiederholt sich (3 Sechzehntel, Rückkopplung 0,45) und klingt danach aus. */
-  rangeEcho(i, n, [a0, b0, amt], pos, tmp, frames) {
-    const D = Math.max(2, Math.floor(3 * stepFrames(this.song))), tail = 14 * D;
-    const from = Math.max(pos, a0), to = Math.min(pos + frames, b0 + tail); if (from >= to) return;
-    this.echoState ||= new Map(); const key = i + '|' + n; let s = this.echoState.get(key);
-    if (!s || s.at !== from) s = { buf: new Float32Array(2 * D), p: 0 }; // nach einem Sprung neu
+  /**
+   * Effekt nur im Bereich [a, b, Art, Stärke 0–1]. Arten (FX_NAMES): 1 Echo, 2 Hall, 3 Telefon/Radio, 4 Verzerrung, 5 Roboter (Bitcrusher), 6 Tremolo.
+   * Weicher Rand (10 ms); Echo und Hall klingen nach dem Bereich natürlich aus; Filter laufen vorher an. Gleiche Rechnung wie Mixer.kt.
+   */
+  rangeFx(i, n, [a0, b0, type, amt], pos, tmp, frames) {
+    const D = Math.max(2, Math.floor(3 * stepFrames(this.song)));
+    const tail = type === 1 ? 14 * D : type === 2 ? 2 * RATE : 0, pre = type === 3 ? 2048 : 0;
+    const from = Math.max(pos, a0 - pre), to = Math.min(pos + frames, b0 + tail + 441); if (from >= to) return;
+    this.fxState ||= new Map(); const key = i + '|' + n; let s = this.fxState.get(key);
+    if (!s || s.at !== from) s = { buf: new Float32Array(2 * D), p: 0, combs: [1116, 1188, 1277, 1356].map(m => new Float32Array(m)), ci: [0, 0, 0, 0],
+      aps: [556, 441].map(m => new Float32Array(m)), ai: [0, 0], lp: [0, 0], hp: [0, 0], hold: [0, 0] }; // nach einem Sprung neu
+    const kLp = 1 - Math.exp(-2 * Math.PI * 3400 / RATE), kHp = 1 - Math.exp(-2 * Math.PI * 300 / RATE), drive = 1 + amt * 12;
+    const step = 1 + Math.round(amt * 10), levels = 2 ** Math.round(8 - amt * 5);
     for (let x = from; x < to; x++) {
-      const inside = x < b0 ? Math.min(1, (x - a0) / 441, (b0 - x) / 441) : 0; // weicher Rand
-      for (let c = 0; c < 2; c++) { const k = 2 * (x - pos) + c, d = s.buf[s.p + c]; s.buf[s.p + c] = tmp[k] * inside + d * 0.45; tmp[k] += d * amt; }
-      s.p = (s.p + 2) % s.buf.length;
+      const w = x < a0 || x >= b0 ? 0 : Math.min(1, (x - a0) / 441, (b0 - x) / 441); // weicher Rand
+      const k0 = 2 * (x - pos);
+      if (type === 1) { // Echo
+        for (let c = 0; c < 2; c++) { const k = k0 + c, d = s.buf[s.p + c]; s.buf[s.p + c] = tmp[k] * w + d * 0.45; tmp[k] += d * amt; }
+        s.p = (s.p + 2) % s.buf.length;
+      } else if (type === 2) { // Hall
+        const xin = (tmp[k0] + tmp[k0 + 1]) * 0.5 * w; let y = 0;
+        for (let c = 0; c < 4; c++) { const d = s.combs[c], v = d[s.ci[c]]; d[s.ci[c]] = xin + v * 0.84; s.ci[c] = (s.ci[c] + 1) % d.length; y += v; }
+        y *= 0.25;
+        for (let a = 0; a < 2; a++) { const d = s.aps[a], v = d[s.ai[a]]; d[s.ai[a]] = y + v * 0.5; s.ai[a] = (s.ai[a] + 1) % d.length; y = v - y; }
+        tmp[k0] += y * amt * 1.5; tmp[k0 + 1] += y * amt * 1.5;
+      } else for (let c = 0; c < 2; c++) {
+        const k = k0 + c, v = tmp[k]; let y = v;
+        if (type === 3) { s.lp[c] += (v - s.lp[c]) * kLp; s.hp[c] += (s.lp[c] - s.hp[c]) * kHp; y = (s.lp[c] - s.hp[c]) * (1 + amt * 1.5); } // Telefon: nur Mitten
+        else if (type === 4) y = Math.tanh(v * drive) / Math.tanh(0.3 * drive) * 0.3; // Verzerrung; bei üblicher Lautstärke (0,3) gleich laut
+        else if (type === 5) { if ((x - a0) % step === 0) s.hold[c] = Math.round(v * levels) / levels; y = s.hold[c]; } // Roboter: grob abgetastet
+        else if (type === 6) y = v * (1 - amt * 0.5 * (1 + Math.sin(2 * Math.PI * 6 * x / RATE))); // Tremolo: 6 Hz
+        if (w) tmp[k] = v + (y - v) * w;
+      }
     }
-    s.at = to; this.echoState.set(key, s);
+    s.at = to; this.fxState.set(key, s);
   }
   span(i) {
     const t = this.song.tracks[i];
@@ -296,7 +319,7 @@ export class Mixer {
         for (let x = a; x < b; x++) { const g = g1 === undefined ? g0 : g0 + (g1 - g0) * (x - a0) / Math.max(1, b0 - a0); tmp[2 * (x - pos)] *= g; tmp[2 * (x - pos) + 1] *= g; }
       }
       (t.eqs || []).forEach((q, n) => this.eq(i, n, q, pos, tmp, frames)); // Höhen/Tiefen im Bereich
-      (t.echoes || []).forEach((q, n) => this.rangeEcho(i, n, q, pos, tmp, frames)); // Echo nur im Bereich
+      (t.fxr || []).forEach((q, n) => this.rangeFx(i, n, q, pos, tmp, frames)); // Effekt nur im Bereich
       if (t.fadeIn > 0 || t.fadeOut > 0) { const [s, e] = this.span(i);
         for (let k = 0; k < frames; k++) { const x = pos + k; let g = 1;
           if (t.fadeIn > 0 && x < s + t.fadeIn) g = Math.max(0, Math.min(1, (x - s) / t.fadeIn));
@@ -337,6 +360,8 @@ export class Mixer {
     }
   }
 }
+/** Effekte für „Effekt nur in diesem Bereich“ (Index = Art). */
+export const FX_NAMES = [null, '🔁 Echo', '🏛 Hall (Raumklang)', '📞 Telefon / altes Radio', '🎸 Verzerrung', '🤖 Roboter', '〰 Tremolo (Wabern)'];
 export const TARGET_RMS = 0.15; // etwa -16 dBFS
 /** Weicher Begrenzer: bis 0,8 unverändert, darüber sanft gegen 1. */
 export function softLimit(x) { const a = Math.abs(x); return a <= 0.8 ? x : Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)); }
@@ -800,7 +825,7 @@ export function arrange(song, loopLen) {
     const t = out.tracks[i]; let role = roleOf(t);
     if (role === 'harmony' && !roles.has('lead') && !roles.has('texture')) role = 'lead'; // nur Melodien: eine davon führt
     const plays = s => s.roles.includes(role) || (s.name === 'Intro' && roles.size === 1); // einzige Rolle: immer
-    t.holes = []; t.gains = []; t.eqs = []; t.echoes = []; t.fadeIn = 0; t.fadeOut = 0;
+    t.holes = []; t.gains = []; t.eqs = []; t.fxr = []; t.fadeIn = 0; t.fadeOut = 0;
     if (t.kind === 'AUDIO' && t.clips?.length) { // Spur mit Clips: so lassen, nur hinter das Intro
       const d = F(4) - Math.min(t.start, ...t.clips.map(c => c.start)); t.start += d; t.clips.forEach(c => { c.start += d; }); continue;
     }

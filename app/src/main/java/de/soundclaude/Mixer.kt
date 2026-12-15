@@ -92,7 +92,7 @@ class Mixer(private val song: Song, private val dir: File, skip: Int = -1, priva
                 }
             }
             t.eqs.forEachIndexed { n, q -> eq(i, n, q, pos, frames) } // Höhen/Tiefen im Bereich
-            t.echoes.forEachIndexed { n, q -> rangeEcho(i, n, q, pos, frames) } // Echo nur im Bereich
+            t.fxr.forEachIndexed { n, q -> rangeFx(i, n, q, pos, frames) } // Effekt nur im Bereich
             if (t.fadeIn > 0 || t.fadeOut > 0) fade(i, t, pos, frames)
             if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
             val l = t.vol * min(1f, 1 - t.pan)
@@ -125,20 +125,47 @@ class Mixer(private val song: Song, private val dir: File, skip: Int = -1, priva
         s.at = to; eqState["$i|$n"] = s
     }
 
-    private class EchoState(d: Int) { var at = -1L; val buf = FloatArray(2 * d); var p = 0 }
-    private val echoState = HashMap<String, EchoState>()
+    private class FxState(d: Int) {
+        var at = -1L; val buf = FloatArray(2 * d); var p = 0
+        val combs = intArrayOf(1116, 1188, 1277, 1356).map { FloatArray(it) }; val ci = IntArray(4)
+        val aps = intArrayOf(556, 441).map { FloatArray(it) }; val ai = IntArray(2)
+        val lp = DoubleArray(2); val hp = DoubleArray(2); val hold = FloatArray(2)
+    }
+    private val fxState = HashMap<String, FxState>()
 
-    /** Echo nur für [a, b, Stärke]: Bereich wiederholt sich (3 Sechzehntel, Rückkopplung 0,45) und klingt danach aus (wie engine.js). */
-    private fun rangeEcho(i: Int, n: Int, q: DoubleArray, pos: Long, frames: Int) {
-        val d = max(2, (3 * song.stepFrames()).toInt()); val a0 = q[0].toLong(); val b0 = q[1].toLong(); val amt = q[2].toFloat()
-        val from = max(pos, a0); val to = min(pos + frames, b0 + 14L * d); if (from >= to) return
-        var s = echoState["$i|$n"]; if (s == null || s.at != from) s = EchoState(d)
+    /** Effekt nur im Bereich [a, b, Art, Stärke]: 1 Echo, 2 Hall, 3 Telefon, 4 Verzerrung, 5 Roboter, 6 Tremolo (wie engine.js). */
+    private fun rangeFx(i: Int, n: Int, q: DoubleArray, pos: Long, frames: Int) {
+        val d = max(2, (3 * song.stepFrames()).toInt()); val a0 = q[0].toLong(); val b0 = q[1].toLong(); val type = q[2].toInt(); val amt = q[3]
+        val tail = when (type) { 1 -> 14L * d; 2 -> 2L * RATE; else -> 0L }; val pre = if (type == 3) 2048 else 0
+        val from = max(pos, a0 - pre); val to = min(pos + frames, b0 + tail + 441); if (from >= to) return
+        var s = fxState["$i|$n"]; if (s == null || s.at != from) s = FxState(d) // nach einem Sprung neu
+        val kLp = 1 - kotlin.math.exp(-2 * Math.PI * 3400 / RATE); val kHp = 1 - kotlin.math.exp(-2 * Math.PI * 300 / RATE)
+        val drive = 1 + amt * 12; val step = 1 + Math.round(amt * 10).toInt(); val levels = Math.pow(2.0, Math.round(8 - amt * 5).toDouble())
         for (x in from until to) {
-            val inside = if (x < b0) minOf(1f, (x - a0) / 441f, (b0 - x) / 441f) else 0f // weicher Rand
-            for (c in 0..1) { val k = (2 * (x - pos)).toInt() + c; val e = s.buf[s.p + c]; s.buf[s.p + c] = tmp[k] * inside + e * 0.45f; tmp[k] += e * amt }
-            s.p = (s.p + 2) % s.buf.size
+            val w = if (x < a0 || x >= b0) 0.0 else minOf(1.0, (x - a0) / 441.0, (b0 - x) / 441.0) // weicher Rand
+            val k0 = (2 * (x - pos)).toInt()
+            when (type) {
+                1 -> { for (c in 0..1) { val k = k0 + c; val e = s.buf[s.p + c]; s.buf[s.p + c] = (tmp[k] * w + e * 0.45).toFloat(); tmp[k] += (e * amt).toFloat() }
+                    s.p = (s.p + 2) % s.buf.size }
+                2 -> { val xin = (tmp[k0] + tmp[k0 + 1]) * 0.5f * w.toFloat(); var y = 0f
+                    for (c in 0..3) { val b = s.combs[c]; val v = b[s.ci[c]]; b[s.ci[c]] = xin + v * 0.84f; s.ci[c] = (s.ci[c] + 1) % b.size; y += v }
+                    y *= 0.25f
+                    for (a in 0..1) { val b = s.aps[a]; val v = b[s.ai[a]]; b[s.ai[a]] = y + v * 0.5f; s.ai[a] = (s.ai[a] + 1) % b.size; y = v - y }
+                    tmp[k0] += (y * amt * 1.5).toFloat(); tmp[k0 + 1] += (y * amt * 1.5).toFloat() }
+                else -> for (c in 0..1) {
+                    val k = k0 + c; val v = tmp[k].toDouble()
+                    val y = when (type) {
+                        3 -> { s.lp[c] += (v - s.lp[c]) * kLp; s.hp[c] += (s.lp[c] - s.hp[c]) * kHp; (s.lp[c] - s.hp[c]) * (1 + amt * 1.5) } // Telefon: nur Mitten
+                        4 -> kotlin.math.tanh(v * drive) / kotlin.math.tanh(0.3 * drive) * 0.3 // Verzerrung
+                        5 -> { if ((x - a0) % step == 0L) s.hold[c] = (Math.round(v * levels) / levels).toFloat(); s.hold[c].toDouble() } // Roboter
+                        6 -> v * (1 - amt * 0.5 * (1 + kotlin.math.sin(2 * Math.PI * 6 * x / RATE))) // Tremolo 6 Hz
+                        else -> v
+                    }
+                    if (w > 0) tmp[k] = (v + (y - v) * w).toFloat()
+                }
+            }
         }
-        s.at = to; echoState["$i|$n"] = s
+        s.at = to; fxState["$i|$n"] = s
     }
 
     private fun fade(i: Int, t: Track, pos: Long, frames: Int) {
@@ -408,3 +435,6 @@ const val TARGET_RMS = 0.15f // etwa -16 dBFS – laut wie übliche Musik, mit L
 
 /** Weicher Begrenzer: bis 0,8 unverändert, darüber sanft gegen 1 – nie Übersteuern. */
 fun softLimit(x: Float): Float { val a = abs(x); return if (a <= 0.8f) x else Math.copySign(0.8f + 0.2f * kotlin.math.tanh((a - 0.8f) / 0.2f), x) }
+
+/** Effekte für „Effekt nur in diesem Bereich“ (Index = Art), wie engine.js. */
+val FX_NAMES = listOf("", "🔁 Echo", "🏛 Hall (Raumklang)", "📞 Telefon / altes Radio", "🎸 Verzerrung", "🤖 Roboter", "〰 Tremolo (Wabern)")

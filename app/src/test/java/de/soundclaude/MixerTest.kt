@@ -294,11 +294,18 @@ class MixerTest {
         val s = Song("e").apply { bpm = 100 }
         val d = (3 * s.stepFrames()).toInt()
         File(dir, "klick.pcm").outputStream().use { o -> for (k in 0 until 4 * RATE) { val v = if (k in RATE until RATE + 100) 16384 else 0; o.write(v and 0xFF); o.write(v shr 8 and 0xFF) } }
-        s.tracks[0].apply { kind = Kind.AUDIO; file = "klick.pcm"; vol = 1f; echoes += doubleArrayOf(RATE - 1000.0, RATE + 2000.0, 0.5) }
+        s.tracks[0].apply { kind = Kind.AUDIO; file = "klick.pcm"; vol = 1f; fxr += doubleArrayOf(RATE - 1000.0, RATE + 2000.0, 1.0, 0.5) }
         val n = RATE + 50 + 2 * d + 10; val out = FloatArray(2 * n)
         Mixer(s, dir).use { m -> var p = 0; while (p < n) { val c = minOf(4096, n - p); val b = FloatArray(2 * c); m.render(p.toLong(), b, c); System.arraycopy(b, 0, out, 2 * p, 2 * c); p += c } }
         assertEquals(0.25f, out[2 * (RATE + 50 + d)], 0.01f)
         assertEquals(0.1125f, out[2 * (RATE + 50 + 2 * d)], 0.01f)
-        assertEquals(1, Song.fromJson(s.toJson()).tracks[0].echoes.size)
+        assertEquals(1, Song.fromJson(s.toJson()).tracks[0].fxr.size)
+        // alle Effekte: wirken im Bereich, davor nichts, keine ungültigen Werte
+        for (type in 2..6) {
+            val t = Song("f").apply { bpm = 100 }; t.tracks[0].apply { kind = Kind.AUDIO; file = "klick.pcm"; vol = 1f; fxr += doubleArrayOf(0.5 * RATE, 2.0 * RATE, type.toDouble(), 0.8) }
+            val o = FloatArray(2 * 3 * RATE); Mixer(t, dir).use { m -> var p = 0; while (p < 3 * RATE) { val c = minOf(4096, 3 * RATE - p); val b = FloatArray(2 * c); m.render(p.toLong(), b, c); System.arraycopy(b, 0, o, 2 * p, 2 * c); p += c } }
+            assertTrue("$type", o.none { it.isNaN() })
+            assertEquals(0f, o[2 * (RATE / 4)], 0f)
+        }
     }
 }

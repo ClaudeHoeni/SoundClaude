@@ -791,22 +791,56 @@ class MainActivity : Activity() {
         items += "🔊  Lauter (+3 dB)" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 1.4125) } }
         items += "🔉  Leiser (−3 dB)" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 0.7079) } }
         items += "🎚  Bereich bearbeiten (Lautstärke, Höhen, Tiefen) …" to { rangeDialog(i, a, b) }
-        items += "🔁  Echo nur in diesem Bereich …" to {
-            val lv = doubleArrayOf(0.3, 0.5, 0.8)
-            AlertDialog.Builder(this).setTitle("🔁 Echo im Bereich").setItems(arrayOf("leicht (30 %)", "mittel (50 %)", "stark (80 %)")) { _, w ->
-                change { tr.echoes += doubleArrayOf(a.toDouble(), b.toDouble(), lv[w]) } }.show().lined()
+        items += "✨  Effekt nur in diesem Bereich …" to { fxDialog(i, a, b) }
+        if (audio) items += "⏪  Rückwärts abspielen (Bereich umdrehen)" to { // umgedreht als Clip an dieselbe Stelle, Original dort still
+            val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f; echo = 0f; hall = 0f; fadeIn = 0; fadeOut = 0 } }
+            thread {
+                val n = (b - a).toInt(); val out = FloatArray(2 * n)
+                Mixer(s, dir, only = i).use { it.render(a, out, n) }
+                val f = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, f), ShortArray(n) { toPcm16((out[2 * (n - 1 - it)] + out[2 * (n - 1 - it) + 1]) / 2) })
+                runOnUiThread { change { tr.holes += longArrayOf(a, b); tr.clips += Clip(f, a) } }
+            }
         }
         items += "✂  Als Schnipsel speichern (Bibliothek → Eigene) …" to { saveSnippet(i, a, b) }
         items += "↗  Einblenden im Bereich" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 0.0, 1.0) } }
         items += "↘  Ausblenden im Bereich" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 1.0, 0.0) } }
         val inside = { r: DoubleArray -> r[1] > a && r[0] < b }
-        if (tr.gains.any(inside) || tr.eqs.any(inside) || tr.echoes.any(inside))
-            items += "↺  Bearbeitungen im Bereich entfernen" to { change { tr.gains.removeAll(inside); tr.eqs.removeAll(inside); tr.echoes.removeAll(inside) } }
+        if (tr.gains.any(inside) || tr.eqs.any(inside) || tr.fxr.any(inside))
+            items += "↺  Bearbeitungen im Bereich entfernen" to { change { tr.gains.removeAll(inside); tr.eqs.removeAll(inside); tr.fxr.removeAll(inside) } }
         AlertDialog.Builder(this).setTitle("Bereich ${t(a)} – ${t(b)} in Spur ${i + 1}")
             .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
             .setNegativeButton("Abbrechen", null)
             .setOnDismissListener { refresh() } // Markierung entfernen
             .show().lined()
+    }
+
+    /** Effekt für einen Bereich wählen (Echo, Hall, Telefon, Verzerrung, Roboter, Tremolo), Stärke wählen, Probe hören, anwenden. */
+    private fun fxDialog(i: Int, a: Long, b: Long) {
+        var type = 1; var amt = 0.5
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        val strengths = listOf("leicht" to 0.3, "mittel" to 0.5, "stark" to 0.8)
+        lateinit var paint: () -> Unit
+        val fxBtns = (1 until FX_NAMES.size).map { k -> small("", C.SLATE) { type = k; paint() } }
+        val stBtns = strengths.map { (n, v) -> small(n, C.SLATE) { amt = v; paint() } }
+        paint = {
+            fxBtns.forEachIndexed { j, btn -> btn.text = (if (j + 1 == type) "✓ " else "") + FX_NAMES[j + 1] }
+            stBtns.forEachIndexed { j, btn -> btn.text = (if (strengths[j].second == amt) "✓ " else "") + strengths[j].first }
+        }
+        fxBtns.forEach { box.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) }) }
+        box.addView(hint("Stärke:"))
+        box.addView(row(*stBtns.toTypedArray()))
+        paint()
+        val dlg = AlertDialog.Builder(this).setTitle("✨ Effekt ${time(a)} – ${time(b)}").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Anwenden") { _, _ -> change { song.tracks[i].fxr += doubleArrayOf(a.toDouble(), b.toDouble(), type.toDouble(), amt) } }
+            .setNeutralButton("▶ Probe", null).setNegativeButton("Abbrechen", null).show()
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { // Probe: Bereich (+1 s Ausklang) solo, Dialog bleibt offen
+            val s = Song.fromJson(song.toJson()).also { it.tracks[i].fxr += doubleArrayOf(a.toDouble(), b.toDouble(), type.toDouble(), amt) }
+            thread {
+                val n = min(b - a + RATE, 15L * RATE).toInt(); val out = FloatArray(2 * n)
+                Mixer(s, dir, only = i).use { it.render(a, out, n) }
+                playOnce(FloatArray(n) { (out[2 * it] + out[2 * it + 1]) / 2 })
+            }
+        }
     }
 
     /** Bereich gezielt bearbeiten: Lautstärke in dB, Tiefen und Höhen. „▶ Probe“ spielt den Bereich solo (höchstens 15 s). */

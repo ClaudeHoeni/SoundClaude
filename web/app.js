@@ -388,17 +388,36 @@ function selOps(i) {
     ['🔊  Lauter (+3 dB)', () => gain(1.4125)],
     ['🔉  Leiser (−3 dB)', () => gain(0.7079)],
     ['🎚  Bereich bearbeiten (Lautstärke, Höhen, Tiefen) …', () => rangeDialog(i, s)],
-    ['🔁  Echo nur in diesem Bereich …', () => { const d = dialog('🔁 Echo im Bereich', h('div', { class: 'menu' }, [['leicht', 0.3], ['mittel', 0.5], ['stark', 0.8]].map(([n, v]) =>
-      btn(`${n} (${Math.round(v * 100)} %)`, '', () => { d.close(); change(() => (t.echoes ||= []).push([s.a, s.b, v])); }))), [['Abbrechen', '', null]]); }],
+    ['✨  Effekt nur in diesem Bereich …', () => fxDialog(i, s)],
+    ...(t.kind === 'AUDIO' ? [['⏪  Rückwärts abspielen (Bereich umdrehen)', () => { // Bereich umgedreht als Clip an dieselbe Stelle, Original dort still
+      const pcm = E.copyRange(song, cloud.pcm, i, s.a, s.b, true).reverse(), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, pcm); selection = null;
+      change(() => { t.holes.push([s.a, s.b]); t.clips.push({ file: f, start: s.a, cutStart: 0, cutEnd: 0, repeat: 1 }); }); }]] : []),
     ['✂  Als Schnipsel speichern (Bibliothek → Eigene) …', () => saveSnippet(i, s)],
     ['↗  Einblenden im Bereich', () => change(() => t.gains.push([s.a, s.b, 0, 1]))],
     ['↘  Ausblenden im Bereich', () => change(() => t.gains.push([s.a, s.b, 1, 0]))],
-    ...(hasEdits(t, s) ? [['↺  Bearbeitungen im Bereich entfernen', () => change(() => { const keep = r => r[1] <= s.a || r[0] >= s.b; t.gains = t.gains.filter(keep); t.eqs = (t.eqs || []).filter(keep); t.echoes = (t.echoes || []).filter(keep); })]] : []),
+    ...(hasEdits(t, s) ? [['↺  Bearbeitungen im Bereich entfernen', () => change(() => { const keep = r => r[1] <= s.a || r[0] >= s.b; t.gains = t.gains.filter(keep); t.eqs = (t.eqs || []).filter(keep); t.fxr = (t.fxr || []).filter(keep); })]] : []),
     ['✕  Auswahl aufheben', () => { selection = null; redrawWaves(); }],
   ];
 }
 
-const hasEdits = (t, s) => [...(t.gains || []), ...(t.eqs || []), ...(t.echoes || [])].some(r => r[1] > s.a && r[0] < s.b);
+const hasEdits = (t, s) => [...(t.gains || []), ...(t.eqs || []), ...(t.fxr || [])].some(r => r[1] > s.a && r[0] < s.b);
+
+/** Effekt für einen Bereich wählen, Stärke wählen, mit „▶ Probe“ anhören, dann anwenden. */
+function fxDialog(i, s) {
+  const t = song.tracks[i]; let type = 1, amt = 0.5;
+  const pick = h('div', { class: 'menu' }), str = h('div', { class: 'row' });
+  const paint = () => {
+    pick.replaceChildren(...E.FX_NAMES.map((n, k) => n && btn((k === type ? '✓ ' : '') + n, k === type ? 'main' : '', () => { type = k; paint(); })).filter(Boolean));
+    str.replaceChildren(...[['leicht', 0.3], ['mittel', 0.5], ['stark', 0.8]].map(([n, v]) => btn((v === amt ? '✓ ' : '') + n, v === amt ? 'main' : '', () => { amt = v; paint(); })));
+  };
+  paint();
+  dialog(`✨ Effekt ${tFmt(s.a)} – ${tFmt(s.b)}`, h('div', {}, pick, h('p', { class: 'hint' }, 'Stärke:'), str), [
+    ['▶ Probe', '', () => { const tmp = E.parseSong(E.songJson(song)); (tmp.tracks[i].fxr ||= []).push([s.a, s.b, type, amt]);
+      const m = new E.Mixer(tmp, cloud.pcm, { only: i }), st = E.renderAll(m, s.a, Math.min(s.b - s.a + RATE, 15 * RATE)), n = st.length / 2, b = ctx.createBuffer(2, n, RATE);
+      const l = new Float32Array(n), r = new Float32Array(n); for (let k = 0; k < n; k++) { l[k] = st[2 * k]; r[k] = st[2 * k + 1]; }
+      b.copyToChannel(l, 0); b.copyToChannel(r, 1); const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); ctx.resume(); src.start(); return false; }],
+    ['Anwenden', 'main', () => change(() => (t.fxr ||= []).push([s.a, s.b, type, amt]))], ['Abbrechen', '', null]]);
+}
 
 // ---------- Radio (laut.fm) ----------
 const LAUT = 'https://api.laut.fm';
