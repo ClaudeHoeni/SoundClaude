@@ -1,12 +1,11 @@
 // SoundClaude Web: Klänge, Mixer, Effekte, Song-Format und Abgleich – gleiche Logik wie die Android-App (Mixer.kt, Drums.kt, Sync.kt).
 export const RATE = 44100, STEPS = 16, TRACKS = 12, ROWS = 10, ALL = -1, NONE = -2;
 export const DRUM_NAMES = ['Bassdrum', 'Snare', 'Hi-Hat zu', 'Hi-Hat auf', 'Klatschen', 'Tom'];
-export const INSTR = ['Klavier', 'Bass', 'Synthesizer', 'Glocke'];
 
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -27,6 +26,10 @@ export const stepOn = (t, r, k) => t.steps[r][k] === 'x';
 export const MAX_PAT = 8; // Muster höchstens 8 Takte
 export const patBars = t => t.steps[0].length / STEPS;
 /** Muster auf n Takte bringen; Vorhandenes wird wiederholt. */
+/** Leeren Takt hinter Takt `at` einfügen (höchstens MAX_PAT). */
+export function addBar(t, at) { if (patBars(t) >= MAX_PAT) return false; const p = (at + 1) * STEPS; t.steps = t.steps.map(row => row.slice(0, p) + '.'.repeat(STEPS) + row.slice(p)); return true; }
+/** Takt `at` entfernen (mindestens einer bleibt). */
+export function removeBar(t, at) { if (patBars(t) <= 1) return false; t.steps = t.steps.map(row => row.slice(0, at * STEPS) + row.slice((at + 1) * STEPS)); return true; }
 export function setPatBars(t, n) { const len = Math.min(MAX_PAT, Math.max(1, n)) * STEPS; t.steps = t.steps.map(row => Array.from({ length: len }, (_, k) => row[k % row.length]).join('')); }
 export function setStep(t, r, k, on) { const row = t.steps[r]; t.steps[r] = row.slice(0, k) + (on ? 'x' : '.') + row.slice(k + 1); }
 export const stepFrames = s => RATE * 60 / s.bpm / 4;
@@ -45,26 +48,103 @@ export const DRUMS = [kick(), snare(), hat(0.06), hat(0.35), clap(), tom()];
 export const CLICK_HI = buf(0.03, t => Math.sin(2 * Math.PI * 1500 * t) * 0.6 * Math.exp(-t * 100));
 export const CLICK_LO = buf(0.03, t => Math.sin(2 * Math.PI * 1000 * t) * 0.5 * Math.exp(-t * 100));
 
-const SCALE = [0, 2, 4, 7, 9], BASE = [261.63, 65.41, 261.63, 523.25], noteCache = {};
-function tone(instr, f) {
-  const len = 1.0;
-  return buf(len, t => {
-    const w = 2 * Math.PI * f * t;
-    const v = instr === 0 ? (Math.sin(w) + 0.5 * Math.sin(2 * w) + 0.25 * Math.sin(3 * w)) * Math.exp(-t * 5) * 0.4
-      : instr === 1 ? (Math.sin(w) + 0.3 * Math.sin(2 * w)) * Math.exp(-t * 4) * 0.8
-      : instr === 2 ? (Math.sin(w) >= 0 ? 1 : -1) * 0.2 * Math.exp(-t * 3)
-      : (Math.sin(w) + 0.4 * Math.sin(4.1 * w)) * Math.exp(-t * 6) * 0.4;
-    return v * Math.min(1, t * 200) * Math.min(1, (len - t) * 20);
+// ---------- Instrumente (gleiche Rechnung wie Synth in Drums.kt) ----------
+// Nummern 0–3 wie bisher (alte Songs klingen weiter passend), dazu neue. Klang ohne Samples: Zupf-Saiten-Modell (Karplus-Strong),
+// FM für E-Piano/Glocke, Teiltöne mit eigener Abklingzeit für Klavier/Marimba, Filter-Hüllkurven für Synth/Blech/Streicher.
+export const INSTR = ['Klavier', 'Bass', 'Synthesizer', 'Glocke', 'Gitarre', 'E-Piano', 'Orgel', 'Streicher', 'Flöte', 'Marimba', 'Harfe', 'Trompete'];
+const SCALE = [0, 2, 4, 7, 9], noteCache = {};
+const BASE = [261.63, 65.41, 261.63, 523.25, 130.81, 261.63, 261.63, 261.63, 523.25, 261.63, 261.63, 261.63];
+const TWO_PI = 2 * Math.PI;
+/** Zupfsaite: Rauschen in einer Verzögerung, die bei jedem Umlauf leicht gedämpft wird; Bruchteil der Länge per Allpass (stimmt genau). */
+function pluck(f, n, decay, soft, rnd) {
+  const P = RATE / f, N = Math.max(2, Math.floor(P - 0.5)), frac = P - 0.5 - N, c = (1 - frac) / (1 + frac);
+  const line = new Float64Array(N); let lp = 0;
+  for (let k = 0; k < N; k++) { lp += (rnd() - lp) * soft; line[k] = lp; } // weicheres Anzupfen = gefiltertes Rauschen
+  const out = new Float64Array(n); let k = 0, prev = 0, ax = 0, ay = 0;
+  for (let i = 0; i < n; i++) {
+    const x = line[k]; out[i] = x;
+    const avg = decay * 0.5 * (x + prev); prev = x;
+    const ap = c * avg + ax - c * ay; ax = avg; ay = ap; line[k] = ap; k = (k + 1) % N;
+  }
+  return out;
+}
+function tone(instr, f, len = 1) {
+  const n = Math.round(len * RATE), v = new Float64Array(n); // Tonlänge in s
+  let seed = 12345 + Math.round(f * 10);
+  const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
+  const harm = (i, t, ph, maxN, amp) => { let s = 0; for (let h = 1; h <= maxN && h * f < 16000; h++) s += Math.sin(h * ph) * amp(h); return s; };
+  let ph = 0, gain = 0.45;
+  for (let i = 0; i < n && instr !== 1 && instr !== 4 && instr !== 10; i++) {
+    const t = i / RATE;
+    switch (instr) {
+      case 0: { // Klavier: leicht gestreckte Teiltöne, hohe klingen schneller ab, kurzer Hammer-Anschlag
+        let s = 0;
+        for (let h = 1; h <= 8; h++) { const fh = f * h * Math.sqrt(1 + 0.0004 * h * h); if (fh > 16000) break; s += Math.sin(TWO_PI * fh * t) * Math.exp(-t * (2 + h * 1.3)) / h ** 1.1; }
+        v[i] = s + (i < 220 ? rnd() * 0.25 * (1 - i / 220) : 0); break;
+      }
+      case 2: { // Analog-Synth: Sägezahn, Filter öffnet und schließt sich
+        ph += TWO_PI * f / RATE; const fc = 500 + 5000 * Math.exp(-t * 7);
+        v[i] = harm(i, t, ph, 40, h => 1 / h / (1 + (h * f / fc) ** 2)) * Math.exp(-t * 1.5); break;
+      }
+      case 3: { const w = TWO_PI * f * t; v[i] = Math.sin(w + 2 * Math.exp(-t * 3) * Math.sin(3.5 * w)) * Math.exp(-t * 2.5); break; } // Glocke (FM)
+      case 5: { // E-Piano (FM wie ein Rhodes) mit hellem „Tine“-Anschlag
+        const w = TWO_PI * f * t;
+        v[i] = (Math.sin(w + (1.4 * Math.exp(-t * 8) + 0.25) * Math.sin(w)) + 0.15 * Math.sin(14 * w) * Math.exp(-t * 30)) * Math.exp(-t * 2.2); break;
+      }
+      case 6: { // Orgel: Zugriegel-Teiltöne, leichtes Leslie-Vibrato, hält den Ton
+        ph += TWO_PI * f * (1 + 0.003 * Math.sin(TWO_PI * 6 * t)) / RATE;
+        v[i] = (Math.sin(ph) + 0.7 * Math.sin(2 * ph) + 0.5 * Math.sin(3 * ph) + 0.35 * Math.sin(4 * ph) + 0.22 * Math.sin(6 * ph) + 0.18 * Math.sin(8 * ph)) * Math.min(1, t * 80); break;
+      }
+      case 7: { // Streicher: drei leicht verstimmte Sägezähne, weicher Einsatz, Vibrato setzt später ein
+        const vib = 1 + 0.004 * Math.sin(TWO_PI * 5.5 * t) * Math.min(1, t * 4); let s = 0;
+        for (const d of [-0.0035, 0, 0.0035]) { const p = TWO_PI * f * (1 + d) * t * vib; for (let h = 1; h <= 14 && h * f < 12000; h++) s += Math.sin(h * p) / h / (1 + (h * f / 2500) ** 2); }
+        v[i] = s * Math.min(1, t / 0.18); break;
+      }
+      case 8: { // Flöte: fast reiner Ton, Vibrato, etwas Atemrauschen
+        ph += TWO_PI * f * (1 + 0.005 * Math.sin(TWO_PI * 5 * t) * Math.min(1, t * 3)) / RATE; const env = Math.min(1, t / 0.07);
+        v[i] = (Math.sin(ph) + 0.25 * Math.sin(2 * ph) + 0.08 * Math.sin(3 * ph) + rnd() * 0.06) * env; break;
+      }
+      case 9: { // Marimba: Holzstab-Teiltöne (1 : 3,9 : 9,2), schnell abklingend, Schlägel-Klick
+        const w = TWO_PI * f * t;
+        v[i] = Math.sin(w) * Math.exp(-t * 3.5) + 0.35 * Math.sin(3.93 * w) * Math.exp(-t * 10) + 0.12 * Math.sin(9.2 * w) * Math.exp(-t * 25) + (i < 90 ? rnd() * 0.2 * (1 - i / 90) : 0); break;
+      }
+      case 11: { // Trompete: Blech wird mit dem Anblasen heller
+        ph += TWO_PI * f * (1 + 0.003 * Math.sin(TWO_PI * 5.5 * t) * Math.min(1, t * 2)) / RATE; const env = Math.min(1, t / 0.04), fc = 600 + 3500 * env;
+        v[i] = harm(i, t, ph, 30, h => 1 / h ** 0.8 / (1 + (h * f / fc) ** 2)) * env; break;
+      }
+    }
+  }
+  if (instr === 1) { const p = pluck(f, n, 0.998, 0.25, rnd); p.forEach((x, i) => { v[i] = x; }); gain = 0.6; } // Bass: weich gezupft
+  if (instr === 4) { const p = pluck(f, n, 0.996, 0.7, rnd); p.forEach((x, i) => { v[i] = x; }); }               // Gitarre
+  if (instr === 10) { const p = pluck(f, n, 0.999, 0.45, rnd); p.forEach((x, i) => { v[i] = x; }); }             // Harfe: klingt lang
+  let peak = 1e-9; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(v[i]));
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = v[i] / peak * gain * Math.min(1, i / RATE * 200) * Math.min(1, (n - i) / RATE * 20); // gleich laut, ohne Knacken
+  return out;
+}
+/** Tonleitern für die 10 Zeilen (Halbtöne über dem Grundton). */
+export const SCALES = { 'Dur-Pentatonik': [0, 2, 4, 7, 9], 'Moll-Pentatonik': [0, 3, 5, 7, 10], 'Dur': [0, 2, 4, 5, 7, 9, 11], 'Moll': [0, 2, 3, 5, 7, 8, 10], 'Blues': [0, 3, 5, 6, 7, 10] };
+/** Klang-Einstellungen einer Melodie-Spur (fehlende Werte = Standard). */
+export const TONE = { oct: 0, scale: 'Dur-Pentatonik', len: 10, attack: 0, bright: 100 };
+export const toneOf = t => ({ ...TONE, ...(t.tone || {}) });
+/**
+ * Die 10 Töne einer Melodie-Spur, Zeile 0 = höchster. Gestaltbar: Oktave (−2…+2), Tonleiter, Länge (Zehntelsekunden),
+ * weicher Anschlag (ms), Helligkeit (100 = unverändert, kleiner = dumpfer).
+ */
+export function notes(instr, cfg = TONE) {
+  const c = { ...TONE, ...cfg }, key = instr + '|' + JSON.stringify(c), sc = SCALES[c.scale] || SCALE;
+  return noteCache[key] ||= Array.from({ length: ROWS }, (_, r) => {
+    const idx = ROWS - 1 - r, a = tone(instr, BASE[instr] * 2 ** (c.oct + (sc[idx % sc.length] + 12 * Math.floor(idx / sc.length)) / 12), Math.max(0.1, c.len / 10));
+    if (c.attack > 0) { const n = Math.round(c.attack / 1000 * RATE); for (let i = 0; i < Math.min(n, a.length); i++) a[i] *= i / n; }
+    if (c.bright < 100) { // einpoliger Tiefpass: 0 → ca. 300 Hz, 99 → fast offen
+      const fc = 300 * 2 ** (c.bright / 100 * 6), k = 1 - Math.exp(-TWO_PI * fc / RATE); let y = 0, peakIn = 0, peakOut = 1e-9;
+      for (let i = 0; i < a.length; i++) { peakIn = Math.max(peakIn, Math.abs(a[i])); y += (a[i] - y) * k; a[i] = y; peakOut = Math.max(peakOut, Math.abs(y)); }
+      for (let i = 0; i < a.length; i++) a[i] *= Math.min(3, peakIn / peakOut); // Lautstärke ungefähr halten
+    }
+    return a;
   });
 }
-/** Zeile 0 = höchster Ton der Pentatonik. */
-export function notes(instr) {
-  return noteCache[instr] ||= Array.from({ length: ROWS }, (_, r) => {
-    const idx = ROWS - 1 - r;
-    return tone(instr, BASE[instr] * 2 ** ((SCALE[idx % 5] + 12 * Math.floor(idx / 5)) / 12));
-  });
-}
-export const soundsOf = t => t.kind === 'MELODY' ? notes(t.instr) : DRUMS;
+export const soundsOf = t => t.kind === 'MELODY' ? notes(t.instr, toneOf(t)) : DRUMS;
 
 export const DRUM_PRESETS = {
   'Rock': ['x.......x.x.....', '....x.......x...', 'x.x.x.x.x.x.x.x.'],

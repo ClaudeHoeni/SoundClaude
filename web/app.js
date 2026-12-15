@@ -1002,7 +1002,7 @@ function patternEditor(i, undoPoint = true) {
     cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, pg * STEPS + k) ? 'var(--main)' : (Math.floor(k / 4) % 2 ? 'var(--b)' : 'var(--a)'); }); };
   const one = s => { const b = ctx.createBuffer(1, s.length, RATE); b.copyToChannel(s, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start(); };
   let preview = null;
-  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: E.patBars(t), instr: t.instr, steps: t.steps, vol: 0.8 }); return s; };
+  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: E.patBars(t), instr: t.instr, tone: t.tone, steps: t.steps, vol: 0.8 }); return s; };
   const restart = () => { if (!preview) return; preview.stop(); const s = pv(); preview = startPreview(s); };
   const startPreview = s => { const m = new E.Mixer(s, new Map()), len = m.length(), d = E.renderAll(m, 0, len), b = ctx.createBuffer(2, len, RATE);
     const l = new Float32Array(len), r = new Float32Array(len); for (let k = 0; k < len; k++) { l[k] = d[2 * k]; r[k] = d[2 * k + 1]; }
@@ -1034,20 +1034,36 @@ function patternEditor(i, undoPoint = true) {
   });
   const presetB = btn('Vorlage', 'main', () => {
     const names = Object.keys(melody ? E.MELODY_PRESETS : E.DRUM_PRESETS);
-    const d = dialog('Vorlage wählen', h('div', { class: 'menu' }, names.map(n => btn(n, '', () => { E.preset(t, n); lenB.textContent = 'Länge: 1 Takt(e)'; paint(); restart(); d.close(); }))), [['Abbrechen', '', null]]);
+    const d = dialog('Vorlage wählen', h('div', { class: 'menu' }, names.map(n => btn(n, '', () => { E.preset(t, n); paint(); restart(); d.close(); }))), [['Abbrechen', '', null]]);
   });
-  const lenB = btn(`Länge: ${E.patBars(t)} Takt(e)`, '', () => {
-    const d2 = dialog('Muster-Länge', h('div', { class: 'menu' }, [1, 2, 4, 8].map(n => btn(`${n} Takt${n > 1 ? 'e' : ''}`, '', () => {
-      E.setPatBars(t, n); if (t.bars < n) t.bars = n; lenB.textContent = `Länge: ${n} Takt(e)`; paint(); restart(); d2.close(); }))), [['Abbrechen', '', null]]);
-  });
-  const instrB = melody ? btn('🎹 ' + E.INSTR[t.instr], '', () => { t.instr = (t.instr + 1) % E.INSTR.length; instrB.textContent = '🎹 ' + E.INSTR[t.instr]; restart(); }) : null;
+  // Takte: hinter dem angezeigten einen leeren einfügen / den angezeigten löschen
+  const addB = btn('＋ Takt', '', () => { if (!E.addBar(t, pg)) return alert(`Höchstens ${E.MAX_PAT} Takte`); pg++; if (t.bars < E.patBars(t)) t.bars = E.patBars(t); paint(); restart(); });
+  const delB = btn('− Takt', '', () => { if (!E.removeBar(t, pg)) return alert('Ein Takt muss bleiben'); paint(); restart(); });
+  addB.title = 'Leeren Takt hinter diesem einfügen'; delB.title = 'Diesen Takt löschen';
+  const instrB = melody ? h('select', { title: 'Instrument', onchange: e => { t.instr = +e.target.value; restart(); } },
+    E.INSTR.map((n, k) => h('option', { value: k, selected: k === t.instr }, '🎹 ' + n))) : null;
+  const toneB = melody ? btn('🎛 Klang', '', () => toneDialog(t, restart, () => one(E.soundsOf(t)[5]))) : null;
   const body = h('div', {}, h('p', { class: 'hint' }, melody
-    ? 'Jede Zeile ist ein Ton: oben hoch, unten tief. Alle Töne passen zueinander – falsch geht nicht. 16 Kästchen = 1 Takt. Auf die Zeilennummer klicken = Ton anhören.'
+    ? 'Jede Zeile ist ein Ton: oben hoch, unten tief. Mit der Pentatonik (Standard) passen alle Töne zueinander. 16 Kästchen = 1 Takt. Auf die Zeilennummer klicken = Ton anhören.'
     : 'Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die Zählzeiten 1-2-3-4. Auf den Namen klicken = Klang anhören.'),
-    h('div', { class: 'row' }, btn('◀', '', () => { pg--; paint(); }), pageLbl, btn('▶', '', () => { pg++; paint(); }), lenB),
-    grid, h('div', { class: 'row' }, playB, presetB, instrB));
+    h('div', { class: 'row' }, btn('◀', '', () => { pg--; paint(); }), pageLbl, btn('▶', '', () => { pg++; paint(); }), addB, delB),
+    grid, h('div', { class: 'row' }, playB, presetB, instrB, toneB));
   const d = dialog((melody ? 'Melodie – ' : 'Schlagzeug – ') + t.name, body, [['Fertig', 'main', null]]);
   d.addEventListener('close', () => { cancelAnimationFrame(rafP); preview?.stop(); preview = null; changed(); refresh(); });
+}
+
+/** Klang einer Melodie-Spur gestalten: Oktave, Tonleiter, Tonlänge, weicher Anschlag, Helligkeit. */
+function toneDialog(t, onChange, probe) {
+  const c = E.toneOf(t), box = h('div');
+  const set = (k, v) => { t.tone = { ...E.toneOf(t), [k]: v }; onChange(); };
+  const scale = h('select', { onchange: e => set('scale', e.target.value) }, Object.keys(E.SCALES).map(n => h('option', { selected: n === c.scale }, n)));
+  box.append(h('label', { class: 'f' }, 'Tonleiter: ', scale), h('p', { class: 'hint' }, 'Pentatonik: alles passt zusammen. Dur/Moll: mehr Töne, mehr Möglichkeiten. Blues: rauer Klang.'));
+  const add = (k, label, lo, hi, fmt) => slider(box, label, lo, hi, c[k], fmt).addEventListener('change', e => set(k, +e.target.value));
+  add('oct', 'Oktave', -2, 2, v => v === 0 ? 'normal' : (v > 0 ? '+' : '') + v);
+  add('len', 'Tonlänge', 2, 30, v => (v / 10).toFixed(1).replace('.', ',') + ' s');
+  add('attack', 'Weicher Anschlag', 0, 500, v => v ? v + ' ms' : 'hart');
+  add('bright', 'Helligkeit', 0, 100, v => v === 100 ? 'unverändert' : v + ' %');
+  dialog('🎛 Klang – ' + E.INSTR[t.instr], box, [['▶ Probe', '', () => { probe(); return false; }], ['Standard', '', () => { t.tone = {}; onChange(); }], ['Fertig', 'main', null]]);
 }
 
 // ---------- Bearbeiten / Einstellungen ----------

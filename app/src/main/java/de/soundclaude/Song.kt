@@ -20,7 +20,19 @@ class Clip(var file: String, var start: Long, var cutStart: Long = 0, var cutEnd
     }
 }
 
+/** Klang-Einstellungen einer Melodie-Spur: Oktave −2…+2, Tonleiter, Tonlänge (Zehntelsekunden), weicher Anschlag (ms), Helligkeit (100 = unverändert). */
+data class ToneCfg(var oct: Int = 0, var scale: String = "Dur-Pentatonik", var len: Int = 10, var attack: Int = 0, var bright: Int = 100) {
+    fun key() = "$oct|$scale|$len|$attack|$bright"
+    fun isDefault() = this == ToneCfg()
+    fun toJson(): JSONObject = JSONObject().put("oct", oct).put("scale", scale).put("len", len).put("attack", attack).put("bright", bright)
+    companion object {
+        fun fromJson(j: JSONObject?) = if (j == null) ToneCfg() else
+            ToneCfg(j.optInt("oct"), j.optString("scale", "Dur-Pentatonik"), j.optInt("len", 10), j.optInt("attack"), j.optInt("bright", 100))
+    }
+}
+
 class Track(var name: String) {
+    var tone = ToneCfg()
     val clips = ArrayList<Clip>() // weitere Stücke in derselben Spur
     /** Alle Dateien dieser Spur (Hauptaufnahme + Clips). */
     fun files() = (listOf(file) + clips.map { it.file }).filter { it.isNotEmpty() }
@@ -48,19 +60,34 @@ class Track(var name: String) {
 
     /** Länge des Musters in Takten (1–8); es wiederholt sich, bis „bars“ Takte gespielt sind. */
     fun patBars() = steps[0].size / STEPS
+    /** Leeren Takt hinter Takt `at` einfügen (höchstens MAX_PAT). */
+    fun addBar(at: Int): Boolean {
+        if (patBars() >= MAX_PAT) return false
+        val p = (at + 1) * STEPS
+        steps = Array(ROWS) { r -> BooleanArray(steps[r].size + STEPS) { k -> if (k < p) steps[r][k] else if (k < p + STEPS) false else steps[r][k - STEPS] } }
+        return true
+    }
+
+    /** Takt `at` entfernen (mindestens einer bleibt). */
+    fun removeBar(at: Int): Boolean {
+        if (patBars() <= 1) return false
+        steps = Array(ROWS) { r -> BooleanArray(steps[r].size - STEPS) { k -> if (k < at * STEPS) steps[r][k] else steps[r][k + STEPS] } }
+        return true
+    }
+
     fun setPatBars(n: Int) { // längeres Muster: vorhandenes wird wiederholt
         val len = n.coerceIn(1, MAX_PAT) * STEPS
         steps = Array(ROWS) { r -> BooleanArray(len) { k -> steps[r][k % steps[r].size] } }
     }
 
     fun rows() = if (kind == Kind.MELODY) ROWS else Drums.NAMES.size
-    fun sounds() = if (kind == Kind.MELODY) Synth.notes(instr) else Drums.SOUNDS
+    fun sounds() = if (kind == Kind.MELODY) Synth.notes(instr, tone) else Drums.SOUNDS
 
     fun clear() {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
         file = ""; instr = 0; echo = 0f; hall = 0f
-        holes.clear(); gains.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear()
+        holes.clear(); gains.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear(); tone = ToneCfg()
         steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
@@ -79,7 +106,7 @@ class Song(var name: String) {
             .put("file", t.file).put("instr", t.instr).put("echo", t.echo.toDouble()).put("hall", t.hall.toDouble())
             .put("holes", JSONArray(t.holes.map { JSONArray(listOf(it[0], it[1])) }))
             .put("collapsed", t.collapsed).put("note", t.note).put("repeat", t.repeat).put("fadeIn", t.fadeIn).put("fadeOut", t.fadeOut)
-            .put("clips", JSONArray(t.clips.map { it.toJson() }))
+            .put("clips", JSONArray(t.clips.map { it.toJson() })).put("tone", t.tone.toJson())
             .put("gains", JSONArray(t.gains.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2])) }))
             .put("steps", JSONArray(t.steps.map { r -> r.joinToString("") { if (it) "x" else "." } }))
     }))
@@ -103,6 +130,7 @@ class Song(var name: String) {
                     file = j.optString("file", "").ifEmpty { if (kind == Kind.AUDIO) "spur$i.pcm" else "" }
                     j.optJSONArray("holes")?.let { h -> for (k in 0 until h.length()) holes += longArrayOf(h.getJSONArray(k).getLong(0), h.getJSONArray(k).getLong(1)) }
                     collapsed = j.optBoolean("collapsed"); note = j.optString("note"); repeat = max(1, j.optInt("repeat", 1)); fadeIn = j.optLong("fadeIn"); fadeOut = j.optLong("fadeOut")
+                    tone = ToneCfg.fromJson(j.optJSONObject("tone"))
                     j.optJSONArray("clips")?.let { c -> for (k in 0 until c.length()) clips += Clip.fromJson(c.getJSONObject(k)) }
                     j.optJSONArray("gains")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { gains += doubleArrayOf(it.getDouble(0), it.getDouble(1), it.getDouble(2)) } }
                     instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()

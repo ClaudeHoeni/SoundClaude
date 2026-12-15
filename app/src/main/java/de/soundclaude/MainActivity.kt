@@ -1303,7 +1303,7 @@ class MainActivity : Activity() {
         var preview: Player? = null
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)) }
         box.addView(hint(if (melody)
-            "Jede Zeile ist ein Ton: oben hoch, unten tief. Alle Töne passen zueinander – falsch geht nicht. 16 Kästchen = 1 Takt, Farbgruppen = Zählzeiten 1-2-3-4. Auf die Zeilennummer tippen = Ton anhören."
+            "Jede Zeile ist ein Ton: oben hoch, unten tief. Mit der Pentatonik (Standard) passen alle Töne zueinander. 16 Kästchen = 1 Takt, Farbgruppen = Zählzeiten 1-2-3-4. Auf die Zeilennummer tippen = Ton anhören."
         else "Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die 4 Zählzeiten (1-2-3-4). Volle Kästchen spielen. Auf den Namen tippen = Klang anhören."))
         val cells = ArrayList<Triple<View, Int, Int>>()
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1328,18 +1328,13 @@ class MainActivity : Activity() {
             grid.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
         }
         // Musterlänge (1–8 Takte) und Blättern
-        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = t.patBars(); instr = t.instr; steps = t.steps } }
+        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = t.patBars(); instr = t.instr; tone = t.tone; steps = t.steps } }
         pageLbl = TextView(this).apply { setTextColor(C.TEXT); gravity = Gravity.CENTER; textSize = 14f }
-        lateinit var lenBtn: Button
-        lenBtn = small("Länge: ${t.patBars()} ▾", C.SLATE) {
-            val opts = intArrayOf(1, 2, 4, 8)
-            AlertDialog.Builder(this).setTitle("Muster-Länge in Takten").setItems(opts.map { "$it Takt" + if (it > 1) "e" else "" }.toTypedArray()) { _, w ->
-                t.setPatBars(opts[w]); pv.tracks[0].steps = t.steps; pv.tracks[0].bars = t.patBars()
-                if (t.bars < t.patBars()) t.bars = t.patBars()
-                lenBtn.text = "Länge: ${t.patBars()} ▾"; paint()
-            }.show().lined()
-        }
-        box.addView(row(small("◀", C.SLATE) { pg--; paint() }, pageLbl, small("▶", C.SLATE) { pg++; paint() }, lenBtn))
+        // Takte: hinter dem angezeigten einen leeren einfügen / den angezeigten löschen
+        val sync = { pv.tracks[0].steps = t.steps; pv.tracks[0].bars = t.patBars(); if (t.bars < t.patBars()) t.bars = t.patBars(); paint() }
+        val addBtn = small("＋ Takt", C.SLATE) { if (t.addBar(pg)) { pg++; sync() } else toast("Höchstens $MAX_PAT Takte") }
+        val delBtn = small("− Takt", C.SLATE) { if (t.removeBar(pg)) sync() else toast("Ein Takt muss bleiben") }
+        box.addView(row(small("◀", C.SLATE) { pg--; paint() }, pageLbl, small("▶", C.SLATE) { pg++; paint() }, addBtn, delBtn))
         paint()
         // roter Strich über dem Raster = Stelle, die gerade zu hören ist (wie bei den Wellenformen)
         val headLine = View(this).apply { setBackgroundColor(C.RED); visibility = View.GONE }
@@ -1373,17 +1368,20 @@ class MainActivity : Activity() {
         val presetBtn = small("Vorlage", C.MAIN) {
             val names = (if (melody) Synth.PRESETS else Drums.PRESETS).keys.toTypedArray()
             AlertDialog.Builder(this).setTitle("Vorlage wählen").setItems(names) { _, w ->
-                Drums.preset(t, names[w]); pv.tracks[0].steps = t.steps; pv.tracks[0].bars = 1; lenBtn.text = "Länge: 1 ▾"; paint()
+                Drums.preset(t, names[w]); pv.tracks[0].steps = t.steps; pv.tracks[0].bars = 1; paint()
             }.show()
         }
         if (melody) {
             lateinit var instrBtn: Button
-            instrBtn = small("🎹 ${Synth.INSTR[t.instr]}", C.SLATE) {
-                t.instr = (t.instr + 1) % Synth.INSTR.size
-                pv.tracks[0].instr = t.instr
-                instrBtn.text = "🎹 ${Synth.INSTR[t.instr]}"
+            instrBtn = small("🎹 ${Synth.INSTR[t.instr]} ▾", C.SLATE) { // Auswahlliste
+                PopupMenu(this, instrBtn).apply {
+                    Synth.INSTR.forEachIndexed { k, n -> menu.add(0, k, k, (if (k == t.instr) "✓ " else "   ") + n) }
+                    setOnMenuItemClickListener { t.instr = it.itemId; pv.tracks[0].instr = t.instr; instrBtn.text = "🎹 ${Synth.INSTR[t.instr]} ▾"; true }
+                }.show()
             }
-            box.addView(row(playBtn, presetBtn, instrBtn), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+            val toneBtn = small("🎛 Klang", C.SLATE) { toneDialog(t) }
+            box.addView(row(playBtn, presetBtn), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+            box.addView(row(instrBtn, toneBtn), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
         } else box.addView(row(playBtn, presetBtn), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
         box.addView(hint("Länge, Startpunkt, Echo und Hall stellst du unter „Bearbeiten“ ein. Tempo gilt für den ganzen Song."))
         AlertDialog.Builder(this).setTitle((if (melody) "Melodie – " else "Schlagzeug – ") + t.name)
@@ -1470,6 +1468,31 @@ class MainActivity : Activity() {
                 // Datei bleibt bis zum nächsten Songwechsel liegen, damit Rückgängig geht
                 change { t.clear() }
             }.show()
+    }
+
+    /** Klang einer Melodie-Spur gestalten: Tonleiter, Oktave, Tonlänge, weicher Anschlag, Helligkeit. Wirkt sofort (auch in der Vorschau). */
+    private fun toneDialog(t: Track) {
+        val c = t.tone
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val scales = Synth.SCALES.keys.toList()
+        lateinit var scaleBtn: Button
+        scaleBtn = small("Tonleiter: ${c.scale} ▾", C.SLATE) {
+            PopupMenu(this, scaleBtn).apply {
+                scales.forEachIndexed { k, n -> menu.add(0, k, k, n) }
+                setOnMenuItemClickListener { c.scale = scales[it.itemId]; scaleBtn.text = "Tonleiter: ${c.scale} ▾"; true }
+            }.show()
+        }
+        box.addView(scaleBtn)
+        box.addView(hint("Pentatonik: alles passt zusammen. Dur/Moll: mehr Töne. Blues: rauer Klang."))
+        slider(box, "Oktave", -2, 2, c.oct, { c.oct = it }) { if (it == 0) "normal" else if (it > 0) "+$it" else "$it" }
+        slider(box, "Tonlänge", 2, 30, c.len, { c.len = it }) { "%.1f s".format(Locale.GERMANY, it / 10.0) }
+        slider(box, "Weicher Anschlag", 0, 500, c.attack, { c.attack = it }) { if (it == 0) "hart" else "$it ms" }
+        slider(box, "Helligkeit", 0, 100, c.bright, { c.bright = it }) { if (it == 100) "unverändert" else "$it %" }
+        val dlg = AlertDialog.Builder(this).setTitle("🎛 Klang – ${Synth.INSTR[t.instr]}").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Fertig", null)
+            .setNeutralButton("▶ Probe", null)
+            .setNegativeButton("Standard") { _, _ -> c.oct = 0; c.scale = "Dur-Pentatonik"; c.len = 10; c.attack = 0; c.bright = 100 }.show()
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { thread { playOnce(Synth.notes(t.instr, c)[5]) } } // Probe, Dialog bleibt offen
     }
 
     /** Hörbaren Teil einer Aufnahme lesen (ohne Abschnitte vorn/hinten). */
