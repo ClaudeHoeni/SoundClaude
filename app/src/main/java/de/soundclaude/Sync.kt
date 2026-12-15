@@ -302,10 +302,10 @@ class Separator(site: String, user: String, pass: String) {
         } finally { c.disconnect() }
     }
 
-    fun start(file: File, ext: String): String = call("ext=" + URLEncoder.encode(ext, "UTF-8"), "PUT", file) { JSONObject(it.inputStream.bufferedReader().readText()).getString("job") }
+    fun start(file: File, ext: String, six: Boolean = false): String = call("ext=" + URLEncoder.encode(ext, "UTF-8") + if (six) "&model=htdemucs_6s" else "", "PUT", file) { JSONObject(it.inputStream.bufferedReader().readText()).getString("job") }
     fun state(job: String): JSONObject = call("job=$job", "GET") { JSONObject(it.inputStream.bufferedReader().readText()) }
     fun download(job: String, f: String, to: File) = call("job=$job&f=$f", "GET") { c -> c.inputStream.use { i -> to.outputStream().use { i.copyTo(it) } } }
     fun remove(job: String) = call("job=$job", "DELETE") { }
 
-    companion object { val STEMS = listOf("vocals" to "Gesang", "drums" to "Schlagzeug", "bass" to "Bass", "other" to "Rest") }
+    companion object { val STEMS = listOf("vocals" to "Gesang", "drums" to "Schlagzeug", "bass" to "Bass", "guitar" to "Gitarre", "piano" to "Klavier", "other" to "Rest") } // 4er-Trennung ohne Gitarre/Klavier
 }

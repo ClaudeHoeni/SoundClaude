@@ -1,6 +1,7 @@
-# KI-Trennung: zerlegt einen Song mit Demucs (Meta, MIT-Lizenz) in Gesang, Schlagzeug, Bass und Rest.
-# Gestartet von web/sep.php; holt die Datei dort ab und liefert die vier Spuren als MP3 zurück.
-# Bei Änderungen an dieser Datei läuft ein Selbsttest mit einem erzeugten Klang (ohne Webspace).
+# KI-Trennung: zerlegt einen Song mit Demucs (Meta, MIT-Lizenz) in Gesang, Schlagzeug, Bass und Rest
+# (Modell htdemucs) oder zusätzlich Gitarre und Klavier (htdemucs_6s). Das Modell steht im Auftrag (sep.php).
+# Gestartet von web/sep.php; holt die Datei dort ab und liefert die Spuren als MP3 zurück.
+# Bei Änderungen an dieser Datei läuft ein Selbsttest mit einem erzeugten Klang (ohne Webspace, 6-Spuren-Modell).
 name: KI-Trennung
 on:
   workflow_dispatch:
@@ -38,17 +39,21 @@ jobs:
       - name: Trennen
         run: |
           set -euo pipefail
+          MODEL=htdemucs_6s
           if [ -z "$JOB" ]; then
             ffmpeg -loglevel error -f lavfi -i "sine=f=220:d=8" -f lavfi -i "anoisesrc=d=8:a=0.05" -filter_complex amix=inputs=2 -ac 2 in.wav
           else
             [[ "$JOB" =~ ^[0-9a-f]{16}$ ]] || { echo "ungültiger Auftrag"; exit 1; }
             KEY=$(printf 'soundclaude-sep:%s' "$FTP_PASSWORD" | sha256sum | cut -c1-64); echo "::add-mask::$KEY"
-            IN=$(curl -fsS -H "X-SC-Key: $KEY" "$SITE/sep.php?job=$JOB" | python -c 'import json,sys; print(json.load(sys.stdin)["in"])')
+            ST=$(curl -fsS -H "X-SC-Key: $KEY" "$SITE/sep.php?job=$JOB")
+            IN=$(echo "$ST" | python -c 'import json,sys; print(json.load(sys.stdin)["in"])')
+            MODEL=$(echo "$ST" | python -c 'import json,sys; print(json.load(sys.stdin).get("model","htdemucs"))')
+            [[ "$MODEL" =~ ^htdemucs(_6s)?$ ]] || MODEL=htdemucs
             [[ "$IN" =~ ^quelle\.[a-z0-9]+$ ]] || exit 1
             curl -fsS -H "X-SC-Key: $KEY" -o "in.${IN#quelle.}" "$SITE/sep.php?job=$JOB&in"
             curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=laeuft"
           fi
-          python -m demucs -n htdemucs --mp3 --mp3-bitrate 192 -o out in.* 2> log.txt &
+          python -m demucs -n "$MODEL" --mp3 --mp3-bitrate 192 -o out in.* 2> log.txt &
           P=$!
           pct() { (tr '\r' '\n' < log.txt | grep -oE '[0-9]+%\|' | tail -1 | tr -dc 0-9) || true; } # letzter Stand der Fortschrittsanzeige
           while kill -0 $P 2>/dev/null; do
@@ -59,10 +64,12 @@ jobs:
           wait $P || { tail -c 3000 log.txt; exit 1; }
           echo "Fortschritt zuletzt: $(pct) %"
           [ -n "$JOB" ] || [ "$(pct)" = 100 ] || { echo "Fortschritt nicht lesbar"; tail -c 3000 log.txt; exit 1; } # Selbsttest
-          ls -l out/htdemucs/in/
+          ls -l "out/$MODEL/in/"
           if [ -n "$JOB" ]; then
-            for s in vocals drums bass other; do
-              curl -fsS -H "X-SC-Key: $KEY" -T "out/htdemucs/in/$s.mp3" "$SITE/sep.php?job=$JOB&f=$s.mp3"
+            for f in out/$MODEL/in/*.mp3; do
+              s=$(basename "$f")
+              [[ "$s" =~ ^(vocals|drums|bass|guitar|piano|other)\.mp3$ ]] || continue
+              curl -fsS -H "X-SC-Key: $KEY" -T "$f" "$SITE/sep.php?job=$JOB&f=$s"
             done
             curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=fertig"
           fi

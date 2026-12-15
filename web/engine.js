@@ -541,12 +541,12 @@ export class Separator {
     if (!r.ok) throw new Error((await r.text()) || 'KI-Trennung antwortet ' + r.status);
     return r;
   }
-  async start(file) { return (await (await this.req('?ext=' + encodeURIComponent(file.name.split('.').pop().toLowerCase()), 'PUT', file)).json()).job; }
+  async start(file, six = false) { return (await (await this.req('?ext=' + encodeURIComponent(file.name.split('.').pop().toLowerCase()) + (six ? '&model=htdemucs_6s' : ''), 'PUT', file)).json()).job; }
   async state(job) { return (await this.req('?job=' + job)).json(); }
   async get(job, f) { return (await this.req(`?job=${job}&f=${f}`)).arrayBuffer(); }
   async remove(job) { await this.req('?job=' + job, 'DELETE'); }
 }
-export const STEMS = [['vocals', 'Gesang'], ['drums', 'Schlagzeug'], ['bass', 'Bass'], ['other', 'Rest']];
+export const STEMS = [['vocals', 'Gesang'], ['drums', 'Schlagzeug'], ['bass', 'Bass'], ['guitar', 'Gitarre'], ['piano', 'Klavier'], ['other', 'Rest']]; // 4er-Trennung ohne Gitarre/Klavier
 
 // ---------- Automatisch einsortieren ----------
 /** Stichwörter je Kategorie (deutsch + englisch). Reihenfolge = Vorrang. */

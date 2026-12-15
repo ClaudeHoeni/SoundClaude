@@ -483,6 +483,7 @@ async function radioRecord(i, st) {
     const pcm = E.half(l, r, 1), file = `a${Date.now()}.pcm`; cloud.pcm.set(file, pcm); status('');
     change(() => Object.assign(song.tracks[i], E.newTrack(title.slice(0, 60)), { kind: 'AUDIO', file, start: at }));
     status('Radio-Aufnahme da ✓ – jetzt Bereiche markieren, schneiden oder als Schnipsel speichern');
+    ask('Radio-Aufnahme da ✓\n\nJetzt per KI in einzelne Instrumente trennen (Gesang, Schlagzeug, Bass … je eine Spur)?', () => separateTrack(i));
   } catch (e) { status(''); alert('Umwandeln fehlgeschlagen: ' + e.message); }
 }
 
@@ -1053,7 +1054,7 @@ function pickImport(i) {
     ['Als eine Spur', 'main', () => doImport(i, inp.files[0], 0)],
     ['Links + rechts (2 Spuren)', '', () => doImport(i, inp.files[0], 1)],
     ['Gesang/Mitte + Begleitung (2 Spuren)', '', () => doImport(i, inp.files[0], 2)],
-    ['KI: Gesang, Schlagzeug, Bass, Rest (4 Spuren, dauert ca. 5–15 min)', '', () => separate(i, inp.files[0])]]);
+    ['🤖 KI: in Instrumente trennen (4 oder 6 Spuren, dauert ca. 5–15 min)', '', () => askSeparate(i, inp.files[0])]]);
   inp.click();
 }
 
@@ -1083,7 +1084,7 @@ function separateTrack(i) {
   Object.assign(tmp.tracks[i], { mute: false, vol: 1, pan: 0 });
   const [a, b] = new E.Mixer(tmp, cloud.pcm, { only: i }).span(i); // mit allen Clips
   const st = E.renderAll(new E.Mixer(tmp, cloud.pcm, { only: i }), a, b - a);
-  separate(i, new File([E.wav(st)], 'spur.wav'), a);
+  askSeparate(i, new File([E.wav(st)], 'spur.wav'), a);
 }
 
 /** Fortschritt als Balken mit geschätzter Restzeit (aus % und bisheriger Rechenzeit). */
@@ -1095,14 +1096,24 @@ function sepText(st) {
 }
 
 /** KI-Trennung: Datei zum Webspace, dort startet eine GitHub-Aktion (Demucs); danach 4 Spuren einfügen. */
-async function separate(first, file, at = seekPos) {
-  const s0 = song, sep = new E.Separator(cloud.r.auth);
+/** Frage: 4 oder 6 Spuren? Dann trennen. */
+function askSeparate(first, file, at = seekPos) {
+  const d = dialog('🤖 KI-Trennung – in wie viele Spuren?', h('div', { class: 'menu' },
+    btn('4 Spuren: Gesang, Schlagzeug, Bass, Rest', 'main', () => { d.close(); separate(first, file, at, false); }),
+    btn('6 Spuren: Gesang, Schlagzeug, Bass, Gitarre, Klavier, Rest', '', () => { d.close(); separate(first, file, at, true); }),
+    h('p', { class: 'hint' }, 'Dauert einige Minuten (läuft auf dem Server). 6 Spuren: Gitarre und Klavier sind weniger sauber getrennt als Gesang und Schlagzeug.')),
+    [['Abbrechen', '', null]]);
+}
+
+async function separate(first, file, at = seekPos, six = false) {
+  const s0 = song, sep = new E.Separator(cloud.r.auth), need = six ? 6 : 4;
   const freeOf = () => [first, ...song.tracks.map((t, i) => i).filter(i => i !== first && song.tracks[i].kind === 'EMPTY')];
-  if (freeOf().length < 4) return alert('Für die KI-Trennung müssen 4 Spuren frei sein');
+  if (freeOf().length < need) return alert(`Für die KI-Trennung müssen ${need} Spuren frei sein (die getrennte Spur zählt mit).`);
   try {
     status('KI-Trennung: lädt hoch …');
-    const job = await sep.start(file), t0 = Date.now();
-    for (let st = {}; st.state !== 'fertig';) {
+    let st = {};
+    const job = await sep.start(file, six), t0 = Date.now();
+    while (st.state !== 'fertig') {
       if (Date.now() - t0 > 50 * 60000) throw new Error('dauert zu lange – bitte später nochmal');
       await new Promise(r => setTimeout(r, 10000));
       try { st = await sep.state(job); } catch { continue; } // kurzer Netzaussetzer: weiter warten
@@ -1111,7 +1122,7 @@ async function separate(first, file, at = seekPos) {
     }
     status('KI-Trennung: lädt Spuren …');
     const parts = [];
-    for (const [f, label] of E.STEMS) {
+    for (const [f, label] of E.STEMS.filter(([f]) => (st.stems || []).includes(f + '.mp3'))) {
       const ab = await ctx.decodeAudioData(await sep.get(job, f + '.mp3'));
       const l = E.toInt16(ab.getChannelData(0)), r = ab.numberOfChannels > 1 ? E.toInt16(ab.getChannelData(1)) : l;
       parts.push([label, E.half(l, r, 1)]);
@@ -1120,7 +1131,7 @@ async function separate(first, file, at = seekPos) {
     status('');
     if (song !== s0) return alert('KI-Trennung fertig, aber inzwischen ist ein anderer Song offen – bitte nochmal im richtigen Song starten.');
     const targets = freeOf();
-    if (targets.length < 4) return alert('KI-Trennung fertig, aber es sind keine 4 Spuren mehr frei.');
+    if (targets.length < parts.length) return alert(`KI-Trennung fertig, aber es sind keine ${parts.length} Spuren mehr frei.`);
     change(() => parts.forEach(([label, pcm], k) => {
       const name = `a${Date.now()}_${k}.pcm`; cloud.pcm.set(name, pcm);
       Object.assign(song.tracks[targets[k]], { kind: 'AUDIO', file: name, start: at, cutStart: 0, cutEnd: 0, repeat: 1, name: label });

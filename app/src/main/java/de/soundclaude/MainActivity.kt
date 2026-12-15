@@ -1013,7 +1013,9 @@ class MainActivity : Activity() {
                 val pcm = half(l, r, 1); val name = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, name), pcm)
                 runOnUiThread {
                     change { song.tracks[i].apply { clear(); kind = Kind.AUDIO; this.file = name; start = at; this.name = title.take(60) } }
-                    toast("Radio-Aufnahme da ✓ – Bereiche markieren, schneiden oder als Schnipsel speichern")
+                    AlertDialog.Builder(this).setTitle("Radio-Aufnahme da ✓")
+                        .setMessage("Jetzt per KI in einzelne Instrumente trennen (Gesang, Schlagzeug, Bass … je eine Spur)? Oder später: lange auf die Spur drücken → „KI-Trennung dieser Spur“.")
+                        .setPositiveButton("Trennen") { _, _ -> separateTrack(i) }.setNegativeButton("Später", null).show()
                 }
             } catch (e: Exception) { toast("Umwandeln fehlgeschlagen: ${e.message}") }
         }
@@ -1070,7 +1072,7 @@ class MainActivity : Activity() {
 
     private fun doImport(uri: Uri) {
         val modes = arrayOf("Als eine Spur", "Links und rechts getrennt (2 Spuren)", "Gesang/Mitte und Begleitung getrennt (2 Spuren)",
-            "KI: Gesang, Schlagzeug, Bass, Rest (4 Spuren, dauert ca. 5–15 min)")
+            "🤖 KI: in Instrumente trennen (4 oder 6 Spuren, dauert ca. 5–15 min)")
         AlertDialog.Builder(this).setTitle("Wie importieren?").setItems(modes) { _, m -> if (m == 3) separate(uri) else doImport(uri, m) }.show()
     }
 
@@ -1079,7 +1081,16 @@ class MainActivity : Activity() {
         val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: ""
         val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
             android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri)) ?: "mp3" }
-        separate(importTrack, seekPos, ext) { f -> contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } }
+        val first = importTrack; val at = seekPos
+        askSix { six -> separate(first, at, ext, six) { f -> contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } } }
+    }
+
+    /** Frage: 4 Spuren (Gesang, Schlagzeug, Bass, Rest) oder 6 (zusätzlich Gitarre, Klavier)? */
+    private fun askSix(then: (Boolean) -> Unit) {
+        AlertDialog.Builder(this).setTitle("🤖 KI-Trennung – in wie viele Spuren?")
+            .setItems(arrayOf("4 Spuren: Gesang, Schlagzeug, Bass, Rest", "6 Spuren: Gesang, Schlagzeug, Bass, Gitarre, Klavier, Rest")) { _, w -> then(w == 1) }
+            .setMessage(null).setNegativeButton("Abbrechen", null).show().lined()
+        toast("Dauert einige Minuten. Bei 6 Spuren sind Gitarre und Klavier weniger sauber getrennt.")
     }
 
     /** Vorhandene Aufnahme-Spur per KI trennen: Spur wird durch „Gesang“ ersetzt, 3 freie Spuren bekommen den Rest (Rückgängig geht). */
@@ -1087,7 +1098,7 @@ class MainActivity : Activity() {
         val t = song.tracks[i]
         val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
         val a = Mixer(s, dir, only = i).use { it.span(i).first } // frühester Clip
-        separate(i, a, "wav") { f ->
+        askSix { six -> separate(i, a, "wav", six) { f ->
             Mixer(s, dir, only = i).use { m ->
                 val len = m.end(i) - a; val n = 65536; val out = FloatArray(2 * n)
                 f.outputStream().buffered().use { o ->
@@ -1101,12 +1112,13 @@ class MainActivity : Activity() {
                     }
                 }
             }
-        }
+        } }
     }
 
-    private fun separate(first: Int, at: Long, ext: String, fill: (File) -> Unit) {
+    private fun separate(first: Int, at: Long, ext: String, six: Boolean, fill: (File) -> Unit) {
         fun targets() = listOf(first) + song.tracks.indices.filter { it != first && song.tracks[it].kind == Kind.EMPTY }
-        if (targets().size < 4) { toast("Für die KI-Trennung müssen 4 Spuren frei sein"); return }
+        val need = if (six) 6 else 4
+        if (targets().size < need) { toast("Für die KI-Trennung müssen $need Spuren frei sein (die getrennte Spur zählt mit)"); return }
         val p = prefs()
         if ((p.getString("ncServer", "") ?: "").isEmpty()) { toast("Bitte zuerst den Nextcloud-Abgleich einrichten (gleicher Zugang)"); return }
         val sep = Separator(p.getString("libSite", "https://musik.3dib.de")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
@@ -1125,7 +1137,8 @@ class MainActivity : Activity() {
             val tmp = File(cacheDir, "sep_in.$ext"); val got = ArrayList<File>()
             try {
                 fill(tmp)
-                val job = sep.start(tmp, ext); tmp.delete()
+                val job = sep.start(tmp, ext, six); tmp.delete()
+                var stems = emptySet<String>()
                 val t0 = System.currentTimeMillis()
                 show(null, "Server startet … (ca. 1 min)")
                 while (true) {
@@ -1133,15 +1146,15 @@ class MainActivity : Activity() {
                     if (System.currentTimeMillis() - t0 > 50 * 60_000) error("dauert zu lange – bitte später nochmal")
                     val st = try { sep.state(job) } catch (e: Exception) { continue } // kurzer Netzaussetzer: weiter warten
                     if (st.optString("state") == "fehler") error(st.optString("msg", "fehlgeschlagen"))
-                    if (st.optString("state") == "fertig") break
+                    if (st.optString("state") == "fertig") { stems = st.optJSONArray("stems")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(); break }
                     if (st.optString("state") == "laeuft") {
                         val pct = st.optInt("pct"); val ran = st.optLong("now") - st.optLong("started")
                         val rest = if (pct >= 3 && st.has("started")) ran * (100 - pct) / pct else -1L
                         show(pct, "$pct %" + when { rest < 0 -> ""; rest < 60 -> " · noch < 1 min"; else -> " · noch ca. ${(rest + 30) / 60} min" })
                     }
                 }
-                show(100, "Lädt die 4 Spuren …")
-                val parts = Separator.STEMS.map { (f, label) ->
+                show(100, "Lädt die Spuren …")
+                val parts = Separator.STEMS.filter { "${it.first}.mp3" in stems }.map { (f, label) ->
                     val mp3 = File(cacheDir, "sep_$f.mp3").also { got += it }
                     sep.download(job, "$f.mp3", mp3)
                     val (l, r) = decodeStereo(this, Uri.fromFile(mp3))
@@ -1153,7 +1166,7 @@ class MainActivity : Activity() {
                     val tg = targets()
                     when {
                         song !== song0 -> toast("KI-Trennung fertig, aber inzwischen ist ein anderer Song offen – bitte im richtigen Song nochmal starten")
-                        tg.size < 4 -> toast("KI-Trennung fertig, aber es sind keine 4 Spuren mehr frei")
+                        tg.size < parts.size -> toast("KI-Trennung fertig, aber es sind keine ${parts.size} Spuren mehr frei")
                         else -> change {
                             parts.forEachIndexed { k, (label, pcm) ->
                                 val n = "a${System.currentTimeMillis()}_$k.pcm"; writePcm(File(dir, n), pcm)
@@ -1469,7 +1482,7 @@ class MainActivity : Activity() {
         items += "▶  Ab hier abspielen" to { stopAll(); seekPos = at; play() }
         items += "📍  Rote Linie hierher" to { seekPos = at; showTime(); moveHead() }
         items += (if (t.mute) "🔈  Ton an" else "🔇  Spur stumm") to { change { t.mute = !t.mute } }
-        if (t.kind == Kind.AUDIO) items += "🤖  KI-Trennung dieser Spur (Gesang, Schlagzeug, Bass, Rest)" to { separateTrack(i) }
+        if (t.kind == Kind.AUDIO) items += "🤖  KI-Trennung dieser Spur (in Instrumente)" to { separateTrack(i) }
         items += "✎  Spur bearbeiten …" to { editDialog(i) }
         items += "＋  Leere Spur darüber einfügen" to { insertTrack(i) }
         items += "🗑  Spur löschen (Rest rückt nach oben)" to { deleteTrack(i) }
