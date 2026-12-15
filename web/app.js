@@ -192,7 +192,7 @@ function moveHead() { ui.waves.forEach(w => w.draw()); }
 function card(i, t) {
   const fx = (t.echo > 0 ? ' · Echo' : '') + (t.hall > 0 ? ' · Hall' : '');
   const one = (cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd, rep = t.repeat || 1;
-  const info = t.kind === 'AUDIO' ? 'Aufnahme · ' + time(one * rep) + (rep > 1 ? ` · Loop ${rep}×` : '')
+  const info = t.kind === 'AUDIO' ? 'Aufnahme · ' + time(one * rep) + (rep > 1 ? ` · Loop ${rep}×` : '') + (t.clips?.length ? ` · +${t.clips.length} Clip${t.clips.length > 1 ? 's' : ''}` : '')
     : t.kind === 'DRUMS' ? `Schlagzeug · ${t.bars} Takte` : t.kind === 'MELODY' ? `Melodie · ${E.INSTR[t.instr]} · ${t.bars} Takte` : 'nimmt auf …';
   const c = h('div', { class: 'card' + (t.mute ? ' muted' : '') },
     h('div', { class: 'thead' },
@@ -227,9 +227,19 @@ function wave(i, t) {
   const cv = h('canvas', { class: 'wave' });
   const [c0, c1, tail] = E.clipRange(song, cloud.pcm, t), audio = t.kind === 'AUDIO', alen = c1 - c0;
   // Umriss nur über den Clip berechnen – unabhängig von Lage und Songlänge, damit Verschieben nichts neu rechnen muss
-  const { start, startBar, ...content } = t, key = i + '|' + JSON.stringify(content) + '|' + song.bpm;
+  const { start, startBar, clips, collapsed, note, ...content } = t, key = i + '|' + JSON.stringify(content) + '|' + song.bpm;
   const span = c1 - c0 + tail, buckets = Math.max(8, Math.min(3000, Math.floor(span / RATE * 60)));
-  if (!peaks.has(key)) { peaks.set(key, null); setTimeout(() => { peaks.set(key, E.trackPeaks(song, cloud.pcm, i, c0, span, buckets)); cv.draw(); }, 0); }
+  const solo = (tr) => ({ ...song, tracks: song.tracks.map((x, j) => (j === i ? tr : x)) }); // Song, in dem Spur i ersetzt ist
+  if (!peaks.has(key)) { peaks.set(key, null); setTimeout(() => { peaks.set(key, E.trackPeaks(solo({ ...t, clips: [] }), cloud.pcm, i, c0, span, buckets)); cv.draw(); }, 0); }
+  // Zusatz-Clips: Lage + eigene Wellenform (unabhängig von der Lage gerechnet)
+  const clipInfo = () => (t.clips || []).map(c => {
+    const L = Math.max(0, (cloud.pcm.get(c.file)?.length ?? 0) - c.cutStart - c.cutEnd) * Math.max(1, c.repeat || 1);
+    const k = `clip|${c.file}|${c.cutStart}|${c.cutEnd}|${c.repeat}|${t.vol}|${t.pan}`;
+    if (!peaks.has(k)) { peaks.set(k, null); setTimeout(() => {
+      peaks.set(k, E.trackPeaks(solo({ ...t, file: c.file, start: 0, cutStart: c.cutStart, cutEnd: c.cutEnd, repeat: c.repeat, clips: [], holes: [], gains: [], fadeIn: 0, fadeOut: 0, echo: 0, hall: 0, mute: false }), cloud.pcm, i, 0, Math.max(1, L), Math.max(8, Math.min(3000, Math.floor(L / RATE * 60)))));
+      cv.draw(); }, 0); }
+    return { a: c.start, b: c.start + L, p: peaks.get(k) };
+  });
   let sel = null, timer = null, downX = 0, drag = null;
   const len = () => Math.max(songLength, 1);
   const shift = () => !drag ? [0, 0] : drag.mode === 'move' ? [drag.by, drag.by] : drag.mode === 'left' ? [drag.by, 0] : [0, drag.by];
@@ -246,6 +256,13 @@ function wave(i, t) {
       const y = Math.min(1, v) * (mid - 2); if (y >= 0.5) g.fillRect(X(f + (drag?.mode === 'move' ? dl : 0)), mid - y, Math.max(1, X(span / p.length)), 2 * y);
     });
     else { g.fillStyle = css('--slate'); g.font = `${12 * devicePixelRatio}px system-ui`; g.fillText('Wellenform wird berechnet …', X(c0) + 6, mid + 4); }
+    clipInfo().forEach(({ a, b, p: cp }, k) => { // Zusatz-Clips
+      const d = drag?.mode === 'clip' && drag.k === k ? drag.by : 0;
+      g.fillStyle = css(d ? '--a' : '--b'); g.fillRect(X(a + d), 2, X(b) - X(a), hh - 4);
+      g.fillStyle = css('--main');
+      if (cp) cp.forEach((v, j) => { const y = Math.min(1, v) * (mid - 2); if (y >= 0.5) g.fillRect(X(a + d + j * (b - a) / cp.length), mid - y, Math.max(1, X((b - a) / cp.length)), 2 * y); });
+      g.fillStyle = css('--slate'); g.fillRect(X(a + d), 0, 2, hh);
+    });
     if (sel) { g.fillStyle = 'rgba(217,83,79,.35)'; g.fillRect(Math.min(...sel) * w, 0, Math.abs(sel[1] - sel[0]) * w, hh); }
     if (selection?.i === i) { // Auswahl (Klick + Shift-Klick)
       g.fillStyle = 'rgba(33,150,243,.28)'; g.fillRect(X(selection.a), 0, X(selection.b) - X(selection.a), hh);
@@ -258,7 +275,7 @@ function wave(i, t) {
       g.globalAlpha = 0.45; g.fillStyle = css('--green');
       if (gh) gh.peaks.forEach((v, k) => { const y = Math.min(1, v) * (mid - 2); g.fillRect(x0 + X(k * gh.len / gh.peaks.length), mid - Math.max(1, y), Math.max(1, X(gh.len / gh.peaks.length)), 2 * Math.max(1, y)); });
       g.globalAlpha = 1; g.fillRect(x0 - 1, 0, 2 * devicePixelRatio, hh);
-      g.font = `${11 * devicePixelRatio}px system-ui`; g.fillText((audio ? 'hineinmischen bei ' : 'neue Spur ab ') + fmtS(cv.ghost.at / RATE), x0 + 5, 13 * devicePixelRatio);
+      g.font = `${11 * devicePixelRatio}px system-ui`; g.fillText((audio ? 'als Clip in diese Spur ab ' : 'neue Spur ab ') + fmtS(cv.ghost.at / RATE), x0 + 5, 13 * devicePixelRatio);
     }
     g.fillStyle = css('--red'); g.fillRect(head() * w - 1, 0, 2 * devicePixelRatio, hh);
   };
@@ -275,11 +292,14 @@ function wave(i, t) {
       const x0 = (downX - cv.getBoundingClientRect().left) / cv.clientWidth * len(), edge = 12 / cv.clientWidth * len();
       // Ränder nur bei breiten Clips greifbar; sonst (auch daneben) = ganzen Clip verschieben
       const wide = c1 - c0 > 4 * edge && (t.repeat || 1) === 1; // Loops: nur als Ganzes verschieben
+      const hit = clipInfo().findLastIndex(({ a, b }) => x0 >= a - edge / 2 && x0 <= b + edge / 2); // Zusatz-Clip unter der Maus?
+      if (hit >= 0) drag = { mode: 'clip', k: hit, from: x0, by: 0 }; else
       drag = { mode: audio && wide && Math.abs(x0 - c0) < edge ? 'left' : audio && wide && Math.abs(x0 - c1) < edge ? 'right' : 'move', from: x0, by: 0 };
     }
     if (drag) {
       let by = Math.trunc(frac(e) * len() - drag.from);
       if (!audio) { const bar = STEPS * E.stepFrames(song); by = Math.max(-c0, Math.round(by / bar) * bar); } // Raster rastet auf Takte ein
+      else if (drag.mode === 'clip') by = Math.max(-t.clips[drag.k].start, by);
       else if (drag.mode !== 'right') by = Math.max(-c0, by);
       drag.by = by; cv.draw();
       cv.title = (by >= 0 ? '+' : '−') + (Math.abs(by) / RATE).toFixed(2) + ' s';
@@ -342,17 +362,37 @@ function selOps(i) {
     ['⧉  Kopieren', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); status('kopiert ✓'); }],
     ['✂  Ausschneiden (Stelle wird still)', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); change(() => t.holes.push([s.a, s.b])); }],
     ['🔇  Löschen (still)', () => change(() => t.holes.push([s.a, s.b]))],
-    ...(t.kind === 'AUDIO' ? [['⇤  Herausschneiden (Rest rückt vor)', () => { const r = E.rippleEdit(...unroll(t), s.a, s.b, 'cut'), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, r.pcm); selection = null; change(() => Object.assign(t, { file: f, start: r.start, cutStart: 0, cutEnd: 0, repeat: 1, holes: r.holes })); }],
-      ['⇥  Lücke einfügen (Rest rückt nach hinten)', () => { const r = E.rippleEdit(...unroll(t), s.a, s.b, 'gap'), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, r.pcm); selection = null; change(() => Object.assign(t, { file: f, start: r.start, cutStart: 0, cutEnd: 0, repeat: 1, holes: r.holes })); }]] : []),
+    ...(t.kind === 'AUDIO' ? [['⇤  Herausschneiden (Rest rückt vor)', () => ripple(i, s, 'cut')], ['⇥  Lücke einfügen (Rest rückt nach hinten)', () => ripple(i, s, 'gap')]] : []),
     ['🔊  Lauter (+3 dB)', () => gain(1.4125)],
     ['🔉  Leiser (−3 dB)', () => gain(0.7079)],
     ['✕  Auswahl aufheben', () => { selection = null; redrawWaves(); }],
   ];
 }
 
-/** Clip aus der Zwischenablage bei `at` einfügen: in Aufnahmen hineinmischen, sonst als neue Spur. */
+/** Herausschneiden/Lücke; Spuren mit Clips werden vorher zu einer Aufnahme zusammengelegt. */
+function ripple(i, s, mode) {
+  const t = song.tracks[i]; selection = null;
+  change(() => {
+    if (t.clips?.length) flatten(i);
+    const r = E.rippleEdit(...unroll(t), s.a, s.b, mode), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, r.pcm);
+    Object.assign(t, { file: f, start: r.start, cutStart: 0, cutEnd: 0, repeat: 1, holes: r.holes });
+  });
+}
+
+/** Hauptaufnahme + Clips von Spur i zu einer Datei zusammenlegen (so, wie sie klingt, ohne Effekte/Lautstärke). Ohne Rückgängig-Punkt. */
+function flatten(i) {
+  const t = song.tracks[i], tmp = E.parseSong(E.songJson(song));
+  Object.assign(tmp.tracks[i], { mute: false, vol: 1, pan: 0, echo: 0, hall: 0, fadeIn: 0, fadeOut: 0 });
+  const m = new E.Mixer(tmp, cloud.pcm, { only: i }), [a, b] = m.span(i), st = E.renderAll(m, a, b - a), pcm = new Int16Array(b - a);
+  for (let k = 0; k < pcm.length; k++) pcm[k] = Math.max(-32768, Math.min(32767, Math.round((st[2 * k] + st[2 * k + 1]) / 2 * 32767)));
+  const f = `a${Date.now()}f.pcm`; cloud.pcm.set(f, pcm);
+  Object.assign(t, { file: f, start: a, cutStart: 0, cutEnd: 0, repeat: 1, holes: [], gains: [], clips: [] });
+}
+
+/** Clip aus der Zwischenablage bei `at` einfügen: in eine Aufnahme-Spur als Zusatz-Clip, sonst als neue Spur. */
 function pasteClip(i, at) {
   if (!clip) return;
+  if (song.tracks[i]?.kind === 'AUDIO') { const f = `a${Date.now()}.pcm`; cloud.pcm.set(f, clip); return change(() => song.tracks[i].clips.push({ file: f, start: at, cutStart: 0, cutEnd: 0, repeat: 1 })); }
   const f = `a${Date.now()}.pcm`, free = song.tracks.findIndex(x => x.kind === 'EMPTY'); // eigene Spur: einzeln verschiebbar
   if (free < 0) return alert('Alle 12 Spuren sind belegt');
   cloud.pcm.set(f, clip); change(() => Object.assign(song.tracks[free], E.newTrack('Eingefügt'), { kind: 'AUDIO', file: f, start: at }));
@@ -362,7 +402,14 @@ function closeMenu() { document.querySelector('.ctx')?.remove(); }
 function openMenu(i, at, x, y) {
   closeMenu();
   const t = song.tracks[i];
+  const ci = t.kind === 'AUDIO' ? (t.clips || []).findLastIndex(c => at >= c.start && at <= c.start + Math.max(0, (cloud.pcm.get(c.file)?.length ?? 0) - c.cutStart - c.cutEnd) * Math.max(1, c.repeat || 1)) : -1;
+  const c = t.clips?.[ci], cLen = c ? Math.max(0, (cloud.pcm.get(c.file)?.length ?? 0) - c.cutStart - c.cutEnd) * Math.max(1, c.repeat || 1) : 0;
   const items = [
+    ...(c ? [['Clip', null],
+      ['🗑  Diesen Clip löschen', () => change(() => t.clips.splice(ci, 1))],
+      ['⧉  Clip dahinter wiederholen', () => change(() => t.clips.push({ ...c, start: c.start + cLen }))],
+      ['📍  Clip an die rote Linie setzen', () => change(() => { c.start = seekPos; })],
+      [`🔁  Wiederholungen: ${c.repeat || 1}× → doppelt`, () => change(() => { c.repeat = Math.min(64, (c.repeat || 1) * 2); })]] : []),
     ...selOps(i),
     ['▶  Ab hier abspielen', () => { stopAll(); seekPos = at; play(); }],
     ['📍  Rote Linie hierher', () => { seekPos = at; showTime(); moveHead(); }],
@@ -399,6 +446,8 @@ function applyDrag(t, d, alen) {
     if (t.kind !== 'AUDIO') { // Raster rastet auf Takte ein
       t.startBar = Math.max(0, t.startBar + Math.round(d.by / (STEPS * E.stepFrames(song))));
       if (!Math.round(d.by / (STEPS * E.stepFrames(song)))) return;
+    } else if (d.mode === 'clip') {
+      const c = t.clips[d.k]; c.start = Math.max(0, c.start + d.by);
     } else if (d.mode === 'move') {
       const by = Math.max(-t.start, d.by); t.start += by; t.holes = t.holes.map(([a, b]) => [a + by, b + by]);
     } else if (d.mode === 'left') { // Anfang kürzen (oder wieder verlängern), Rest bleibt stehen
@@ -678,6 +727,7 @@ async function insertSound(i, name, at) {
     h('label', { class: 'f' }, 'Andere Anzahl: ', custom, ' ', btn('Einfügen', 'main', () => { d.close(); place(Math.max(1, Math.min(999, +custom.value || 1))); }))), [['Abbrechen', '', null]]);
   function place(repeat) {
     const file = `a${Date.now()}.pcm`, t = song.tracks[i], free = song.tracks.findIndex(x => x.kind === 'EMPTY');
+    if (t?.kind === 'AUDIO') { cloud.pcm.set(file, snd); return change(() => t.clips.push({ file, start: at, cutStart: 0, cutEnd: 0, repeat })); } // in eine Aufnahme-Spur: Zusatz-Clip
     if (free >= 0) {
       cloud.pcm.set(file, snd);
       return change(() => Object.assign(song.tracks[free], E.newTrack(label(name)), { kind: 'AUDIO', file, start: at, repeat }));
@@ -842,8 +892,9 @@ async function doImport(first, file, mode) {
 
 /** Vorhandene Aufnahme-Spur trennen: Spur wird zu „Gesang“, 3 freie Spuren bekommen den Rest (Rückgängig geht). */
 function separateTrack(i) {
-  const t = song.tracks[i], [a, b] = E.clipRange(song, cloud.pcm, t), tmp = E.parseSong(E.songJson(song));
+  const tmp = E.parseSong(E.songJson(song));
   Object.assign(tmp.tracks[i], { mute: false, vol: 1, pan: 0 });
+  const [a, b] = new E.Mixer(tmp, cloud.pcm, { only: i }).span(i); // mit allen Clips
   const st = E.renderAll(new E.Mixer(tmp, cloud.pcm, { only: i }), a, b - a);
   separate(i, new File([E.wav(st)], 'spur.wav'), a);
 }
@@ -988,7 +1039,8 @@ function editDialog(i) {
 
 /** Aufnahme schneller/langsamer (Tonhöhe bleibt) und/oder höher/tiefer – neue Datei, Rückgängig geht. */
 function tempoPitchDialog(i) {
-  const t = song.tracks[i], raw = cloud.pcm.get(t.file); if (!raw) return;
+  const t = song.tracks[i]; if (t.clips?.length) { snapshot(); flatten(i); changed(); } // alle Clips der Spur gemeinsam ändern
+  const raw = cloud.pcm.get(t.file); if (!raw) return;
   const pcm = raw.subarray(Math.min(t.cutStart, raw.length), Math.max(Math.min(t.cutStart, raw.length), raw.length - t.cutEnd));
   const bpm = E.detectBpm(pcm), box = h('div', {}, h('p', { class: 'hint' }, bpm ? `Erkannt: etwa ${bpm} BPM, Song: ${song.bpm} BPM` : 'Kein klarer Takt erkannt.'));
   const tempo = slider(box, 'Tempo', 50, 200, 100, v => v === 100 ? 'unverändert' : v + ' %');

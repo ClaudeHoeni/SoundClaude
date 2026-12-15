@@ -6,7 +6,7 @@ export const INSTR = ['Klavier', 'Bass', 'Synthesizer', 'Glocke'];
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -15,7 +15,7 @@ export function parseSong(text) {
   s.bpm = o.bpm || 100; s.rev = o.rev || 0;
   (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
     const t = Object.assign(s.tracks[i], j);
-    t.holes = j.holes || []; t.gains = j.gains || [];
+    t.holes = j.holes || []; t.gains = j.gains || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
     const len = Math.min(MAX_PAT, Math.max(1, Math.ceil(Math.max(0, ...(j.steps || []).map(x => x.length)) / STEPS))) * STEPS; // mehrtaktige Muster
     t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(len, '.').slice(0, len));
     if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
@@ -112,11 +112,20 @@ export class Mixer {
   constructor(song, pcm, { skip = -1, countIn = 0, only = ALL, metronome = false } = {}) {
     Object.assign(this, { song, countIn, only, metronome });
     this.data = song.tracks.map((t, i) => (i !== skip && t.kind === 'AUDIO' && t.file && pcm.get(t.file)) || null);
+    this.clipData = song.tracks.map((t, i) => (i !== skip && t.kind === 'AUDIO' ? (t.clips || []).map(c => pcm.get(c.file) || null) : []));
     this.fx = song.tracks.map(() => null);
     this.tmp = new Float32Array(0);
     this.master = 1; this.limit = false; // Export: Lautstärke-Ausgleich + weicher Begrenzer
   }
-  span(i) { const t = this.song.tracks[i]; return t.kind === 'AUDIO' ? [t.start, t.start + this.audioLen(i)] : [this.patStart(t), this.patStart(t) + Math.floor(t.bars * STEPS * stepFrames(this.song))]; }
+  span(i) {
+    const t = this.song.tracks[i];
+    if (t.kind !== 'AUDIO') return [this.patStart(t), this.patStart(t) + Math.floor(t.bars * STEPS * stepFrames(this.song))];
+    const r = [...(this.data[i] ? [[t.start, t.start + this.audioLen(i)]] : []), ...this.clipRanges(i)];
+    return r.length ? [Math.min(...r.map(x => x[0])), Math.max(...r.map(x => x[1]))] : [0, 0];
+  }
+  clipLen(i, k) { const c = this.song.tracks[i].clips[k], d = this.clipData[i][k]; return d ? Math.max(0, d.length - c.cutStart - c.cutEnd) : 0; }
+  /** Anfang und Ende jedes Zusatz-Clips. */
+  clipRanges(i) { return (this.song.tracks[i].clips || []).map((c, k) => [c.start, c.start + this.clipLen(i, k) * Math.max(1, c.repeat || 1)]); }
   /** Verstärkung, damit der Song etwa gleich laut klingt (Ziel-Effektivwert, höchstens +12 dB). */
   normalize() {
     const len = this.length(); this.master = 1; this.limit = false; if (len <= 0) return;
@@ -130,7 +139,7 @@ export class Mixer {
   patStart(t) { return Math.floor(t.startBar * STEPS * stepFrames(this.song)); }
   end(i) {
     const t = this.song.tracks[i]; let e;
-    if (t.kind === 'AUDIO' && this.data[i]) e = t.start + this.audioLen(i);
+    if (t.kind === 'AUDIO' && (this.data[i] || (t.clips || []).length)) e = this.span(i)[1];
     else if (t.kind === 'DRUMS' || t.kind === 'MELODY') e = this.patStart(t) + Math.floor(t.bars * STEPS * stepFrames(this.song));
     else return 0;
     return t.echo > 0 || t.hall > 0 ? e + 2 * RATE : e;
@@ -168,9 +177,13 @@ export class Mixer {
     }
   }
   audio(i, t, pos, out, frames) {
-    const d = this.data[i];
-    const L = this.loopLen(i), from = Math.max(pos, t.start), to = Math.min(pos + frames, t.start + this.audioLen(i));
-    for (let x = from; x < to; x++) { const s = d[t.cutStart + (x - t.start) % L] / 32768, o = x - pos; out[2 * o] += s; out[2 * o + 1] += s; }
+    if (this.data[i]) this.read(this.data[i], t.start, t.cutStart, this.loopLen(i), t.repeat, pos, out, frames);
+    (t.clips || []).forEach((c, k) => { if (this.clipData[i][k]) this.read(this.clipData[i][k], c.start, c.cutStart, this.clipLen(i, k), c.repeat, pos, out, frames); });
+  }
+  read(d, start, cutStart, L, repeat, pos, out, frames) {
+    if (L <= 0) return;
+    const from = Math.max(pos, start), to = Math.min(pos + frames, start + L * Math.max(1, repeat || 1));
+    for (let x = from; x < to; x++) { const s = d[cutStart + (x - start) % L] / 32768, o = x - pos; out[2 * o] += s; out[2 * o + 1] += s; }
   }
   pattern(t, pos, out, frames) {
     const sf = stepFrames(this.song), st = this.patStart(t), sounds = soundsOf(t);
@@ -215,7 +228,7 @@ export function trackPeaks(song, pcm, i, from, len, buckets) {
 /** Wo liegt der Clip einer Spur auf der Zeitachse? [Anfang, Ende) in Frames, inkl. Effekt-Nachklang. */
 export function clipRange(song, pcm, t) {
   const sf = stepFrames(song), fx = t.echo > 0 || t.hall > 0 ? 2 * RATE : 0;
-  if (t.kind === 'AUDIO') { const L = Math.max(0, (pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd) * Math.max(1, t.repeat || 1); return [t.start, t.start + L, fx]; }
+  if (t.kind === 'AUDIO') { const L = Math.max(0, (pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd) * Math.max(1, t.repeat || 1); return [t.start, t.start + L, fx]; } // nur Hauptaufnahme
   const a = Math.trunc(t.startBar * STEPS * sf); return [a, a + Math.trunc(t.bars * STEPS * sf), fx];
 }
 
@@ -281,7 +294,8 @@ export class Nextcloud {
   }
 }
 
-const files = song => new Set(song.tracks.map(t => t.file).filter(Boolean));
+/** Alle Dateien eines Songs (Hauptaufnahmen + Zusatz-Clips). */
+export const files = song => new Set(song.tracks.flatMap(t => [t.file, ...(t.clips || []).map(c => c.file)]).filter(Boolean));
 const dec = b => new TextDecoder().decode(b), encTxt = s => new TextEncoder().encode(s);
 
 /** Browser arbeitet direkt in der Cloud: Song laden / speichern / löschen und index.json pflegen. */
@@ -643,6 +657,9 @@ export function arrange(song, loopLen) {
     if (role === 'harmony' && !roles.has('lead') && !roles.has('texture')) role = 'lead'; // nur Melodien: eine davon führt
     const plays = s => s.roles.includes(role) || (s.name === 'Intro' && roles.size === 1); // einzige Rolle: immer
     t.holes = []; t.gains = []; t.fadeIn = 0; t.fadeOut = 0;
+    if (t.kind === 'AUDIO' && t.clips?.length) { // Spur mit Clips: so lassen, nur hinter das Intro
+      const d = F(4) - Math.min(t.start, ...t.clips.map(c => c.start)); t.start += d; t.clips.forEach(c => { c.start += d; }); continue;
+    }
     if (t.kind === 'AUDIO') {
       const L = loopLen(i);
       if (L > F(8)) { t.start = F(4); t.repeat = 1; continue; } // lange Aufnahme: am Stück ab Strophe 1
