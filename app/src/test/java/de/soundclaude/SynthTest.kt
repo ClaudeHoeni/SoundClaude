@@ -34,4 +34,18 @@ class SynthTest {
         assertTrue(t.removeBar(0)); assertEquals(1, t.patBars()); assertFalse(t.steps[0][0])
         assertFalse(t.removeBar(0))
     }
+
+    @Test fun realInstrumentFromLibrarySample() {
+        val dir = java.nio.file.Files.createTempDirectory("smp").toFile()
+        val src = ShortArray(RATE) { (9000 * kotlin.math.sin(2 * Math.PI * 220 * it / RATE) * kotlin.math.exp(-it.toDouble() / RATE * 2)).toInt().toShort() }
+        writePcm(java.io.File(dir, "smp.pcm"), src)
+        assertEquals(277.18, Synth.rootOf("Instruments/Flügel Cis4.mp3", src), 0.01)
+        assertEquals(220.0, Synth.rootOf("Instruments/Xylophon 3.mp3", src), 1.0)
+        val t = Track("m").apply { kind = Kind.MELODY; sample = "smp.pcm"; sampleRoot = 220.0 }
+        val ns = t.sounds(dir)
+        assertEquals(261.63, Hum.pitchOf(i16(ns[9]), 3000, 2048)!!, 1.0)
+        assertEquals(listOf("smp.pcm"), t.files())
+        val j = Song.fromJson(Song("x").also { it.tracks[0].apply { kind = Kind.MELODY; sample = "smp.pcm"; sampleName = "Flügel"; sampleRoot = 220.0 } }.toJson()).tracks[0]
+        assertEquals("🎻 Flügel", j.instrName())
+    }
 }

@@ -20,7 +20,7 @@ const val NONE = -2
 
 /** Mischt alle Spuren blockweise; liest Aufnahmen direkt aus den Dateien (12 Spuren passen nicht in den RAM).
  *  countIn > 0: Vorzähler-Klicks im Bereich [-countIn, 0). */
-class Mixer(private val song: Song, dir: File, skip: Int = -1, private val countIn: Long = 0, private val only: Int = ALL,
+class Mixer(private val song: Song, private val dir: File, skip: Int = -1, private val countIn: Long = 0, private val only: Int = ALL,
             private val live: Boolean = false) : Closeable {
     private val files = song.tracks.mapIndexed { i, t ->
         val f = audioFile(dir, t)
@@ -179,7 +179,7 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
     private fun pattern(t: Track, pos: Long, out: FloatArray, frames: Int) {
         val sf = song.stepFrames()
         val st = drumStart(t)
-        val sounds = t.sounds()
+        val sounds = t.sounds(dir)
         val maxLen = sounds.maxOf { it.size }
         val k0 = max(0, floor((pos - st - maxLen) / sf).toInt())
         val k1 = min(t.bars * STEPS - 1, floor((pos + frames - 1 - st) / sf).toInt())

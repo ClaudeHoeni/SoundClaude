@@ -33,9 +33,12 @@ data class ToneCfg(var oct: Int = 0, var scale: String = "Dur-Pentatonik", var l
 
 class Track(var name: String) {
     var tone = ToneCfg()
+    var sample = ""      // Melodie mit echtem Instrument: Datei (Einzelton aus der Bibliothek) im Song-Ordner
+    var sampleName = ""  // Anzeigename
+    var sampleRoot = 0.0 // Grundton dieser Aufnahme in Hz
     val clips = ArrayList<Clip>() // weitere Stücke in derselben Spur
     /** Alle Dateien dieser Spur (Hauptaufnahme + Clips). */
-    fun files() = (listOf(file) + clips.map { it.file }).filter { it.isNotEmpty() }
+    fun files() = (listOf(file, sample) + clips.map { it.file }).filter { it.isNotEmpty() }
     var kind = Kind.EMPTY
     var vol = 0.8f
     var pan = 0f          // -1 links … +1 rechts
@@ -81,13 +84,19 @@ class Track(var name: String) {
     }
 
     fun rows() = if (kind == Kind.MELODY) ROWS else Drums.NAMES.size
-    fun sounds() = if (kind == Kind.MELODY) Synth.notes(instr, tone) else Drums.SOUNDS
+    /** Klänge der Zeilen; dir = Song-Ordner (für echte Instrumente). */
+    fun sounds(dir: java.io.File? = null): List<FloatArray> = when {
+        kind != Kind.MELODY -> Drums.SOUNDS
+        sample.isNotEmpty() && dir != null && java.io.File(dir, sample).exists() -> Synth.sampled(java.io.File(dir, sample), sampleRoot, tone)
+        else -> Synth.notes(instr, tone)
+    }
+    fun instrName() = if (sample.isNotEmpty()) "🎻 $sampleName" else Synth.INSTR.getOrElse(instr) { "?" }
 
     fun clear() {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
         file = ""; instr = 0; echo = 0f; hall = 0f
-        holes.clear(); gains.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear(); tone = ToneCfg()
+        holes.clear(); gains.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear(); tone = ToneCfg(); sample = ""; sampleName = ""; sampleRoot = 0.0
         steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
@@ -107,6 +116,7 @@ class Song(var name: String) {
             .put("holes", JSONArray(t.holes.map { JSONArray(listOf(it[0], it[1])) }))
             .put("collapsed", t.collapsed).put("note", t.note).put("repeat", t.repeat).put("fadeIn", t.fadeIn).put("fadeOut", t.fadeOut)
             .put("clips", JSONArray(t.clips.map { it.toJson() })).put("tone", t.tone.toJson())
+            .put("sample", t.sample).put("sampleName", t.sampleName).put("sampleRoot", t.sampleRoot)
             .put("gains", JSONArray(t.gains.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2])) }))
             .put("steps", JSONArray(t.steps.map { r -> r.joinToString("") { if (it) "x" else "." } }))
     }))
@@ -131,6 +141,7 @@ class Song(var name: String) {
                     j.optJSONArray("holes")?.let { h -> for (k in 0 until h.length()) holes += longArrayOf(h.getJSONArray(k).getLong(0), h.getJSONArray(k).getLong(1)) }
                     collapsed = j.optBoolean("collapsed"); note = j.optString("note"); repeat = max(1, j.optInt("repeat", 1)); fadeIn = j.optLong("fadeIn"); fadeOut = j.optLong("fadeOut")
                     tone = ToneCfg.fromJson(j.optJSONObject("tone"))
+                    sample = j.optString("sample"); sampleName = j.optString("sampleName"); sampleRoot = j.optDouble("sampleRoot", 0.0)
                     j.optJSONArray("clips")?.let { c -> for (k in 0 until c.length()) clips += Clip.fromJson(c.getJSONObject(k)) }
                     j.optJSONArray("gains")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { gains += doubleArrayOf(it.getDouble(0), it.getDouble(1), it.getDouble(2)) } }
                     instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()

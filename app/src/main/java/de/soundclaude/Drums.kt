@@ -90,6 +90,40 @@ object Synth {
         }
     }
 
+    private val sampleCache = HashMap<String, List<FloatArray>>()
+
+    /** Echtes Instrument: aufgenommener Einzelton (Grundton root Hz) für jede Zeile höher/tiefer abgespielt (wie engine.js). */
+    fun sampled(file: java.io.File, root: Double, c: ToneCfg): List<FloatArray> = synchronized(sampleCache) {
+        sampleCache.getOrPut("${file.name}|$root|${c.key()}") {
+            val src = readPcm(file); val sc = SCALES[c.scale] ?: SCALES.values.first()
+            (0 until ROWS).map { r ->
+                val idx = ROWS - 1 - r
+                val f = 261.63 * 2.0.pow(c.oct + (sc[idx % sc.size] + 12 * (idx / sc.size)) / 12.0); val ratio = f / max(20.0, if (root > 0) root else 261.63)
+                val n = max(1, min(src.size / ratio, c.len / 10.0 * RATE).toInt())
+                val a = FloatArray(n) { j -> val x = j * ratio; val i = x.toInt(); val fr = x - i
+                    ((src.getOrElse(i) { 0 } * (1 - fr) + src.getOrElse(i + 1) { 0 } * fr) / 32768).toFloat() }
+                if (c.attack > 0) { val m = (c.attack / 1000.0 * RATE).roundToInt(); for (i in 0 until min(m, n)) a[i] *= i.toFloat() / m }
+                if (c.bright < 100) { val fc = 300 * 2.0.pow(c.bright / 100.0 * 6); val q = 1 - exp(-TWO_PI * fc / RATE); var y = 0.0; for (i in 0 until n) { y += (a[i] - y) * q; a[i] = y.toFloat() } }
+                var peak = 1e-9; for (x in a) peak = max(peak, abs(x.toDouble()))
+                val fade = min(n, (0.05 * RATE).roundToInt())
+                for (i in 0 until n) a[i] = (a[i] / peak * 0.45 * min(1.0, i.toDouble() / RATE * 400) * min(1.0, (n - i).toDouble() / fade)).toFloat()
+                a
+            }
+        }
+    }
+
+    /** Grundton aus dem Namen („Flügel Cis4“), sonst aus dem Klang; sonst C4 (wie engine.js). */
+    fun rootOf(name: String, pcm: ShortArray): Double {
+        val base = name.substringAfterLast('/').substringBeforeLast('.')
+        Regex("(?:^|[^A-Za-z])([A-G])(is|es|#|b)?(\\d)(?!\\d)").find(base)?.let { m ->
+            val semi = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11)[m.groupValues[1][0]]!! +
+                when (m.groupValues[2]) { "is", "#" -> 1; "" -> 0; else -> -1 }
+            return 440 * 2.0.pow((12 * (m.groupValues[3].toInt() + 1) + semi - 69) / 12.0)
+        }
+        for (at in doubleArrayOf(0.1, 0.25, 0.5)) Hum.pitchOf(pcm, (at * RATE).toInt(), 2048)?.let { return it }
+        return 261.63
+    }
+
     /** Zupfsaite (Karplus-Strong) mit Allpass für den Bruchteil der Länge – stimmt genau. */
     private fun pluck(f: Double, n: Int, decay: Double, soft: Double, rnd: () -> Double): DoubleArray {
         val p = RATE / f; val len = max(2, (p - 0.5).toInt()); val frac = p - 0.5 - len; val c = (1 - frac) / (1 + frac)

@@ -408,7 +408,7 @@ class MainActivity : Activity() {
             Kind.EMPTY -> "nimmt auf …"
             Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat) + (if (t.repeat > 1) " · Loop ${t.repeat}×" else "") + (if (t.clips.isNotEmpty()) " · +${t.clips.size} Clip" + (if (t.clips.size > 1) "s" else "") else "")
             Kind.DRUMS -> "Schlagzeug · ${t.bars} Takte"
-            Kind.MELODY -> "Melodie · ${Synth.INSTR[t.instr]} · ${t.bars} Takte"
+            Kind.MELODY -> "Melodie · ${t.instrName()} · ${t.bars} Takte"
         } + fx + if (t.mute) " · stumm" else ""
         // Kopfzeile: ▾/▸ klappt ein, Name antippen = beschriften
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -1318,7 +1318,7 @@ class MainActivity : Activity() {
             val label = if (melody) (if (r == 0) "▲ ${ROWS - r}" else if (r == ROWS - 1) "▼ ${ROWS - r}" else "${ROWS - r}") else Drums.NAMES[r]
             val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             line.addView(TextView(this).apply {
-                text = label; textSize = 12f; setTextColor(C.TEXT); setOnClickListener { playOnce(t.sounds()[r]) }
+                text = label; textSize = 12f; setTextColor(C.TEXT); setOnClickListener { playOnce(t.sounds(dir)[r]) }
             }, LinearLayout.LayoutParams(dp(if (melody) 34 else 62), WRAP_CONTENT))
             for (k in 0 until STEPS) {
                 val v = View(this).apply { setOnClickListener { val x = pg * STEPS + k; t.steps[r][x] = !t.steps[r][x]; paint() } }
@@ -1328,7 +1328,7 @@ class MainActivity : Activity() {
             grid.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
         }
         // Musterlänge (1–8 Takte) und Blättern
-        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = t.patBars(); instr = t.instr; tone = t.tone; steps = t.steps } }
+        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = t.patBars(); instr = t.instr; tone = t.tone; sample = t.sample; sampleRoot = t.sampleRoot; steps = t.steps } }
         pageLbl = TextView(this).apply { setTextColor(C.TEXT); gravity = Gravity.CENTER; textSize = 14f }
         // Takte: hinter dem angezeigten einen leeren einfügen / den angezeigten löschen
         val sync = { pv.tracks[0].steps = t.steps; pv.tracks[0].bars = t.patBars(); if (t.bars < t.patBars()) t.bars = t.patBars(); paint() }
@@ -1373,10 +1373,43 @@ class MainActivity : Activity() {
         }
         if (melody) {
             lateinit var instrBtn: Button
-            instrBtn = small("🎹 ${Synth.INSTR[t.instr]} ▾", C.SLATE) { // Auswahlliste
+            // Echte Instrumente = Einzeltöne der Bibliothek (Kategorie Instruments), im Hintergrund geladen
+            var real: List<String>? = null
+            thread { real = runCatching { library()?.list()?.filter { it.startsWith("Instruments/") }?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it }) }.getOrNull() ?: emptyList() }
+            instrBtn = small("${if (t.sample.isEmpty()) "🎹 " else ""}${t.instrName()} ▾", C.SLATE) { // Auswahlliste
                 PopupMenu(this, instrBtn).apply {
-                    Synth.INSTR.forEachIndexed { k, n -> menu.add(0, k, k, (if (k == t.instr) "✓ " else "   ") + n) }
-                    setOnMenuItemClickListener { t.instr = it.itemId; pv.tracks[0].instr = t.instr; instrBtn.text = "🎹 ${Synth.INSTR[t.instr]} ▾"; true }
+                    val gen = menu.addSubMenu(0, 100, 0, "🎹  Erzeugte Instrumente ▸")
+                    Synth.INSTR.forEachIndexed { k, n -> gen.add(1, k, k, (if (t.sample.isEmpty() && k == t.instr) "✓ " else "   ") + n) }
+                    val r = real
+                    val sub = menu.addSubMenu(0, 101, 1, "🎻  Echte Instrumente (Bibliothek) ▸")
+                    if (r == null) sub.add(3, 0, 0, "wird geladen … gleich nochmal öffnen")
+                    else if (r.isEmpty()) sub.add(3, 0, 0, "keine Instrumente in der Bibliothek")
+                    else r.forEachIndexed { k, n -> sub.add(2, k, k, n.substringAfter('/').substringBeforeLast('.')) }
+                    setOnMenuItemClickListener {
+                        when (it.groupId) {
+                            1 -> { t.instr = it.itemId; t.sample = ""; t.sampleName = ""; pv.tracks[0].instr = t.instr; pv.tracks[0].sample = ""; instrBtn.text = "🎹 ${t.instrName()} ▾" }
+                            2 -> { val name = r!![it.itemId]; val lib = library() ?: return@setOnMenuItemClickListener true
+                                toast("Lädt „${name.substringAfter('/').substringBeforeLast('.')}“ …")
+                                thread {
+                                    try {
+                                        val pcm = previewCache[name] ?: run {
+                                            val tmp = File(cacheDir, "instr_tmp"); lib.download(name, tmp)
+                                            decodeStereo(this@MainActivity, Uri.fromFile(tmp)).let { (l, rr) -> half(l, rr, 1) }.also { tmp.delete(); previewCache[name] = it }
+                                        }
+                                        val file = "smp${System.currentTimeMillis()}.pcm"; writePcm(File(dir, file), pcm)
+                                        val root = Synth.rootOf(name, pcm)
+                                        runOnUiThread {
+                                            t.sample = file; t.sampleName = name.substringAfter('/').substringBeforeLast('.'); t.sampleRoot = root
+                                            pv.tracks[0].sample = file; pv.tracks[0].sampleRoot = root
+                                            instrBtn.text = "${t.instrName()} ▾"
+                                            thread { playOnce(t.sounds(dir)[5]) } // Probe
+                                        }
+                                    } catch (e: Exception) { toast("Instrument laden fehlgeschlagen: ${e.message}") }
+                                }
+                            }
+                        }
+                        true
+                    }
                 }.show()
             }
             val toneBtn = small("🎛 Klang", C.SLATE) { toneDialog(t) }
@@ -1488,11 +1521,11 @@ class MainActivity : Activity() {
         slider(box, "Tonlänge", 2, 30, c.len, { c.len = it }) { "%.1f s".format(Locale.GERMANY, it / 10.0) }
         slider(box, "Weicher Anschlag", 0, 500, c.attack, { c.attack = it }) { if (it == 0) "hart" else "$it ms" }
         slider(box, "Helligkeit", 0, 100, c.bright, { c.bright = it }) { if (it == 100) "unverändert" else "$it %" }
-        val dlg = AlertDialog.Builder(this).setTitle("🎛 Klang – ${Synth.INSTR[t.instr]}").setView(ScrollView(this).apply { addView(box) })
+        val dlg = AlertDialog.Builder(this).setTitle("🎛 Klang – ${t.instrName()}").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Fertig", null)
             .setNeutralButton("▶ Probe", null)
             .setNegativeButton("Standard") { _, _ -> c.oct = 0; c.scale = "Dur-Pentatonik"; c.len = 10; c.attack = 0; c.bright = 100 }.show()
-        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { thread { playOnce(Synth.notes(t.instr, c)[5]) } } // Probe, Dialog bleibt offen
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { thread { playOnce(t.sounds(dir)[5]) } } // Probe, Dialog bleibt offen
     }
 
     /** Hörbaren Teil einer Aufnahme lesen (ohne Abschnitte vorn/hinten). */

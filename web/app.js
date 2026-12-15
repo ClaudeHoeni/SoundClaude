@@ -202,7 +202,7 @@ function card(i, t) {
   const fx = (t.echo > 0 ? ' · Echo' : '') + (t.hall > 0 ? ' · Hall' : '');
   const one = (cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd, rep = t.repeat || 1;
   const info = t.kind === 'AUDIO' ? 'Aufnahme · ' + time(one * rep) + (rep > 1 ? ` · Loop ${rep}×` : '') + (t.clips?.length ? ` · +${t.clips.length} Clip${t.clips.length > 1 ? 's' : ''}` : '')
-    : t.kind === 'DRUMS' ? `Schlagzeug · ${t.bars} Takte` : t.kind === 'MELODY' ? `Melodie · ${E.INSTR[t.instr]} · ${t.bars} Takte` : 'nimmt auf …';
+    : t.kind === 'DRUMS' ? `Schlagzeug · ${t.bars} Takte` : t.kind === 'MELODY' ? `Melodie · ${t.sample ? '🎻 ' + t.sampleName : E.INSTR[t.instr]} · ${t.bars} Takte` : 'nimmt auf …';
   const c = h('div', { class: 'card' + (t.mute ? ' muted' : '') },
     h('div', { class: 'thead' },
       h('button', { class: 'mini fold', title: t.collapsed ? 'Aufklappen' : 'Einklappen', onclick: () => change(() => { t.collapsed = !t.collapsed; }) }, t.collapsed ? '▸' : '▾'),
@@ -1002,16 +1002,16 @@ function patternEditor(i, undoPoint = true) {
     cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, pg * STEPS + k) ? 'var(--main)' : (Math.floor(k / 4) % 2 ? 'var(--b)' : 'var(--a)'); }); };
   const one = s => { const b = ctx.createBuffer(1, s.length, RATE); b.copyToChannel(s, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start(); };
   let preview = null;
-  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: E.patBars(t), instr: t.instr, tone: t.tone, steps: t.steps, vol: 0.8 }); return s; };
+  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: E.patBars(t), instr: t.instr, tone: t.tone, sample: t.sample, sampleRoot: t.sampleRoot, steps: t.steps, vol: 0.8 }); return s; };
   const restart = () => { if (!preview) return; preview.stop(); const s = pv(); preview = startPreview(s); };
-  const startPreview = s => { const m = new E.Mixer(s, new Map()), len = m.length(), d = E.renderAll(m, 0, len), b = ctx.createBuffer(2, len, RATE);
+  const startPreview = s => { const m = new E.Mixer(s, cloud.pcm), len = m.length(), d = E.renderAll(m, 0, len), b = ctx.createBuffer(2, len, RATE);
     const l = new Float32Array(len), r = new Float32Array(len); for (let k = 0; k < len; k++) { l[k] = d[2 * k]; r[k] = d[2 * k + 1]; }
     b.copyToChannel(l, 0); b.copyToChannel(r, 1); const src = ctx.createBufferSource(); src.buffer = b; src.loop = true; src.connect(ctx.destination);
     ctx.resume(); const t0 = ctx.currentTime + 0.03, off = preview ? preview.phase() : 0; src.start(t0, off / RATE);
     return { stop: () => { try { src.stop(); } catch {} }, phase: () => ((Math.floor((ctx.currentTime - t0) * RATE) + off) % len + len) % len, len }; };
   for (let r = 0; r < E.rowsOf(t); r++) {
     const lab = melody ? (r === 0 ? `▲ ${ROWS - r}` : r === ROWS - 1 ? `▼ ${ROWS - r}` : `${ROWS - r}`) : E.DRUM_NAMES[r];
-    const line = h('div', { class: 'line' }, h('span', { class: 'lab', onclick: () => one(E.soundsOf(t)[r]) }, lab));
+    const line = h('div', { class: 'line' }, h('span', { class: 'lab', onclick: () => one(E.soundsOf(t, cloud.pcm)[r]) }, lab));
     for (let k = 0; k < STEPS; k++) {
       const c = h('div', { class: 'cell' + (k % 4 === 0 ? ' g' : ''), onclick: () => { const x = pg * STEPS + k; E.setStep(t, r, x, !E.stepOn(t, r, x)); paint(); restart(); } });
       cells.push([c, r, k]); line.append(c);
@@ -1040,9 +1040,22 @@ function patternEditor(i, undoPoint = true) {
   const addB = btn('＋ Takt', '', () => { if (!E.addBar(t, pg)) return alert(`Höchstens ${E.MAX_PAT} Takte`); pg++; if (t.bars < E.patBars(t)) t.bars = E.patBars(t); paint(); restart(); });
   const delB = btn('− Takt', '', () => { if (!E.removeBar(t, pg)) return alert('Ein Takt muss bleiben'); paint(); restart(); });
   addB.title = 'Leeren Takt hinter diesem einfügen'; delB.title = 'Diesen Takt löschen';
-  const instrB = melody ? h('select', { title: 'Instrument', onchange: e => { t.instr = +e.target.value; restart(); } },
-    E.INSTR.map((n, k) => h('option', { value: k, selected: k === t.instr }, '🎹 ' + n))) : null;
-  const toneB = melody ? btn('🎛 Klang', '', () => toneDialog(t, restart, () => one(E.soundsOf(t)[5]))) : null;
+  // Instrument: erzeugte Klänge oder echte Einzeltöne aus der Bibliothek (Kategorie Instruments), direkt in der Liste
+  const real = libList.filter(s => s.cat === 'Instruments').map(s => s.name).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+  const instrB = melody ? h('select', { title: 'Instrument', style: 'max-width:15em', onchange: async e => {
+    const v = e.target.value;
+    if (!v.startsWith('s:')) { t.instr = +v; t.sample = ''; t.sampleName = ''; return restart(); }
+    const name = v.slice(2);
+    try {
+      status('lädt Instrument …'); const pcm = await soundPcm(name), file = `smp${Date.now()}.pcm`; cloud.pcm.set(file, pcm);
+      Object.assign(t, { sample: file, sampleName: label(name), sampleRoot: E.rootOf(name, pcm) }); status(''); restart(); one(E.soundsOf(t, cloud.pcm)[5]);
+    } catch (err) { status(''); alert('Instrument laden fehlgeschlagen: ' + err.message); }
+  } },
+    h('optgroup', { label: 'Erzeugte Instrumente' }, E.INSTR.map((n, k) => h('option', { value: k, selected: !t.sample && k === t.instr }, '🎹 ' + n))),
+    h('optgroup', { label: real.length ? 'Echte Instrumente (Bibliothek)' : 'Echte Instrumente: Bibliothek leer' },
+      t.sample && !real.some(n => label(n) === t.sampleName) ? h('option', { value: 'x', selected: true, disabled: true }, '🎻 ' + t.sampleName) : '',
+      real.map(n => h('option', { value: 's:' + n, selected: !!t.sample && label(n) === t.sampleName }, '🎻 ' + label(n))))) : null;
+  const toneB = melody ? btn('🎛 Klang', '', () => toneDialog(t, restart, () => one(E.soundsOf(t, cloud.pcm)[5]))) : null;
   const body = h('div', {}, h('p', { class: 'hint' }, melody
     ? 'Jede Zeile ist ein Ton: oben hoch, unten tief. Mit der Pentatonik (Standard) passen alle Töne zueinander. 16 Kästchen = 1 Takt. Auf die Zeilennummer klicken = Ton anhören.'
     : 'Jede Zeile ist ein Instrument, jedes Kästchen ein Schlag. 16 Kästchen = 1 Takt, die Farbgruppen sind die Zählzeiten 1-2-3-4. Auf den Namen klicken = Klang anhören.'),
@@ -1063,7 +1076,7 @@ function toneDialog(t, onChange, probe) {
   add('len', 'Tonlänge', 2, 30, v => (v / 10).toFixed(1).replace('.', ',') + ' s');
   add('attack', 'Weicher Anschlag', 0, 500, v => v ? v + ' ms' : 'hart');
   add('bright', 'Helligkeit', 0, 100, v => v === 100 ? 'unverändert' : v + ' %');
-  dialog('🎛 Klang – ' + E.INSTR[t.instr], box, [['▶ Probe', '', () => { probe(); return false; }], ['Standard', '', () => { t.tone = {}; onChange(); }], ['Fertig', 'main', null]]);
+  dialog('🎛 Klang – ' + (t.sample ? t.sampleName : E.INSTR[t.instr]), box, [['▶ Probe', '', () => { probe(); return false; }], ['Standard', '', () => { t.tone = {}; onChange(); }], ['Fertig', 'main', null]]);
 }
 
 // ---------- Bearbeiten / Einstellungen ----------
