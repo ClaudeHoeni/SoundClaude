@@ -498,7 +498,7 @@ class MainActivity : Activity() {
         clipPeaks[key] = FloatArray(0)
         val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply {
             file = c.file; start = 0; cutStart = c.cutStart; cutEnd = c.cutEnd; repeat = c.repeat
-            clips.clear(); holes.clear(); gains.clear(); fadeIn = 0; fadeOut = 0; echo = 0f; hall = 0f; mute = false } }
+            clips.clear(); holes.clear(); gains.clear(); eqs.clear(); fadeIn = 0; fadeOut = 0; echo = 0f; hall = 0f; mute = false } }
         val d = dir
         peakPool.execute {
             val len = Mixer(s, d, only = i).use { it.end(i) }
@@ -762,7 +762,7 @@ class MainActivity : Activity() {
             writePcm(File(dir, file), ShortArray(n) { toPcm16((out[2 * it] + out[2 * it + 1]) / 2) })
             a
         }
-        t.file = file; t.start = a; t.cutStart = 0; t.cutEnd = 0; t.repeat = 1; t.holes.clear(); t.gains.clear(); t.clips.clear()
+        t.file = file; t.start = a; t.cutStart = 0; t.cutEnd = 0; t.repeat = 1; t.holes.clear(); t.gains.clear(); t.eqs.clear(); t.clips.clear()
     }
 
     private fun deleteRange(i: Int, a: Long, b: Long) {
@@ -783,15 +783,48 @@ class MainActivity : Activity() {
             tr.file = file; tr.start = start; tr.cutStart = 0; tr.cutEnd = 0; tr.repeat = 1; tr.holes.clear(); tr.holes.addAll(holes)
             save(); refresh()
         }
-        val opts = listOf("📋  Bereich kopieren", "🔇  Still machen (Rest bleibt an seinem Platz)") +
-            (if (audio) listOf("⇤  Herausschneiden (Rest rückt nach vorne)", "⇥  Lücke einfügen (Rest rückt nach hinten)") else emptyList())
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += "📋  Bereich kopieren" to { copyRange(i, a, b) }
+        items += "🔇  Still machen (Rest bleibt an seinem Platz)" to { change { tr.holes += longArrayOf(a, b) } }
+        if (audio) { items += "⇤  Herausschneiden (Rest rückt nach vorne)" to { ripple(true) }; items += "⇥  Lücke einfügen (Rest rückt nach hinten)" to { ripple(false) } }
+        items += "🔊  Lauter (+3 dB)" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 1.4125) } }
+        items += "🔉  Leiser (−3 dB)" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 0.7079) } }
+        items += "🎚  Bereich bearbeiten (Lautstärke, Höhen, Tiefen) …" to { rangeDialog(i, a, b) }
+        items += "↗  Einblenden im Bereich" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 0.0, 1.0) } }
+        items += "↘  Ausblenden im Bereich" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 1.0, 0.0) } }
+        val inside = { r: DoubleArray -> r[1] > a && r[0] < b }
+        if (tr.gains.any(inside) || tr.eqs.any(inside)) items += "↺  Bearbeitungen im Bereich entfernen" to { change { tr.gains.removeAll(inside); tr.eqs.removeAll(inside) } }
         AlertDialog.Builder(this).setTitle("Bereich ${t(a)} – ${t(b)} in Spur ${i + 1}")
-            .setItems(opts.toTypedArray()) { _, w ->
-                when (w) { 0 -> copyRange(i, a, b); 1 -> change { tr.holes += longArrayOf(a, b) }; 2 -> ripple(true); else -> ripple(false) }
-            }
+            .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
             .setNegativeButton("Abbrechen", null)
             .setOnDismissListener { refresh() } // Markierung entfernen
             .show().lined()
+    }
+
+    /** Bereich gezielt bearbeiten: Lautstärke in dB, Tiefen und Höhen. „▶ Probe“ spielt den Bereich solo (höchstens 15 s). */
+    private fun rangeDialog(i: Int, a: Long, b: Long) {
+        val tr = song.tracks[i]
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val db = { v: Int -> if (v == 0) "unverändert" else (if (v > 0) "+" else "") + "$v dB" }
+        val vol = slider(box, "Lautstärke", -24, 12, 0, fmt = db)
+        val bass = slider(box, "Tiefen (Bass, Wärme)", -12, 12, 0, fmt = db)
+        val treb = slider(box, "Höhen (Klarheit, Zischen)", -12, 12, 0, fmt = db)
+        box.addView(hint("Höhen runter = weniger Zischen/Rauschen, Tiefen runter = weniger Brummen/Dröhnen. Mehrfach anwendbar, „Zurück“ macht es rückgängig."))
+        fun apply(t: Track) {
+            if (vol.progress != 0) t.gains += doubleArrayOf(a.toDouble(), b.toDouble(), Math.pow(10.0, vol.progress / 20.0))
+            if (bass.progress != 0 || treb.progress != 0) t.eqs += doubleArrayOf(a.toDouble(), b.toDouble(), bass.progress.toDouble(), treb.progress.toDouble())
+        }
+        val dlg = AlertDialog.Builder(this).setTitle("🎚 Bereich ${time(a)} – ${time(b)}").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Anwenden") { _, _ -> change { apply(tr) } }
+            .setNeutralButton("▶ Probe", null).setNegativeButton("Abbrechen", null).show()
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { // Probe, Dialog bleibt offen
+            val s = Song.fromJson(song.toJson()).also { apply(it.tracks[i]) }
+            thread {
+                val n = min(b - a, 15L * RATE).toInt(); val out = FloatArray(2 * n)
+                Mixer(s, dir, only = i).use { it.render(a, out, n) }
+                playOnce(FloatArray(n) { (out[2 * it] + out[2 * it + 1]) / 2 })
+            }
+        }
     }
 
     /** Trennlinien zwischen den Einträgen einer Auswahlliste. */
@@ -1561,7 +1594,7 @@ class MainActivity : Activity() {
                 thread {
                     val out = Dsp.tempoPitch(audible(t), tempo.progress / 100.0, pitch.progress)
                     val file = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, file), out)
-                    runOnUiThread { t.file = file; t.cutStart = 0; t.cutEnd = 0; t.holes.clear(); t.gains.clear(); save(); refresh() }
+                    runOnUiThread { t.file = file; t.cutStart = 0; t.cutEnd = 0; t.holes.clear(); t.gains.clear(); t.eqs.clear(); save(); refresh() }
                 }
             }.setNegativeButton("Abbrechen", null).show()
     }

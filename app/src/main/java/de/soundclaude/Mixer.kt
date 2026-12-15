@@ -84,10 +84,14 @@ class Mixer(private val song: Song, private val dir: File, skip: Int = -1, priva
                 val a = max(pos, h[0]); val b = min(pos + frames, h[1])
                 if (a < b) tmp.fill(0f, ((a - pos) * 2).toInt(), ((b - pos) * 2).toInt())
             }
-            for (g in t.gains) { // Bereich lauter/leiser
+            for (g in t.gains) { // Bereich lauter/leiser; mit 4. Wert: Verlauf (Ein-/Ausblenden)
                 val a = max(pos, g[0].toLong()); val b = min(pos + frames, g[1].toLong())
-                for (k in ((a - pos) * 2).toInt() until ((b - pos) * 2).toInt()) tmp[k] *= g[2].toFloat()
+                for (x in a until b) {
+                    val f = (if (g.size < 4) g[2] else g[2] + (g[3] - g[2]) * (x - g[0]) / max(1.0, g[1] - g[0])).toFloat()
+                    tmp[((x - pos) * 2).toInt()] *= f; tmp[((x - pos) * 2).toInt() + 1] *= f
+                }
             }
+            t.eqs.forEachIndexed { n, q -> eq(i, n, q, pos, frames) } // Höhen/Tiefen im Bereich
             if (t.fadeIn > 0 || t.fadeOut > 0) fade(i, t, pos, frames)
             if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
             val l = t.vol * min(1f, 1 - t.pan)
@@ -97,6 +101,27 @@ class Mixer(private val song: Song, private val dir: File, skip: Int = -1, priva
         val metro = live && Live.metronome // Metronom nur beim Hören, nie im Export
         if (pos < 0 || metro) clicks(pos, out, frames, metro)
         if (master != 1f || limit) for (k in 0 until frames * 2) out[k] = if (limit) softLimit(out[k] * master) else out[k] * master
+    }
+
+    private class EqState { var at = -1L; val lo = DoubleArray(2); val hi = DoubleArray(2) }
+    private val eqState = HashMap<String, EqState>()
+
+    /** Höhen/Tiefen für [a, b, Tiefen dB, Höhen dB]: Bänder per einpoligem Filter, 10 ms Übergang, Filter läuft 2048 Samples vorher an (wie engine.js). */
+    private fun eq(i: Int, n: Int, q: DoubleArray, pos: Long, frames: Int) {
+        val a0 = q[0].toLong(); val b0 = q[1].toLong()
+        val from = max(pos, a0 - 2048); val to = min(pos + frames, b0 + 441); if (from >= to) return
+        var s = eqState["$i|$n"]; if (s == null || s.at != from) s = EqState() // nach einem Sprung neu anlaufen
+        val kL = 1 - kotlin.math.exp(-2 * Math.PI * 200 / RATE); val kH = 1 - kotlin.math.exp(-2 * Math.PI * 3000 / RATE)
+        val gB = Math.pow(10.0, q[2] / 20) - 1; val gT = Math.pow(10.0, q[3] / 20) - 1
+        for (x in from until to) {
+            val w = when { x < a0 -> 0.0; x < a0 + 441 -> (x - a0) / 441.0; x < b0 -> 1.0; else -> max(0.0, 1 - (x - b0) / 441.0) }
+            for (c in 0..1) {
+                val k = (2 * (x - pos)).toInt() + c; val v = tmp[k].toDouble()
+                s.lo[c] += (v - s.lo[c]) * kL; s.hi[c] += (v - s.hi[c]) * kH
+                if (w > 0) tmp[k] = (v + w * (gB * s.lo[c] + gT * (v - s.hi[c]))).toFloat()
+            }
+        }
+        s.at = to; eqState["$i|$n"] = s
     }
 
     private fun fade(i: Int, t: Track, pos: Long, frames: Int) {

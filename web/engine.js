@@ -5,7 +5,7 @@ export const DRUM_NAMES = ['Bassdrum', 'Snare', 'Hi-Hat zu', 'Hi-Hat auf', 'Klat
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], eqs: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -14,7 +14,7 @@ export function parseSong(text) {
   s.bpm = o.bpm || 100; s.rev = o.rev || 0;
   (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
     const t = Object.assign(s.tracks[i], j);
-    t.holes = j.holes || []; t.gains = j.gains || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
+    t.holes = j.holes || []; t.gains = j.gains || []; t.eqs = j.eqs || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
     const len = Math.min(MAX_PAT, Math.max(1, Math.ceil(Math.max(0, ...(j.steps || []).map(x => x.length)) / STEPS))) * STEPS; // mehrtaktige Muster
     t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(len, '.').slice(0, len));
     if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
@@ -223,6 +223,24 @@ export class Mixer {
     this.tmp = new Float32Array(0);
     this.master = 1; this.limit = false; // Export: Lautstärke-Ausgleich + weicher Begrenzer
   }
+  /**
+   * Höhen/Tiefen für einen Bereich [a, b, Tiefen dB, Höhen dB]: Bänder per einpoligem Filter abtrennen und anheben/absenken,
+   * mit 10 ms Übergang an den Rändern; Filter läuft 2048 Samples vorher an.
+   */
+  eq(i, n, [a0, b0, bass, treb], pos, tmp, frames) {
+    const from = Math.max(pos, a0 - 2048), to = Math.min(pos + frames, b0 + 441); if (from >= to) return;
+    this.eqState ||= new Map(); const key = i + '|' + n; let s = this.eqState.get(key);
+    if (!s || s.at !== from) s = { lo: [0, 0], hi: [0, 0] }; // nach einem Sprung neu anlaufen
+    const kL = 1 - Math.exp(-2 * Math.PI * 200 / RATE), kH = 1 - Math.exp(-2 * Math.PI * 3000 / RATE), gB = 10 ** (bass / 20) - 1, gT = 10 ** (treb / 20) - 1;
+    for (let x = from; x < to; x++) {
+      const w = x < a0 ? 0 : x < a0 + 441 ? (x - a0) / 441 : x < b0 ? 1 : Math.max(0, 1 - (x - b0) / 441);
+      for (let c = 0; c < 2; c++) {
+        const k = 2 * (x - pos) + c, v = tmp[k]; s.lo[c] += (v - s.lo[c]) * kL; s.hi[c] += (v - s.hi[c]) * kH;
+        if (w) tmp[k] = v + w * (gB * s.lo[c] + gT * (v - s.hi[c]));
+      }
+    }
+    s.at = to; this.eqState.set(key, s);
+  }
   span(i) {
     const t = this.song.tracks[i];
     if (t.kind !== 'AUDIO') return [this.patStart(t), this.patStart(t) + Math.floor(t.bars * STEPS * stepFrames(this.song))];
@@ -260,7 +278,11 @@ export class Mixer {
       tmp.fill(0, 0, frames * 2);
       if (t.kind === 'AUDIO') this.audio(i, t, pos, tmp, frames); else this.pattern(t, pos, tmp, frames);
       for (const [a0, b0] of t.holes) { const a = Math.max(pos, a0), b = Math.min(pos + frames, b0); if (a < b) tmp.fill(0, (a - pos) * 2, (b - pos) * 2); }
-      for (const [a0, b0, g] of t.gains || []) { const a = Math.max(pos, a0), b = Math.min(pos + frames, b0); for (let k = (a - pos) * 2; k < (b - pos) * 2; k++) tmp[k] *= g; } // Bereich lauter/leiser
+      for (const [a0, b0, g0, g1] of t.gains || []) { // Bereich lauter/leiser; mit 4. Wert: Verlauf (Ein-/Ausblenden)
+        const a = Math.max(pos, a0), b = Math.min(pos + frames, b0);
+        for (let x = a; x < b; x++) { const g = g1 === undefined ? g0 : g0 + (g1 - g0) * (x - a0) / Math.max(1, b0 - a0); tmp[2 * (x - pos)] *= g; tmp[2 * (x - pos) + 1] *= g; }
+      }
+      (t.eqs || []).forEach((q, n) => this.eq(i, n, q, pos, tmp, frames)); // Höhen/Tiefen im Bereich
       if (t.fadeIn > 0 || t.fadeOut > 0) { const [s, e] = this.span(i);
         for (let k = 0; k < frames; k++) { const x = pos + k; let g = 1;
           if (t.fadeIn > 0 && x < s + t.fadeIn) g = Math.max(0, Math.min(1, (x - s) / t.fadeIn));
@@ -764,7 +786,7 @@ export function arrange(song, loopLen) {
     const t = out.tracks[i]; let role = roleOf(t);
     if (role === 'harmony' && !roles.has('lead') && !roles.has('texture')) role = 'lead'; // nur Melodien: eine davon führt
     const plays = s => s.roles.includes(role) || (s.name === 'Intro' && roles.size === 1); // einzige Rolle: immer
-    t.holes = []; t.gains = []; t.fadeIn = 0; t.fadeOut = 0;
+    t.holes = []; t.gains = []; t.eqs = []; t.fadeIn = 0; t.fadeOut = 0;
     if (t.kind === 'AUDIO' && t.clips?.length) { // Spur mit Clips: so lassen, nur hinter das Intro
       const d = F(4) - Math.min(t.start, ...t.clips.map(c => c.start)); t.start += d; t.clips.forEach(c => { c.start += d; }); continue;
     }

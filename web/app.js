@@ -247,7 +247,7 @@ function wave(i, t) {
     const L = Math.max(0, (cloud.pcm.get(c.file)?.length ?? 0) - c.cutStart - c.cutEnd) * Math.max(1, c.repeat || 1);
     const k = `clip|${c.file}|${c.cutStart}|${c.cutEnd}|${c.repeat}|${t.vol}|${t.pan}`;
     if (!peaks.has(k)) { peaks.set(k, null); setTimeout(() => {
-      peaks.set(k, E.trackPeaks(solo({ ...t, file: c.file, start: 0, cutStart: c.cutStart, cutEnd: c.cutEnd, repeat: c.repeat, clips: [], holes: [], gains: [], fadeIn: 0, fadeOut: 0, echo: 0, hall: 0, mute: false }), cloud.pcm, i, 0, Math.max(1, L), Math.max(8, Math.min(3000, Math.floor(L / RATE * 60)))));
+      peaks.set(k, E.trackPeaks(solo({ ...t, file: c.file, start: 0, cutStart: c.cutStart, cutEnd: c.cutEnd, repeat: c.repeat, clips: [], holes: [], gains: [], eqs: [], fadeIn: 0, fadeOut: 0, echo: 0, hall: 0, mute: false }), cloud.pcm, i, 0, Math.max(1, L), Math.max(8, Math.min(3000, Math.floor(L / RATE * 60)))));
       cv.draw(); }, 0); }
     return { a: c.start, b: c.start + L, p: peaks.get(k) };
   });
@@ -386,8 +386,30 @@ function selOps(i) {
     ...(t.kind === 'AUDIO' ? [['⇤  Herausschneiden (Rest rückt vor)', () => ripple(i, s, 'cut')], ['⇥  Lücke einfügen (Rest rückt nach hinten)', () => ripple(i, s, 'gap')]] : []),
     ['🔊  Lauter (+3 dB)', () => gain(1.4125)],
     ['🔉  Leiser (−3 dB)', () => gain(0.7079)],
+    ['🎚  Bereich bearbeiten (Lautstärke, Höhen, Tiefen) …', () => rangeDialog(i, s)],
+    ['↗  Einblenden im Bereich', () => change(() => t.gains.push([s.a, s.b, 0, 1]))],
+    ['↘  Ausblenden im Bereich', () => change(() => t.gains.push([s.a, s.b, 1, 0]))],
+    ...(hasEdits(t, s) ? [['↺  Bearbeitungen im Bereich entfernen', () => change(() => { const keep = r => r[1] <= s.a || r[0] >= s.b; t.gains = t.gains.filter(keep); t.eqs = (t.eqs || []).filter(keep); })]] : []),
     ['✕  Auswahl aufheben', () => { selection = null; redrawWaves(); }],
   ];
+}
+
+const hasEdits = (t, s) => [...(t.gains || []), ...(t.eqs || [])].some(r => r[1] > s.a && r[0] < s.b);
+
+/** Bereich gezielt bearbeiten: Lautstärke in dB, Tiefen und Höhen anheben/absenken. „▶ Probe“ spielt den Bereich solo. */
+function rangeDialog(i, s) {
+  const t = song.tracks[i], box = h('div'), dbf = v => (v > 0 ? '+' : '') + v + ' dB';
+  const vol = slider(box, 'Lautstärke', -24, 12, 0, v => v ? dbf(v) : 'unverändert');
+  const bass = slider(box, 'Tiefen (Bass, Wärme)', -12, 12, 0, v => v ? dbf(v) : 'unverändert');
+  const treb = slider(box, 'Höhen (Klarheit, Zischen)', -12, 12, 0, v => v ? dbf(v) : 'unverändert');
+  box.append(h('p', { class: 'hint' }, 'Höhen runter = weniger Zischen/Rauschen, Tiefen runter = weniger Brummen/Dröhnen. Mehrfach anwendbar, „Zurück“ macht es rückgängig.'));
+  const apply = tr => { if (+vol.value) tr.gains.push([s.a, s.b, 10 ** (vol.value / 20)]); if (+bass.value || +treb.value) (tr.eqs ||= []).push([s.a, s.b, +bass.value, +treb.value]); };
+  dialog(`🎚 Bereich ${tFmt(s.a)} – ${tFmt(s.b)}`, box, [
+    ['▶ Probe', '', () => { const tmp = E.parseSong(E.songJson(song)); apply(tmp.tracks[i]);
+      const m = new E.Mixer(tmp, cloud.pcm, { only: i }), st = E.renderAll(m, s.a, Math.min(s.b - s.a, 15 * RATE)), n = st.length / 2, b = ctx.createBuffer(2, n, RATE);
+      const l = new Float32Array(n), r = new Float32Array(n); for (let k = 0; k < n; k++) { l[k] = st[2 * k]; r[k] = st[2 * k + 1]; }
+      b.copyToChannel(l, 0); b.copyToChannel(r, 1); const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); ctx.resume(); src.start(); return false; }],
+    ['Anwenden', 'main', () => change(() => apply(t))], ['Abbrechen', '', null]]);
 }
 
 /** Herausschneiden/Lücke; Spuren mit Clips werden vorher zu einer Aufnahme zusammengelegt. */
@@ -407,7 +429,7 @@ function flatten(i) {
   const m = new E.Mixer(tmp, cloud.pcm, { only: i }), [a, b] = m.span(i), st = E.renderAll(m, a, b - a), pcm = new Int16Array(b - a);
   for (let k = 0; k < pcm.length; k++) pcm[k] = Math.max(-32768, Math.min(32767, Math.round((st[2 * k] + st[2 * k + 1]) / 2 * 32767)));
   const f = `a${Date.now()}f.pcm`; cloud.pcm.set(f, pcm);
-  Object.assign(t, { file: f, start: a, cutStart: 0, cutEnd: 0, repeat: 1, holes: [], gains: [], clips: [] });
+  Object.assign(t, { file: f, start: a, cutStart: 0, cutEnd: 0, repeat: 1, holes: [], gains: [], eqs: [], clips: [] });
 }
 
 /** Clip aus der Zwischenablage bei `at` einfügen: in eine Aufnahme-Spur als Zusatz-Clip, sonst als neue Spur. */
@@ -1127,7 +1149,7 @@ function tempoPitchDialog(i) {
     if (+tempo.value === 100 && +pitch.value === 0) return;
     status('rechnet …');
     setTimeout(() => { const out = E.tempoPitch(pcm, tempo.value / 100, +pitch.value), file = `a${Date.now()}.pcm`; cloud.pcm.set(file, out);
-      status(''); change(() => Object.assign(t, { file, cutStart: 0, cutEnd: 0, holes: [], gains: [] })); }, 20);
+      status(''); change(() => Object.assign(t, { file, cutStart: 0, cutEnd: 0, holes: [], gains: [], eqs: [] })); }, 20);
   }], ['Abbrechen', '', null]]);
 }
 

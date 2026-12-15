@@ -267,4 +267,26 @@ class MixerTest {
         assertEquals(listOf("f.pcm".let { s.tracks[0].file }, "clip.pcm"), j.tracks[0].files())
         assertEquals(2, j.tracks[0].clips[0].repeat)
     }
+
+    @Test fun rangeEqAndFadeRamp() {
+        fun run(f: Double, bass: Double, treb: Double): Pair<Double, Double> {
+            val s = Song("q")
+            s.tracks[0].apply { kind = Kind.AUDIO; file = "eq.pcm"; vol = 1f; eqs += doubleArrayOf(RATE.toDouble(), 3.0 * RATE, bass, treb) }
+            writePcm(File(dir, "eq.pcm"), ShortArray(4 * RATE) { (8000 * kotlin.math.sin(2 * Math.PI * f * it / RATE)).toInt().toShort() })
+            val out = FloatArray(8 * RATE)
+            Mixer(s, dir).use { m -> var p = 0; while (p < 4 * RATE) { val n = minOf(4096, 4 * RATE - p); val b = FloatArray(2 * n); m.render(p.toLong(), b, n); System.arraycopy(b, 0, out, 2 * p, 2 * n); p += n } }
+            fun rms(a: Int, b: Int) = kotlin.math.sqrt((a until b).sumOf { out[2 * it].toDouble() * out[2 * it] } / (b - a))
+            val before = rms(RATE / 5, RATE * 4 / 5)
+            return rms(RATE * 3 / 2, RATE * 5 / 2) / before to rms(RATE * 16 / 5, RATE * 19 / 5) / before
+        }
+        val (lowCut, after1) = run(80.0, -12.0, 0.0); assertTrue("$lowCut", lowCut < 0.5); assertEquals(1.0, after1, 0.03)
+        val (hiCut, _) = run(8000.0, 0.0, -12.0); assertTrue("$hiCut", hiCut < 0.55)
+        val (untouched, _) = run(80.0, 0.0, -12.0); assertEquals(1.0, untouched, 0.1)
+
+        val s = Song("g")
+        flat(s.tracks[0], 3000, 16384); s.tracks[0].apply { vol = 1f; gains += doubleArrayOf(1000.0, 2000.0, 0.0, 1.0) }
+        val o = FloatArray(6000); Mixer(s, dir).use { it.render(0, o, 3000) }
+        assertEquals(0f, o[2 * 1000], 1e-3f); assertEquals(0.25f, o[2 * 1500], 1e-3f); assertEquals(0.5f, o[2 * 2500], 1e-3f)
+        assertEquals(4, Song.fromJson(s.toJson()).tracks[0].gains[0].size)
+    }
 }
