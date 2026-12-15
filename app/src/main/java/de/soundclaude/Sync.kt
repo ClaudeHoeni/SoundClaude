@@ -302,10 +302,18 @@ class Separator(site: String, user: String, pass: String) {
         } finally { c.disconnect() }
     }
 
-    fun start(file: File, ext: String, six: Boolean = false): String = call("ext=" + URLEncoder.encode(ext, "UTF-8") + if (six) "&model=htdemucs_6s" else "", "PUT", file) { JSONObject(it.inputStream.bufferedReader().readText()).getString("job") }
+    /** mode: htdemucs (4), htdemucs_6s (6), fein (7), fein6 (9 Spuren) */
+    fun start(file: File, ext: String, mode: String = "htdemucs"): String = call("ext=" + URLEncoder.encode(ext, "UTF-8") + "&model=$mode", "PUT", file) { JSONObject(it.inputStream.bufferedReader().readText()).getString("job") }
     fun state(job: String): JSONObject = call("job=$job", "GET") { JSONObject(it.inputStream.bufferedReader().readText()) }
     fun download(job: String, f: String, to: File) = call("job=$job&f=$f", "GET") { c -> c.inputStream.use { i -> to.outputStream().use { i.copyTo(it) } } }
     fun remove(job: String) = call("job=$job", "DELETE") { }
 
-    companion object { val STEMS = listOf("vocals" to "Gesang", "drums" to "Schlagzeug", "bass" to "Bass", "guitar" to "Gitarre", "piano" to "Klavier", "other" to "Rest") } // 4er-Trennung ohne Gitarre/Klavier
+    companion object {
+        // Reihenfolge der Spuren nach der Trennung; geliefert wird je nach Modus nur ein Teil davon (wie engine.js)
+        val STEMS = listOf("vocals" to "Gesang", "drums" to "Schlagzeug", "kick" to "Kick (Bassdrum)", "snare" to "Snare & Toms", "cymbals" to "Becken & Hi-Hat",
+            "bass" to "Bass", "guitar" to "Gitarre", "piano" to "Klavier", "other" to "Rest", "tonal" to "Begleitung (Töne)", "noise" to "Geräusche & Effekte")
+        val MODES = listOf(Triple("htdemucs", 4, "4 Spuren: Gesang, Schlagzeug, Bass, Rest – schnell"), Triple("htdemucs_6s", 6, "6 Spuren: + Gitarre, Klavier"),
+            Triple("fein", 7, "Fein, 7 Spuren: genaueres Modell; Schlagzeug in Kick / Snare / Becken; Rest in Töne / Geräusche – ca. 4× länger"),
+            Triple("fein6", 9, "Fein, 9 Spuren: wie Fein, dazu Gitarre und Klavier – ca. 2× länger"))
+    }
 }

@@ -45,7 +45,8 @@ if ($job === '') { // neuer Auftrag: PUT sep.php?ext=mp3 mit der Datei als Inhal
     $in = fopen('php://input', 'rb'); $out = fopen("$d/quelle.$ext", 'wb');
     $n = stream_copy_to_stream($in, $out, MAX + 1); fclose($out);
     if ($n < 1000 || $n > MAX) { rm_dir($d); http_response_code(413); exit('Datei leer oder größer als 80 MB'); }
-    $model = ($_GET['model'] ?? '') === 'htdemucs_6s' ? 'htdemucs_6s' : 'htdemucs'; // 6 Spuren: zusätzlich Gitarre und Klavier
+    // htdemucs = 4 Spuren, htdemucs_6s = + Gitarre/Klavier, fein = genaueres Modell + Schlagzeug/Rest weiter aufgeteilt, fein6 = fein mit Gitarre/Klavier
+    $model = in_array($_GET['model'] ?? '', ['htdemucs_6s', 'fein', 'fein6'], true) ? $_GET['model'] : 'htdemucs';
     state($d, ['state' => 'wartet', 'in' => "quelle.$ext", 'model' => $model, 't' => time()]);
     $ch = curl_init($API);
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
@@ -58,7 +59,7 @@ if ($job === '') { // neuer Auftrag: PUT sep.php?ext=mp3 mit der Datei als Inhal
 
 if (!preg_match('/^[0-9a-f]{16}$/', $job) || !is_dir($d = "$DIR/$job")) { http_response_code(404); exit('Auftrag unbekannt oder abgelaufen'); }
 $f = $_GET['f'] ?? '';
-if ($f !== '' && !preg_match('/^(vocals|drums|bass|guitar|piano|other)\.mp3$/', $f)) { http_response_code(400); exit; }
+if ($f !== '' && !preg_match('/^(vocals|drums|kick|snare|cymbals|bass|guitar|piano|other|tonal|noise)\.mp3$/', $f)) { http_response_code(400); exit; }
 
 if ($m === 'GET' && isset($_GET['in'])) { // Aktion holt die Eingabe
     if (!$worker) { http_response_code(403); exit; }

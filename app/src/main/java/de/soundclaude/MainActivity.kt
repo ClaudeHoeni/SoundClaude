@@ -1082,15 +1082,16 @@ class MainActivity : Activity() {
         val ext = name.substringAfterLast('.', "").lowercase().ifEmpty {
             android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri)) ?: "mp3" }
         val first = importTrack; val at = seekPos
-        askSix { six -> separate(first, at, ext, six) { f -> contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } } }
+        askSix { mode, need -> separate(first, at, ext, mode, need) { f -> contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } } }
     }
 
-    /** Frage: 4 Spuren (Gesang, Schlagzeug, Bass, Rest) oder 6 (zusätzlich Gitarre, Klavier)? */
-    private fun askSix(then: (Boolean) -> Unit) {
-        AlertDialog.Builder(this).setTitle("🤖 KI-Trennung – in wie viele Spuren?")
-            .setItems(arrayOf("4 Spuren: Gesang, Schlagzeug, Bass, Rest", "6 Spuren: Gesang, Schlagzeug, Bass, Gitarre, Klavier, Rest")) { _, w -> then(w == 1) }
-            .setMessage(null).setNegativeButton("Abbrechen", null).show().lined()
-        toast("Dauert einige Minuten. Bei 6 Spuren sind Gitarre und Klavier weniger sauber getrennt.")
+    /** Frage: wie fein trennen? (Modus, Anzahl Spuren) */
+    private fun askSix(then: (String, Int) -> Unit) {
+        val m = Separator.MODES
+        AlertDialog.Builder(this).setTitle("🤖 KI-Trennung – wie fein?")
+            .setItems(m.map { it.third }.toTypedArray()) { _, w -> then(m[w].first, m[w].second) }
+            .setNegativeButton("Abbrechen", null).show().lined()
+        toast("Läuft auf dem Server, einige Minuten. Kick/Snare/Becken und Töne/Geräusche teilt SoundClaude selbst auf.")
     }
 
     /** Vorhandene Aufnahme-Spur per KI trennen: Spur wird durch „Gesang“ ersetzt, 3 freie Spuren bekommen den Rest (Rückgängig geht). */
@@ -1098,7 +1099,7 @@ class MainActivity : Activity() {
         val t = song.tracks[i]
         val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
         val a = Mixer(s, dir, only = i).use { it.span(i).first } // frühester Clip
-        askSix { six -> separate(i, a, "wav", six) { f ->
+        askSix { mode, need -> separate(i, a, "wav", mode, need) { f ->
             Mixer(s, dir, only = i).use { m ->
                 val len = m.end(i) - a; val n = 65536; val out = FloatArray(2 * n)
                 f.outputStream().buffered().use { o ->
@@ -1115,9 +1116,8 @@ class MainActivity : Activity() {
         } }
     }
 
-    private fun separate(first: Int, at: Long, ext: String, six: Boolean, fill: (File) -> Unit) {
+    private fun separate(first: Int, at: Long, ext: String, mode: String, need: Int, fill: (File) -> Unit) {
         fun targets() = listOf(first) + song.tracks.indices.filter { it != first && song.tracks[it].kind == Kind.EMPTY }
-        val need = if (six) 6 else 4
         if (targets().size < need) { toast("Für die KI-Trennung müssen $need Spuren frei sein (die getrennte Spur zählt mit)"); return }
         val p = prefs()
         if ((p.getString("ncServer", "") ?: "").isEmpty()) { toast("Bitte zuerst den Nextcloud-Abgleich einrichten (gleicher Zugang)"); return }
@@ -1137,7 +1137,7 @@ class MainActivity : Activity() {
             val tmp = File(cacheDir, "sep_in.$ext"); val got = ArrayList<File>()
             try {
                 fill(tmp)
-                val job = sep.start(tmp, ext, six); tmp.delete()
+                val job = sep.start(tmp, ext, mode); tmp.delete()
                 var stems = emptySet<String>()
                 val t0 = System.currentTimeMillis()
                 show(null, "Server startet … (ca. 1 min)")

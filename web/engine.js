@@ -541,12 +541,18 @@ export class Separator {
     if (!r.ok) throw new Error((await r.text()) || 'KI-Trennung antwortet ' + r.status);
     return r;
   }
-  async start(file, six = false) { return (await (await this.req('?ext=' + encodeURIComponent(file.name.split('.').pop().toLowerCase()) + (six ? '&model=htdemucs_6s' : ''), 'PUT', file)).json()).job; }
+  /** mode: 'htdemucs' (4), 'htdemucs_6s' (6), 'fein' (7), 'fein6' (9 Spuren) */
+  async start(file, mode = 'htdemucs') { return (await (await this.req('?ext=' + encodeURIComponent(file.name.split('.').pop().toLowerCase()) + '&model=' + mode, 'PUT', file)).json()).job; }
   async state(job) { return (await this.req('?job=' + job)).json(); }
   async get(job, f) { return (await this.req(`?job=${job}&f=${f}`)).arrayBuffer(); }
   async remove(job) { await this.req('?job=' + job, 'DELETE'); }
 }
-export const STEMS = [['vocals', 'Gesang'], ['drums', 'Schlagzeug'], ['bass', 'Bass'], ['guitar', 'Gitarre'], ['piano', 'Klavier'], ['other', 'Rest']]; // 4er-Trennung ohne Gitarre/Klavier
+// Reihenfolge der Spuren nach der Trennung; geliefert wird je nach Modus nur ein Teil davon
+export const STEMS = [['vocals', 'Gesang'], ['drums', 'Schlagzeug'], ['kick', 'Kick (Bassdrum)'], ['snare', 'Snare & Toms'], ['cymbals', 'Becken & Hi-Hat'],
+  ['bass', 'Bass'], ['guitar', 'Gitarre'], ['piano', 'Klavier'], ['other', 'Rest'], ['tonal', 'Begleitung (Töne)'], ['noise', 'Geräusche & Effekte']];
+export const SEP_MODES = [['htdemucs', 4, '4 Spuren: Gesang, Schlagzeug, Bass, Rest – schnell'], ['htdemucs_6s', 6, '6 Spuren: + Gitarre, Klavier'],
+  ['fein', 7, 'Fein, 7 Spuren: genaueres Modell; Schlagzeug in Kick / Snare / Becken; Rest in Töne / Geräusche – ca. 4× länger'],
+  ['fein6', 9, 'Fein, 9 Spuren: wie Fein, dazu Gitarre und Klavier – ca. 2× länger']];
 
 // ---------- Automatisch einsortieren ----------
 /** Stichwörter je Kategorie (deutsch + englisch). Reihenfolge = Vorrang. */

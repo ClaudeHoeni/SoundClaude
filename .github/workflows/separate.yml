@@ -21,6 +21,9 @@ jobs:
       JOB: ${{ github.event.inputs.job }}
       FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }} # daraus wird der Schlüssel für sep.php abgeleitet (gleiche Rechnung wie in build.yml)
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -35,11 +38,11 @@ jobs:
         run: |
           command -v ffmpeg || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o DPkg::Lock::Timeout=120 ffmpeg > /dev/null
           pip install -q --timeout 60 torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q demucs==4.0.1 "numpy<2"
+          pip install -q demucs==4.0.1 "numpy<2" scipy
       - name: Trennen
         run: |
           set -euo pipefail
-          MODEL=htdemucs_6s
+          MODE=fein6 # Selbsttest: alles inkl. Nachbearbeitung
           if [ -z "$JOB" ]; then
             ffmpeg -loglevel error -f lavfi -i "sine=f=220:d=8" -f lavfi -i "anoisesrc=d=8:a=0.05" -filter_complex amix=inputs=2 -ac 2 in.wav
           else
@@ -47,13 +50,19 @@ jobs:
             KEY=$(printf 'soundclaude-sep:%s' "$FTP_PASSWORD" | sha256sum | cut -c1-64); echo "::add-mask::$KEY"
             ST=$(curl -fsS -H "X-SC-Key: $KEY" "$SITE/sep.php?job=$JOB")
             IN=$(echo "$ST" | python -c 'import json,sys; print(json.load(sys.stdin)["in"])')
-            MODEL=$(echo "$ST" | python -c 'import json,sys; print(json.load(sys.stdin).get("model","htdemucs"))')
-            [[ "$MODEL" =~ ^htdemucs(_6s)?$ ]] || MODEL=htdemucs
+            MODE=$(echo "$ST" | python -c 'import json,sys; print(json.load(sys.stdin).get("model","htdemucs"))')
             [[ "$IN" =~ ^quelle\.[a-z0-9]+$ ]] || exit 1
             curl -fsS -H "X-SC-Key: $KEY" -o "in.${IN#quelle.}" "$SITE/sep.php?job=$JOB&in"
             curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=laeuft"
           fi
-          python -m demucs -n "$MODEL" --mp3 --mp3-bitrate 192 -o out in.* 2> log.txt &
+          # Modus -> Modell: fein = htdemucs_ft (4 abgestimmte Modelle, genauer, ca. 4× länger), fein6 = 6-Spuren-Modell mit 2 Durchgängen
+          case "$MODE" in
+            htdemucs_6s) MODEL=htdemucs_6s; EXTRA="" ;;
+            fein) MODEL=htdemucs_ft; EXTRA="--overlap 0.5" ;;
+            fein6) MODEL=htdemucs_6s; EXTRA="--shifts 2 --overlap 0.5" ;;
+            *) MODE=htdemucs; MODEL=htdemucs; EXTRA="" ;;
+          esac
+          python -m demucs -n "$MODEL" $EXTRA -o out in.* 2> log.txt &
           P=$!
           pct() { (tr '\r' '\n' < log.txt | grep -oE '[0-9]+%\|' | tail -1 | tr -dc 0-9) || true; } # letzter Stand der Fortschrittsanzeige
           while kill -0 $P 2>/dev/null; do
@@ -64,11 +73,16 @@ jobs:
           wait $P || { tail -c 3000 log.txt; exit 1; }
           echo "Fortschritt zuletzt: $(pct) %"
           [ -n "$JOB" ] || [ "$(pct)" = 100 ] || { echo "Fortschritt nicht lesbar"; tail -c 3000 log.txt; exit 1; } # Selbsttest
-          ls -l "out/$MODEL/in/"
+          D="out/$MODEL/in"
+          # fein: Schlagzeug in Kick/Snare/Becken, Rest in Töne/Geräusche aufteilen (eigene Regeln, tools/sep_post.py)
+          case "$MODE" in fein*) python tools/sep_post.py "$D" ;; esac
+          for w in "$D"/*.wav; do ffmpeg -loglevel error -y -i "$w" -b:a 192k "${w%.wav}.mp3" && rm "$w"; done
+          ls -l "$D/"
+          [ -n "$JOB" ] || for s in vocals kick snare cymbals bass guitar piano tonal noise; do [ -f "$D/$s.mp3" ] || { echo "fehlt: $s"; exit 1; }; done
           if [ -n "$JOB" ]; then
-            for f in out/$MODEL/in/*.mp3; do
+            for f in "$D"/*.mp3; do
               s=$(basename "$f")
-              [[ "$s" =~ ^(vocals|drums|bass|guitar|piano|other)\.mp3$ ]] || continue
+              [[ "$s" =~ ^(vocals|drums|kick|snare|cymbals|bass|guitar|piano|other|tonal|noise)\.mp3$ ]] || continue
               curl -fsS -H "X-SC-Key: $KEY" -T "$f" "$SITE/sep.php?job=$JOB&f=$s"
             done
             curl -fsS -H "X-SC-Key: $KEY" -X POST "$SITE/sep.php?job=$JOB&state=fertig"

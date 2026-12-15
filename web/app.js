@@ -1098,21 +1098,20 @@ function sepText(st) {
 /** KI-Trennung: Datei zum Webspace, dort startet eine GitHub-Aktion (Demucs); danach 4 Spuren einfügen. */
 /** Frage: 4 oder 6 Spuren? Dann trennen. */
 function askSeparate(first, file, at = seekPos) {
-  const d = dialog('🤖 KI-Trennung – in wie viele Spuren?', h('div', { class: 'menu' },
-    btn('4 Spuren: Gesang, Schlagzeug, Bass, Rest', 'main', () => { d.close(); separate(first, file, at, false); }),
-    btn('6 Spuren: Gesang, Schlagzeug, Bass, Gitarre, Klavier, Rest', '', () => { d.close(); separate(first, file, at, true); }),
-    h('p', { class: 'hint' }, 'Dauert einige Minuten (läuft auf dem Server). 6 Spuren: Gitarre und Klavier sind weniger sauber getrennt als Gesang und Schlagzeug.')),
+  const d = dialog('🤖 KI-Trennung – wie fein?', h('div', { class: 'menu' },
+    ...E.SEP_MODES.map(([m, n, label], k) => btn(label, k === 2 ? 'main' : '', () => { d.close(); separate(first, file, at, m, n); })),
+    h('p', { class: 'hint' }, 'Läuft auf dem Server, je nach Länge einige Minuten. Kick/Snare/Becken und Töne/Geräusche teilt SoundClaude selbst nach Tonhöhe bzw. Klangart auf – wo die KI nicht weiter trennt.')),
     [['Abbrechen', '', null]]);
 }
 
-async function separate(first, file, at = seekPos, six = false) {
-  const s0 = song, sep = new E.Separator(cloud.r.auth), need = six ? 6 : 4;
+async function separate(first, file, at = seekPos, mode = 'htdemucs', need = 4) {
+  const s0 = song, sep = new E.Separator(cloud.r.auth);
   const freeOf = () => [first, ...song.tracks.map((t, i) => i).filter(i => i !== first && song.tracks[i].kind === 'EMPTY')];
   if (freeOf().length < need) return alert(`Für die KI-Trennung müssen ${need} Spuren frei sein (die getrennte Spur zählt mit).`);
   try {
     status('KI-Trennung: lädt hoch …');
     let st = {};
-    const job = await sep.start(file, six), t0 = Date.now();
+    const job = await sep.start(file, mode), t0 = Date.now();
     while (st.state !== 'fertig') {
       if (Date.now() - t0 > 50 * 60000) throw new Error('dauert zu lange – bitte später nochmal');
       await new Promise(r => setTimeout(r, 10000));
