@@ -914,6 +914,26 @@ class MainActivity : Activity() {
         try { inputStream.bufferedReader().readText() } finally { disconnect() }
     }
 
+    /**
+     * laut.fm-Suche findet nur ganze Wörter und bei mehreren Wörtern oft nichts. Darum zusätzlich jedes Wort einzeln und
+     * den Sendernamen direkt (klein, ohne Leerzeichen); Treffer mit mehr passenden Wörtern zuerst (wie im Web).
+     */
+    private fun lautSearch(term: String): List<org.json.JSONObject> {
+        val words = term.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }
+        val seen = LinkedHashMap<String, org.json.JSONObject>()
+        fun add(l: List<org.json.JSONObject>) = l.forEach { s -> val n = s.optString("name"); if (n.isNotEmpty() && n !in seen) seen[n] = s }
+        fun find(q: String) = runCatching {
+            val res = org.json.JSONObject(getJson("$laut/search/stations?query=${java.net.URLEncoder.encode(q, "UTF-8")}&limit=30")).optJSONArray("results") ?: org.json.JSONArray()
+            (0 until res.length()).flatMap { k -> res.getJSONObject(k).optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.getJSONObject(it).optJSONObject("station") } } ?: emptyList() }
+        }.getOrDefault(emptyList())
+        add(find(term))
+        val joined = words.joinToString("").replace(Regex("[^a-z0-9_]"), "")
+        if (joined.isNotEmpty()) add(runCatching { listOf(org.json.JSONObject(getJson("$laut/station/$joined"))) }.getOrDefault(emptyList()))
+        if (words.size > 1) for (w in words.sortedByDescending { it.length }) add(find(w))
+        fun score(s: org.json.JSONObject) = words.count { (s.optString("name") + " " + s.optString("display_name")).lowercase().contains(it) }
+        return seen.values.sortedByDescending { score(it) }.take(40)
+    }
+
     private fun radioDialog(i: Int) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         val q = EditText(this).apply { hint = "Sender oder Musikrichtung suchen …"; setSingleLine(); imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH }
@@ -922,11 +942,7 @@ class MainActivity : Activity() {
         fun search(term: String) {
             list.removeAllViews(); list.addView(hint("sucht …"))
             thread {
-                val st = runCatching {
-                    val r = org.json.JSONObject(getJson("$laut/search/stations?query=${java.net.URLEncoder.encode(term, "UTF-8")}&limit=30"))
-                    val res = r.optJSONArray("results") ?: org.json.JSONArray()
-                    (0 until res.length()).flatMap { k -> res.getJSONObject(k).optJSONArray("items")?.let { it2 -> (0 until it2.length()).mapNotNull { it2.getJSONObject(it).optJSONObject("station") } } ?: emptyList() }
-                }.getOrElse { runOnUiThread { list.removeAllViews(); list.addView(hint("laut.fm nicht erreichbar: ${it.message}")) }; return@thread }
+                val st = runCatching { lautSearch(term) }.getOrElse { runOnUiThread { list.removeAllViews(); list.addView(hint("laut.fm nicht erreichbar: ${it.message}")) }; return@thread }
                 runOnUiThread {
                     list.removeAllViews()
                     if (st.isEmpty()) list.addView(hint("Nichts gefunden."))

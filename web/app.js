@@ -428,8 +428,7 @@ function radioDialog(i) {
   const search = async term => {
     list.replaceChildren(h('p', { class: 'hint' }, 'sucht …'));
     try {
-      const r = await (await fetch(`${LAUT}/search/stations?query=${encodeURIComponent(term)}&limit=30`)).json();
-      const st = (r.results || []).flatMap(x => x.items || []).map(x => x.station).filter(Boolean);
+      const st = await lautSearch(term);
       list.replaceChildren(...(st.length ? st.map(s => h('div', { class: 'row', style: 'align-items:center' },
         h('span', { style: 'flex:1' }, h('b', {}, s.display_name), h('br'), h('span', { class: 'hint' }, (s.genres || []).join(', ') + (s.format ? ' – ' + s.format : ''))),
         btn('▶', '', e => { if (audio.src === s.stream_url && !audio.paused) { audio.pause(); e.target.textContent = '▶'; } else { audio.src = s.stream_url; audio.play(); list.querySelectorAll('button.pl').forEach(b => { b.textContent = '▶'; }); e.target.textContent = '■'; } }),
@@ -443,6 +442,23 @@ function radioDialog(i) {
     h('p', { class: 'hint' }, 'Aufnahmen nur für dich privat verwenden – nicht veröffentlichen oder per Anhör-Link weitergeben.')), [['Schließen', '', null]]);
   d.addEventListener('close', () => audio.pause());
   search('hits');
+}
+
+/**
+ * laut.fm-Suche findet nur ganze Wörter, und bei mehreren Wörtern oft nichts („thebristolsoundweb Radio“ → 0).
+ * Darum zusätzlich: jedes Wort einzeln und der Sendername direkt (klein, ohne Leerzeichen); Treffer mit mehr passenden Wörtern zuerst.
+ */
+async function lautSearch(term) {
+  const words = term.toLowerCase().split(/\s+/).filter(w => w.length >= 2), seen = new Map();
+  const add = list => list.forEach(s => { if (s?.name && !seen.has(s.name)) seen.set(s.name, s); });
+  const find = async q => { try { const r = await (await fetch(`${LAUT}/search/stations?query=${encodeURIComponent(q)}&limit=30`)).json(); return (r.results || []).flatMap(x => x.items || []).map(x => x.station); } catch { return []; } };
+  const direct = async n => { try { const r = await fetch(`${LAUT}/station/${encodeURIComponent(n)}`); return r.ok ? [await r.json()] : []; } catch { return []; } };
+  add(await find(term));
+  const joined = words.join('').replace(/[^a-z0-9_]/g, '');
+  if (joined) add(await direct(joined));
+  if (words.length > 1) for (const w of [...words].sort((a, b) => b.length - a.length)) add(await find(w));
+  const score = s => words.filter(w => (s.name + ' ' + s.display_name).toLowerCase().includes(w)).length;
+  return [...seen.values()].sort((a, b) => score(b) - score(a)).slice(0, 40);
 }
 
 /** Stream mitschneiden (Bytes sammeln), beim Stopp dekodieren und als Aufnahme-Spur einsetzen. */
