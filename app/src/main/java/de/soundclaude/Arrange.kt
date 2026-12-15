@@ -46,6 +46,10 @@ object Arrange {
             if (role == "harmony" && "lead" !in roles && "texture" !in roles) role = "lead" // nur Melodien: eine davon führt
             fun plays(s: Section) = role in s.roles || (s.name == "Intro" && roles.size == 1)
             t.holes.clear(); t.gains.clear(); t.fadeIn = 0; t.fadeOut = 0
+            if (t.kind == Kind.AUDIO && t.clips.isNotEmpty()) { // Spur mit Clips: so lassen, wie sie gebaut ist, nur hinter das Intro
+                val d = f(4) - minOf(t.start, t.clips.minOf { it.start })
+                t.start += d; t.clips.forEach { it.start += d }; continue
+            }
             if (t.kind == Kind.AUDIO) {
                 val l = loopLen(i)
                 if (l > f(8)) { t.start = f(4); t.repeat = 1; continue } // lange Aufnahme: am Stück ab Strophe 1

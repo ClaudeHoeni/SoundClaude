@@ -277,7 +277,7 @@ class MainActivity : Activity() {
         seekPos = 0
         lastContent = content()
         // Rückgängig-Stapel ist jetzt leer -> nicht mehr benutzte Aufnahmen aufräumen
-        val used = song.tracks.map { it.file }.toSet()
+        val used = song.tracks.flatMap { it.files() }.toSet()
         dir.listFiles()?.filter { it.name.endsWith(".pcm") && it.name !in used }?.forEach { it.delete() }
         save()
     }
@@ -393,7 +393,7 @@ class MainActivity : Activity() {
         val fx = (if (t.echo > 0f) " · Echo" else "") + (if (t.hall > 0f) " · Hall" else "")
         val info = when (t.kind) {
             Kind.EMPTY -> "nimmt auf …"
-            Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat) + if (t.repeat > 1) " · Loop ${t.repeat}×" else ""
+            Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat) + (if (t.repeat > 1) " · Loop ${t.repeat}×" else "") + (if (t.clips.isNotEmpty()) " · +${t.clips.size} Clip" + (if (t.clips.size > 1) "s" else "") else "")
             Kind.DRUMS -> "Schlagzeug · ${t.bars} Takte"
             Kind.MELODY -> "Melodie · ${Synth.INSTR[t.instr]} · ${t.bars} Takte"
         } + fx + if (t.mute) " · stumm" else ""
@@ -426,7 +426,11 @@ class MainActivity : Activity() {
                 onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
                 onLongTap = { f -> if (!busy()) trackMenu(i, (f * songLength).toLong()) },
                 onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) },
-                onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) })
+                onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) },
+                clips = { if (t.kind != Kind.AUDIO) emptyList() else t.clips.map { c ->
+                    val l = max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat
+                    Triple(c.start, c.start + l, clipPeaksOf(i, c))
+                } })
             waves += view
             trackViews[i] = view
             if (view.peaks == null) computePeaks(i, key, c0, span)
@@ -454,19 +458,40 @@ class MainActivity : Activity() {
     }
 
     /** Schlüssel ohne Lage (start/startBar): Verschieben muss die Wellenform nicht neu berechnen. */
-    private fun peakKey(i: Int) = "$i|" + song.toJson().getJSONArray("tracks").getJSONObject(i).apply { remove("start"); remove("startBar"); remove("collapsed"); remove("note") } + "|${song.bpm}"
+    private fun peakKey(i: Int) = "$i|" + song.toJson().getJSONArray("tracks").getJSONObject(i).apply { remove("start"); remove("startBar"); remove("collapsed"); remove("note"); remove("clips") } + "|${song.bpm}"
 
     /** Wellenform nur über den Clip im Hintergrund rechnen und nur diese Ansicht auffrischen. */
     private fun computePeaks(i: Int, key: String, from: Long, span: Long) {
         if (peakCache.containsKey(key)) return
         peakCache.keys.removeAll { it.startsWith("$i|") }
         peakCache[key] = FloatArray(0) // läuft schon
-        val s = Song.fromJson(song.toJson()); val d = dir
+        val s = Song.fromJson(song.toJson()).also { it.tracks[i].clips.clear() }; val d = dir // Clips zeichnet die Ansicht einzeln
         val buckets = (span / RATE * 60).toInt().coerceIn(8, 3000)
         peakPool.execute {
             val p = runCatching { trackPeaks(s, d, i, from, span, buckets) }.getOrNull() ?: return@execute
             runOnUiThread { if (peakCache.containsKey(key)) { peakCache[key] = p; trackViews[i]?.let { it.peaks = p; it.invalidate() } } }
         }
+    }
+
+    private val clipPeaks = HashMap<String, FloatArray>() // Schlüssel: Datei + Schnitt + Wiederholungen + Lautstärke
+
+    private fun clipKey(t: Track, c: Clip) = "${c.file}|${c.cutStart}|${c.cutEnd}|${c.repeat}|${t.vol}|${t.pan}"
+
+    /** Wellenform eines Zusatz-Clips (ohne Löschbereiche/Effekte), unabhängig von seiner Position. */
+    private fun clipPeaksOf(i: Int, c: Clip): FloatArray? {
+        val t = song.tracks[i]; val key = clipKey(t, c)
+        clipPeaks[key]?.let { return it.takeIf { p -> p.isNotEmpty() } }
+        clipPeaks[key] = FloatArray(0)
+        val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply {
+            file = c.file; start = 0; cutStart = c.cutStart; cutEnd = c.cutEnd; repeat = c.repeat
+            clips.clear(); holes.clear(); gains.clear(); fadeIn = 0; fadeOut = 0; echo = 0f; hall = 0f; mute = false } }
+        val d = dir
+        peakPool.execute {
+            val len = Mixer(s, d, only = i).use { it.end(i) }
+            val p = runCatching { trackPeaks(s, d, i, 0, len, (len / RATE * 60).toInt().coerceIn(8, 3000)) }.getOrNull() ?: return@execute
+            runOnUiThread { clipPeaks[key] = p; trackViews[i]?.invalidate() }
+        }
+        return null
     }
 
     private fun head() = if (songLength > 0) seekPos.toFloat() / songLength else 0f
@@ -584,7 +609,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Neuen Song erstellen") { _, _ ->
                 val id = "song${System.currentTimeMillis()}"
                 val nd = File(songsRoot(), id).apply { mkdirs() }
-                for (t in arr.tracks) if (t.file.isNotEmpty()) File(dir, t.file).takeIf { it.exists() }?.copyTo(File(nd, t.file), overwrite = true)
+                for (t in arr.tracks) for (f in t.files()) File(dir, f).takeIf { it.exists() }?.copyTo(File(nd, f), overwrite = true)
                 arr.rev = System.currentTimeMillis()
                 File(nd, "song.json").writeText(arr.toJson().toString())
                 openSong(id); refresh()
@@ -671,6 +696,7 @@ class MainActivity : Activity() {
         if (kotlin.math.abs(by) < RATE / 100) { refresh(); return }
         change {
             when {
+                mode >= 3 -> t.clips.getOrNull(mode - 3)?.let { it.start = max(0L, it.start + by) } // Zusatz-Clip verschieben
                 t.kind != Kind.AUDIO -> t.startBar = max(0, t.startBar + kotlin.math.round(by / (STEPS * song.stepFrames())).toInt()) // schon auf Takte gerastet
                 mode == 0 -> { val d = max(-t.start, by); t.start += d; t.holes.forEach { it[0] += d; it[1] += d } }
                 mode == 1 -> { val d = maxOf(-t.cutStart, -t.start, min(alen - RATE / 10, by)); t.cutStart += d; t.start += d }
@@ -679,12 +705,28 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Hauptaufnahme + Clips einer Spur zu einer Datei zusammenlegen (so, wie sie klingt, ohne Effekte/Lautstärke). Ohne Rückgängig-Punkt. */
+    private fun flatten(i: Int) {
+        val t = song.tracks[i]
+        val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f; echo = 0f; hall = 0f; fadeIn = 0; fadeOut = 0 } }
+        val file = "a${System.currentTimeMillis()}.pcm"
+        val a = Mixer(s, dir, only = i).use { m ->
+            val (a, b) = m.span(i); val n = (b - a).toInt(); val out = FloatArray(2 * max(1, n))
+            m.render(a, out, n)
+            writePcm(File(dir, file), ShortArray(n) { toPcm16((out[2 * it] + out[2 * it + 1]) / 2) })
+            a
+        }
+        t.file = file; t.start = a; t.cutStart = 0; t.cutEnd = 0; t.repeat = 1; t.holes.clear(); t.gains.clear(); t.clips.clear()
+    }
+
     private fun deleteRange(i: Int, a: Long, b: Long) {
         if (busy() || b - a < RATE / 50) { refresh(); return }
         fun t(f: Long) = "%d:%04.1f".format(Locale.GERMANY, f / RATE / 60, f % (60L * RATE) / RATE.toDouble())
         val tr = song.tracks[i]
         val audio = tr.kind == Kind.AUDIO
         fun ripple(cut: Boolean) {
+            snapshot()
+            if (tr.clips.isNotEmpty()) flatten(i) // Clips erst zu einer Aufnahme zusammenlegen
             val raw = readPcm(audioFile(dir, tr))
             val loop = tr.repeat > 1 // Loop erst zu einer Datei ausrollen
             val src = if (loop) expandRepeat(raw, tr) else raw
@@ -692,7 +734,8 @@ class MainActivity : Activity() {
             val (pcm, start, holes) = rippleEdit(src, tt, a, b, cut)
             val file = "a${System.currentTimeMillis()}.pcm"
             writePcm(File(dir, file), pcm)
-            change { tr.file = file; tr.start = start; tr.cutStart = 0; tr.cutEnd = 0; tr.repeat = 1; tr.holes.clear(); tr.holes.addAll(holes) }
+            tr.file = file; tr.start = start; tr.cutStart = 0; tr.cutEnd = 0; tr.repeat = 1; tr.holes.clear(); tr.holes.addAll(holes)
+            save(); refresh()
         }
         val opts = listOf("📋  Bereich kopieren", "🔇  Still machen (Rest bleibt an seinem Platz)") +
             (if (audio) listOf("⇤  Herausschneiden (Rest rückt nach vorne)", "⇥  Lücke einfügen (Rest rückt nach hinten)") else emptyList())
@@ -772,9 +815,10 @@ class MainActivity : Activity() {
     private fun separateTrack(i: Int) {
         val t = song.tracks[i]
         val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
-        separate(i, t.start, "wav") { f ->
+        val a = Mixer(s, dir, only = i).use { it.span(i).first } // frühester Clip
+        separate(i, a, "wav") { f ->
             Mixer(s, dir, only = i).use { m ->
-                val a = t.start; val len = m.end(i) - a; val n = 65536; val out = FloatArray(2 * n)
+                val len = m.end(i) - a; val n = 65536; val out = FloatArray(2 * n)
                 f.outputStream().buffered().use { o ->
                     o.write(wavHeader(len, 1))
                     var pos = 0L
@@ -1110,7 +1154,9 @@ class MainActivity : Activity() {
                     .setItems(labels.toTypedArray()) { _, w ->
                         val file = "a${System.currentTimeMillis()}.pcm"
                         writePcm(File(dir, file), pcm)
-                        change { song.tracks[i].apply { clear(); kind = Kind.AUDIO; this.file = file; start = at; repeat = counts[w]; this.name = name.substringAfterLast('/').substringBeforeLast('.') } }
+                        val t = song.tracks[i]
+                        if (t.kind == Kind.AUDIO) change { t.clips += Clip(file, at, repeat = counts[w]) } // in eine Aufnahme-Spur: als Zusatz-Clip
+                        else change { t.apply { clear(); kind = Kind.AUDIO; this.file = file; start = at; repeat = counts[w]; this.name = name.substringAfterLast('/').substringBeforeLast('.') } }
                     }
                     .setNegativeButton("Abbrechen", null).show().lined()
             }
@@ -1119,19 +1165,35 @@ class MainActivity : Activity() {
     /** Langer Druck auf eine Wellenform (ohne Ziehen): Menü an dieser Stelle. */
     private fun trackMenu(i: Int, at: Long) {
         val t = song.tracks[i]
-        val free = song.tracks.indices.firstOrNull { song.tracks[it].kind == Kind.EMPTY }
+        // Aufnahme-Spur: Einfügen kommt als Zusatz-Clip in diese Spur; sonst in die erste freie Spur
+        val free = if (t.kind == Kind.AUDIO) i else song.tracks.indices.firstOrNull { song.tracks[it].kind == Kind.EMPTY }
+        val where = if (t.kind == Kind.AUDIO) "hier in diese Spur" else "hier (neue Spur)"
         val last = prefs().getString("lastSound", null)
         val items = ArrayList<Pair<String, () -> Unit>>()
-        if (last != null) items += "🎵  „${last.substringAfterLast('/').substringBeforeLast('.')}“ hier nochmal einfügen" to {
+        // Zusatz-Clip unter dem Finger?
+        val k = if (t.kind == Kind.AUDIO) t.clips.indexOfLast { c -> at >= c.start && at <= c.start + max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat } else -1
+        if (k >= 0) {
+            val c = t.clips[k]
+            val len = max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat
+            items += "🗑  Diesen Clip löschen" to { change { t.clips.removeAt(k) } }
+            items += "⧉  Clip dahinter wiederholen" to { change { t.clips += Clip(c.file, c.start + len, c.cutStart, c.cutEnd, c.repeat) } }
+            items += "📍  Clip an die rote Linie setzen" to { change { c.start = seekPos } }
+            items += "🔁  Wiederholungen des Clips: ${c.repeat}× ändern …" to {
+                val counts = intArrayOf(1, 2, 4, 8, 16)
+                AlertDialog.Builder(this).setTitle("Wie oft?").setItems(counts.map { "$it×" }.toTypedArray()) { _, w -> change { c.repeat = counts[w] } }.show().lined()
+            }
+        }
+        if (last != null) items += "🎵  „${last.substringAfterLast('/').substringBeforeLast('.')}“ $where einfügen" to {
             if (free == null) toast("Alle 12 Spuren sind belegt") else library()?.let { seekPos = at; insertFromLibrary(it, free, last) }
         }
-        clip?.let { c -> items += "📋  Kopierten Bereich hier einfügen (${time(c.size.toLong())})" to {
+        clip?.let { c -> items += "📋  Kopierten Bereich $where einfügen (${time(c.size.toLong())})" to {
             if (free == null) toast("Alle 12 Spuren sind belegt") else {
                 val n = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, n), c)
-                change { song.tracks[free].apply { clear(); kind = Kind.AUDIO; file = n; start = at; name = "Kopie" } }
+                if (free == i) change { t.clips += Clip(n, at) }
+                else change { song.tracks[free].apply { clear(); kind = Kind.AUDIO; file = n; start = at; name = "Kopie" } }
             }
         } }
-        items += "📚  Aus der Bibliothek hier einfügen …" to { if (free == null) toast("Alle 12 Spuren sind belegt") else { seekPos = at; libraryDialog(free) } }
+        items += "📚  Aus der Bibliothek $where einfügen …" to { if (free == null) toast("Alle 12 Spuren sind belegt") else { seekPos = at; libraryDialog(free) } }
         items += "▶  Ab hier abspielen" to { stopAll(); seekPos = at; play() }
         items += "📍  Rote Linie hierher" to { seekPos = at; showTime(); moveHead() }
         items += (if (t.mute) "🔈  Ton an" else "🔇  Spur stumm") to { change { t.mute = !t.mute } }
@@ -1390,10 +1452,12 @@ class MainActivity : Activity() {
             .setPositiveButton("Anwenden") { _, _ ->
                 if (tempo.progress == 100 && pitch.progress == 0) return@setPositiveButton
                 toast("Rechnet …")
+                snapshot()
+                if (t.clips.isNotEmpty()) flatten(i) // alle Clips der Spur gemeinsam ändern
                 thread {
                     val out = Dsp.tempoPitch(audible(t), tempo.progress / 100.0, pitch.progress)
                     val file = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, file), out)
-                    runOnUiThread { change { t.file = file; t.cutStart = 0; t.cutEnd = 0; t.holes.clear(); t.gains.clear() } }
+                    runOnUiThread { t.file = file; t.cutStart = 0; t.cutEnd = 0; t.holes.clear(); t.gains.clear(); save(); refresh() }
                 }
             }.setNegativeButton("Abbrechen", null).show()
     }
@@ -1594,10 +1658,11 @@ abstract class HeadView(ctx: Context, head: Float) : View(ctx) {
 class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c0: Long, private val c1: Long, private val span: Long,
                 private val songLen: Long, private val trimmable: Boolean, private val bar: Long,
                 private val onSeek: (Float) -> Unit, private val onLongTap: (Float) -> Unit, private val onSelect: (Float, Float) -> Unit,
-                private val onDrag: (Int, Long) -> Unit) : HeadView(ctx, head) {
+                private val onDrag: (Int, Long) -> Unit,
+                private val clips: () -> List<Triple<Long, Long, FloatArray?>> = { emptyList() }) : HeadView(ctx, head) {
     private var sel: FloatArray? = null // markierter Bereich (Anteile 0..1)
     private var downX = 0f; private var downY = 0f
-    private var drag = -1   // -1 nichts, 0 verschieben, 1 Anfang, 2 Ende
+    private var drag = -1   // -1 nichts, 0 verschieben, 1 Anfang, 2 Ende, 3+k Zusatz-Clip k verschieben
     private var by = 0L     // Verschiebung in Frames
     private var decided = false
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
@@ -1635,6 +1700,19 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                 c.drawRect(xx, mid - y, xx + max(1f, x(span / n)), mid + y, p)
             }
         }
+        // Zusatz-Clips: eigener Hintergrund, eigene Wellenform; beim Ziehen mitbewegt
+        clips().forEachIndexed { k, (a, b, pk) ->
+            val d = if (drag == 3 + k) by else 0L
+            p.color = if (drag == 3 + k) C.CELL_A else C.CELL_B; c.drawRect(x(a + d), 2f, x(b + d), h - 2, p)
+            p.color = C.MAIN
+            if (pk == null) { p.textSize = h / 5; p.color = C.SLATE; c.drawText("…", x(a + d) + 4f, mid, p) }
+            else for (j in pk.indices) {
+                val y = pk[j].coerceAtMost(1f) * (mid - 2); if (y < 0.5f) continue
+                val xx = x(a + d + j * (b - a) / pk.size)
+                c.drawRect(xx, mid - y, xx + max(1f, x((b - a) / pk.size)), mid + y, p)
+            }
+            p.color = C.SLATE; c.drawRect(x(a + d), 0f, x(a + d) + 2f, h, p) // Anfang markieren
+        }
         sel?.let { s -> p.color = 0x55D9534F; c.drawRect(min(s[0], s[1]) * w, 0f, max(s[0], s[1]) * w, h, p) }
         p.color = C.RED
         val hx = head * w
@@ -1662,7 +1740,9 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                     removeCallbacks(longPress); decided = true
                     val x0 = downX / width * songLen; val edge = 24f / width * songLen
                     val wide = c1 - c0 > 4 * edge // Ränder nur bei breiten Clips; sonst (auch daneben) ganzen Clip verschieben
+                    val hit = clips().indexOfLast { (a, b, _) -> x0 >= a - edge / 2 && x0 <= b + edge / 2 } // Zusatz-Clip unter dem Finger?
                     drag = when {
+                        hit >= 0 -> 3 + hit
                         trimmable && wide && kotlin.math.abs(x0 - c0) < edge -> 1
                         trimmable && wide && kotlin.math.abs(x0 - c1) < edge -> 2
                         else -> 0
@@ -1671,7 +1751,8 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                 if (drag >= 0) {
                     var d = ((e.x - downX) / width * songLen).toLong()
                     if (bar > 0) d = kotlin.math.round(d.toDouble() / bar).toLong() * bar // Raster rastet auf Takte ein
-                    if (drag != 2) d = max(-c0, d)
+                    if (drag >= 3) d = max(-clips()[drag - 3].first, d)
+                    else if (drag != 2) d = max(-c0, d)
                     by = d; invalidate()
                 }
             }

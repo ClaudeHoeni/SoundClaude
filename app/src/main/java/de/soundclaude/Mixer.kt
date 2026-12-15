@@ -26,6 +26,13 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
         val f = audioFile(dir, t)
         if (i != skip && t.kind == Kind.AUDIO && t.file.isNotEmpty() && f.exists()) RandomAccessFile(f, "r") else null
     }
+    private val clipFiles = song.tracks.mapIndexed { i, t -> // Zusatz-Clips (null = Datei fehlt)
+        if (i != skip && t.kind == Kind.AUDIO) t.clips.map { c -> File(dir, c.file).takeIf { it.exists() }?.let { RandomAccessFile(it, "r") } } else emptyList()
+    }
+    private fun clipLen(i: Int, k: Int): Long { val c = song.tracks[i].clips[k]; return clipFiles[i][k]?.let { max(0L, it.length() / 2 - c.cutStart - c.cutEnd) } ?: 0L }
+    /** Anfang und Ende jedes Clips (in Frames ab Songanfang). */
+    fun clipRanges(i: Int) = song.tracks[i].clips.indices.map { k -> val c = song.tracks[i].clips[k]; c.start to c.start + clipLen(i, k) * max(1, c.repeat) }
+
     private val fx = song.tracks.map { lazy { TrackFx(song.stepFrames()) } } // nur anlegen, wenn Effekt an
     private var buf = ByteArray(0)
     private var tmp = FloatArray(0)
@@ -46,14 +53,17 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
     /** Bereich, in dem die Spur klingt (ohne Nachhall) – für Ein-/Ausblenden. */
     fun span(i: Int): Pair<Long, Long> {
         val t = song.tracks[i]
-        return if (t.kind == Kind.AUDIO) t.start to t.start + audioLen(i)
-        else drumStart(t) to drumStart(t) + (t.bars * STEPS * song.stepFrames()).toLong()
+        if (t.kind == Kind.AUDIO) {
+            val r = (if (files[i] != null) listOf(t.start to t.start + audioLen(i)) else emptyList()) + clipRanges(i)
+            return if (r.isEmpty()) 0L to 0L else r.minOf { it.first } to r.maxOf { it.second }
+        }
+        return drumStart(t) to drumStart(t) + (t.bars * STEPS * song.stepFrames()).toLong()
     }
 
     fun end(i: Int): Long {
         val t = song.tracks[i]
         val e = when {
-            t.kind == Kind.AUDIO && files[i] != null -> t.start + audioLen(i)
+            t.kind == Kind.AUDIO && (files[i] != null || t.clips.isNotEmpty()) -> span(i).second
             t.kind == Kind.DRUMS || t.kind == Kind.MELODY -> drumStart(t) + (t.bars * STEPS * song.stepFrames()).toLong()
             else -> return 0L
         }
@@ -141,15 +151,20 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
     }
 
     private fun audio(i: Int, t: Track, pos: Long, out: FloatArray, frames: Int) {
-        val f = files[i] ?: return
-        val loop = loopLen(i)
-        val to = min(pos + frames, t.start + audioLen(i))
-        var x = max(pos, t.start)
+        files[i]?.let { read(it, t.start, t.cutStart, loopLen(i), t.repeat, pos, out, frames) }
+        t.clips.forEachIndexed { k, c -> clipFiles[i][k]?.let { read(it, c.start, c.cutStart, clipLen(i, k), c.repeat, pos, out, frames) } }
+    }
+
+    /** Einen Clip (ggf. als Loop) in den Block [pos, pos+frames) mischen. */
+    private fun read(f: RandomAccessFile, start: Long, cutStart: Long, loop: Long, repeat: Int, pos: Long, out: FloatArray, frames: Int) {
+        if (loop <= 0) return
+        val to = min(pos + frames, start + loop * max(1, repeat))
+        var x = max(pos, start)
         while (x < to) { // stückweise je Loop-Durchlauf lesen
-            val inLoop = (x - t.start) % loop
+            val inLoop = (x - start) % loop
             val n = min(to - x, loop - inLoop).toInt()
             if (buf.size < n * 2) buf = ByteArray(n * 2)
-            f.seek((t.cutStart + inLoop) * 2)
+            f.seek((cutStart + inLoop) * 2)
             f.readFully(buf, 0, n * 2)
             val o = (x - pos).toInt()
             for (k in 0 until n) {
@@ -174,7 +189,7 @@ class Mixer(private val song: Song, dir: File, skip: Int = -1, private val count
         }
     }
 
-    override fun close() = files.forEach { it?.close() }
+    override fun close() { files.forEach { it?.close() }; clipFiles.forEach { l -> l.forEach { it?.close() } } }
 }
 
 /** Echo (im Takt: 3 Sechzehntel) und Hall (einfacher Schroeder-Hall) einer Spur; hält Zustand zwischen Blöcken. */

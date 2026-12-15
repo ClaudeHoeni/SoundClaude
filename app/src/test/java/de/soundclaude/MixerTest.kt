@@ -246,4 +246,25 @@ class MixerTest {
         assertTrue(softLimit(3f) <= 1f && softLimit(3f) > 0.95f)
         assertTrue(softLimit(-3f) >= -1f)
     }
+
+    @Test fun extraClipsPlayAtTheirPlace() {
+        val s = Song("c")
+        flat(s.tracks[0], 10, 16384); s.tracks[0].apply { vol = 1f; start = 0 }
+        File(dir, "clip.pcm").outputStream().use { o -> repeat(5) { o.write(0); o.write(0x20) } } // 0x2000 = 0,25
+        s.tracks[0].clips += Clip("clip.pcm", 20, repeat = 2)
+        val out = FloatArray(80)
+        Mixer(s, dir).use { m ->
+            assertEquals(30L, m.length())
+            assertEquals(0L to 30L, m.span(0))
+            m.render(0, out, 40)
+        }
+        assertEquals(0.5f, out[2 * 5], 1e-3f)
+        assertEquals(0f, out[2 * 15], 0f)
+        assertEquals(0.25f, out[2 * 22], 1e-3f)
+        assertEquals(0.25f, out[2 * 28], 1e-3f) // zweiter Durchlauf
+        assertEquals(0f, out[2 * 31], 0f)
+        val j = Song.fromJson(s.toJson())
+        assertEquals(listOf("f.pcm".let { s.tracks[0].file }, "clip.pcm"), j.tracks[0].files())
+        assertEquals(2, j.tracks[0].clips[0].repeat)
+    }
 }

@@ -12,7 +12,18 @@ const val MAX_PAT = 8 // Muster höchstens 8 Takte lang
 
 enum class Kind { EMPTY, AUDIO, DRUMS, MELODY }
 
+/** Zusatz-Clip einer Aufnahme-Spur: eigene Datei an eigener Stelle (Hauptaufnahme bleibt file/start/…). */
+class Clip(var file: String, var start: Long, var cutStart: Long = 0, var cutEnd: Long = 0, var repeat: Int = 1) {
+    fun toJson(): JSONObject = JSONObject().put("file", file).put("start", start).put("cutStart", cutStart).put("cutEnd", cutEnd).put("repeat", repeat)
+    companion object {
+        fun fromJson(j: JSONObject) = Clip(j.getString("file"), j.optLong("start"), j.optLong("cutStart"), j.optLong("cutEnd"), max(1, j.optInt("repeat", 1)))
+    }
+}
+
 class Track(var name: String) {
+    val clips = ArrayList<Clip>() // weitere Stücke in derselben Spur
+    /** Alle Dateien dieser Spur (Hauptaufnahme + Clips). */
+    fun files() = (listOf(file) + clips.map { it.file }).filter { it.isNotEmpty() }
     var kind = Kind.EMPTY
     var vol = 0.8f
     var pan = 0f          // -1 links … +1 rechts
@@ -49,7 +60,7 @@ class Track(var name: String) {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
         file = ""; instr = 0; echo = 0f; hall = 0f
-        holes.clear(); gains.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0
+        holes.clear(); gains.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear()
         steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
@@ -68,6 +79,7 @@ class Song(var name: String) {
             .put("file", t.file).put("instr", t.instr).put("echo", t.echo.toDouble()).put("hall", t.hall.toDouble())
             .put("holes", JSONArray(t.holes.map { JSONArray(listOf(it[0], it[1])) }))
             .put("collapsed", t.collapsed).put("note", t.note).put("repeat", t.repeat).put("fadeIn", t.fadeIn).put("fadeOut", t.fadeOut)
+            .put("clips", JSONArray(t.clips.map { it.toJson() }))
             .put("gains", JSONArray(t.gains.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2])) }))
             .put("steps", JSONArray(t.steps.map { r -> r.joinToString("") { if (it) "x" else "." } }))
     }))
@@ -91,6 +103,7 @@ class Song(var name: String) {
                     file = j.optString("file", "").ifEmpty { if (kind == Kind.AUDIO) "spur$i.pcm" else "" }
                     j.optJSONArray("holes")?.let { h -> for (k in 0 until h.length()) holes += longArrayOf(h.getJSONArray(k).getLong(0), h.getJSONArray(k).getLong(1)) }
                     collapsed = j.optBoolean("collapsed"); note = j.optString("note"); repeat = max(1, j.optInt("repeat", 1)); fadeIn = j.optLong("fadeIn"); fadeOut = j.optLong("fadeOut")
+                    j.optJSONArray("clips")?.let { c -> for (k in 0 until c.length()) clips += Clip.fromJson(c.getJSONObject(k)) }
                     j.optJSONArray("gains")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { gains += doubleArrayOf(it.getDouble(0), it.getDouble(1), it.getDouble(2)) } }
                     instr = j.optInt("instr"); echo = j.optDouble("echo", 0.0).toFloat(); hall = j.optDouble("hall", 0.0).toFloat()
                     val s = j.optJSONArray("steps")
