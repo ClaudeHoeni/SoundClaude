@@ -148,7 +148,7 @@ function refresh() {
     seek, timeEl,
     h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('🎛  Mischpult', '', mixerDialog), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
-    h('p', { class: 'hint' }, 'Wellenform: Klick = Position, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V, Esc.')),
+    h('p', { class: 'hint' }, 'Zeitleiste unter den Spuren: klicken oder ziehen = rote Linie setzen. Wellenform: Klick = blauer Strich + Position, rote Linie + blauer Strich + Rechtsklick = Bereich dazwischen, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V, Esc.')),
     h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel()))));
   showTime();
   document.getElementById('metro').textContent = `♩ Metronom: ${metronome ? 'an' : 'aus'}`;
@@ -340,8 +340,14 @@ function ruler() {
       if (major) g.fillText(`${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`, x + 3 * devicePixelRatio, hh - 3 * devicePixelRatio);
     }
     g.fillStyle = css('--red'); g.fillRect(head() * w - 1, 0, 2 * devicePixelRatio, hh);
+    const x = head() * w, gs = hh * 0.35; g.beginPath(); g.moveTo(x - gs, 0); g.lineTo(x + gs, 0); g.lineTo(x, gs * 1.2); g.fill(); // Griff
   };
-  cv.onclick = e => { if (!busy()) { seekPos = Math.floor((e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth * songLength); showTime(); moveHead(); } };
+  // Klicken oder ziehen = rote Linie setzen/bewegen
+  const set = e => { seekPos = Math.floor(Math.min(1, Math.max(0, (e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth)) * songLength); showTime(); moveHead(); };
+  cv.onpointerdown = e => { if (busy()) return; cv.setPointerCapture(e.pointerId); cv.dragging = true; set(e); };
+  cv.onpointermove = e => { if (cv.dragging) set(e); };
+  cv.onpointerup = cv.onpointercancel = () => { cv.dragging = false; };
+  cv.title = 'Klicken oder ziehen: rote Linie setzen';
   ui.waves.push(cv); requestAnimationFrame(cv.draw);
   return h('div', { class: 'rulerbox' }, cv);
 }
@@ -362,6 +368,10 @@ function selOps(i) {
     ['⧉  Kopieren', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); status('kopiert ✓'); }],
     ['✂  Ausschneiden (Stelle wird still)', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); change(() => t.holes.push([s.a, s.b])); }],
     ['🔇  Löschen (still)', () => change(() => t.holes.push([s.a, s.b]))],
+    ...(t.kind === 'AUDIO' ? [['✋  Verschieben (wird ein Clip, den du ziehen kannst)', () => { // Bereich herauslösen, Stelle bleibt still
+      const pcm = E.copyRange(song, cloud.pcm, i, s.a, s.b, true), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, pcm); selection = null;
+      change(() => { t.holes.push([s.a, s.b]); t.clips.push({ file: f, start: s.a, cutStart: 0, cutEnd: 0, repeat: 1 }); });
+      status('Bereich ist jetzt ein Clip – anfassen und ziehen'); }]] : []),
     ...(t.kind === 'AUDIO' ? [['⇤  Herausschneiden (Rest rückt vor)', () => ripple(i, s, 'cut')], ['⇥  Lücke einfügen (Rest rückt nach hinten)', () => ripple(i, s, 'gap')]] : []),
     ['🔊  Lauter (+3 dB)', () => gain(1.4125)],
     ['🔉  Leiser (−3 dB)', () => gain(0.7079)],
@@ -402,6 +412,8 @@ function closeMenu() { document.querySelector('.ctx')?.remove(); }
 function openMenu(i, at, x, y) {
   closeMenu();
   const t = song.tracks[i];
+  // Ohne Auswahl: Bereich zwischen blauem Strich (Klick) und roter Linie nehmen
+  if (selection?.i !== i && anchor?.i === i && Math.abs(anchor.at - seekPos) > RATE / 50) { selection = { i, a: Math.min(anchor.at, seekPos), b: Math.max(anchor.at, seekPos) }; redrawWaves(); }
   const ci = t.kind === 'AUDIO' ? (t.clips || []).findLastIndex(c => at >= c.start && at <= c.start + Math.max(0, (cloud.pcm.get(c.file)?.length ?? 0) - c.cutStart - c.cutEnd) * Math.max(1, c.repeat || 1)) : -1;
   const c = t.clips?.[ci], cLen = c ? Math.max(0, (cloud.pcm.get(c.file)?.length ?? 0) - c.cutStart - c.cutEnd) * Math.max(1, c.repeat || 1) : 0;
   const items = [
@@ -414,7 +426,7 @@ function openMenu(i, at, x, y) {
     ['▶  Ab hier abspielen', () => { stopAll(); seekPos = at; play(); }],
     ['📍  Rote Linie hierher', () => { seekPos = at; showTime(); moveHead(); }],
     ...(lastSound ? [[`🎵  „${label(lastSound)}“ hier einfügen`, () => insertSound(i, lastSound, at)]] : []),
-    ...(clip ? [[`📋  Einfügen hier (${fmtS(clip.length / RATE)})`, () => pasteClip(i, at)]] : []),
+    ...(clip ? [[`📋  Einfügen hier (${fmtS(clip.length / RATE)})`, () => pasteClip(i, at)], [`📋  Einfügen an der roten Linie`, () => pasteClip(i, seekPos)]] : []),
     [t.mute ? '🔈  Ton an' : '🔇  Spur stumm', () => change(() => { t.mute = !t.mute; })],
     ...(t.kind === 'AUDIO' ? [['🤖  KI-Trennung dieser Spur', () => separateTrack(i)]] : []),
     ['✎  Spur bearbeiten …', () => editDialog(i)],
@@ -1100,15 +1112,22 @@ function mixerDialog() {
   const used = song.tracks.map((t, i) => i).filter(i => song.tracks[i].kind !== 'EMPTY');
   if (!used.length) return alert('Noch keine Spuren');
   stopAll(); snapshot();
-  const box = h('div', { class: 'mixer' });
+  // kompakt: eine Zeile je Spur – Name, Stumm, Lautstärke, Links/Rechts
+  const box = h('div', { style: 'display:grid;grid-template-columns:minmax(90px,1.2fr) auto 2fr 1.3fr;gap:4px 10px;align-items:center;width:100%' },
+    h('span', { class: 'hint' }, 'Spur'), h('span', { class: 'hint' }, ''), h('span', { class: 'hint' }, 'Lautstärke'), h('span', { class: 'hint' }, 'Links ↔ Rechts'));
+  const range = (lo, hi, v, fmt, set) => { const o = h('span', { class: 'hint', style: 'min-width:3.6em;text-align:right;white-space:nowrap' }, fmt(v));
+    const r = h('input', { type: 'range', min: lo, max: hi, value: v, style: 'flex:1;min-width:60px', oninput: e => { o.textContent = fmt(+e.target.value); set(+e.target.value); } });
+    return h('span', { style: 'display:flex;gap:6px;align-items:center' }, r, o); };
   for (const i of used) {
-    const t = song.tracks[i];
-    box.append(h('b', {}, `${i + 1}. ${t.name}`),
-      h('label', { class: 'f' }, h('input', { type: 'checkbox', checked: t.mute, onchange: e => { t.mute = e.target.checked; } }), ' stumm'));
-    slider(box, 'Lautstärke', 0, 150, Math.round(t.vol * 100), v => v + ' %').addEventListener('input', e => { t.vol = e.target.value / 100; });
-    slider(box, 'Links ↔ Rechts', -100, 100, Math.round(t.pan * 100), v => v === 0 ? 'Mitte' : v < 0 ? `${-v} % links` : `${v} % rechts`).addEventListener('input', e => { t.pan = e.target.value / 100; });
+    const t = song.tracks[i], m = btn(t.mute ? '🔇' : '🔈', '', () => { t.mute = !t.mute; m.textContent = t.mute ? '🔇' : '🔈'; });
+    m.title = 'Stumm an/aus'; m.style.cssText = 'padding:2px 8px;margin:0;min-width:0';
+    box.append(h('b', { style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis', title: t.name }, `${i + 1}. ${t.name}`), m,
+      range(0, 150, Math.round(t.vol * 100), v => v + ' %', v => { t.vol = v / 100; }),
+      range(-100, 100, Math.round(t.pan * 100), v => v === 0 ? 'Mitte' : v < 0 ? `L ${-v}` : `R ${v}`, v => { t.pan = v / 100; }));
   }
-  dialog('🎛  Mischpult', box, [['Fertig', 'main', null]]).addEventListener('close', () => { changed(); refresh(); }); // auch bei Esc speichern
+  const d = dialog('🎛  Mischpult', box, [['Fertig', 'main', null]]);
+  d.style.maxWidth = '860px'; // breiter als andere Dialoge: eine Zeile je Spur
+  d.addEventListener('close', () => { changed(); refresh(); }); // auch bei Esc speichern
 }
 
 function exportWav() {

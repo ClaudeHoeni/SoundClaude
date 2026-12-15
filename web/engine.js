@@ -476,8 +476,10 @@ export function bounce(song, pcm, idx) {
 }
 
 /** Bereich [a,b) von Spur i als Mono-Aufnahme (für Kopieren/Einfügen), mit Lautstärke und Effekten. */
-export function copyRange(song, pcm, i, a, b) {
+/** Bereich [a,b) von Spur i als Mono-PCM, so wie er klingt; raw = ohne Lautstärke/Effekte der Spur (zum Wiedereinsetzen in dieselbe Spur). */
+export function copyRange(song, pcm, i, a, b, raw = false) {
   const tmp = parseSong(songJson(song)); tmp.tracks[i].mute = false;
+  if (raw) Object.assign(tmp.tracks[i], { vol: 1, pan: 0, echo: 0, hall: 0, fadeIn: 0, fadeOut: 0 });
   const st = renderAll(new Mixer(tmp, pcm, { only: i }), a, Math.max(0, b - a)), out = new Int16Array(st.length / 2);
   for (let k = 0; k < out.length; k++) out[k] = Math.trunc(Math.max(-1, Math.min(1, (st[2 * k] + st[2 * k + 1]) / 2)) * 32767);
   return out;

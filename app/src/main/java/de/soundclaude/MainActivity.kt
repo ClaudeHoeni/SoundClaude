@@ -344,7 +344,7 @@ class MainActivity : Activity() {
         if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste unter den Spuren, bündig mit den Wellenformen
             val ruler = RulerView(this, max(RATE.toLong(), songLength), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
             waves += ruler
-            tracksBox.addView(ruler, LinearLayout.LayoutParams(MATCH_PARENT, dp(26)).apply { setMargins(dp(10), dp(2), dp(10), 0) })
+            tracksBox.addView(ruler, LinearLayout.LayoutParams(MATCH_PARENT, dp(36)).apply { setMargins(dp(10), dp(2), dp(10), 0) })
         }
         // leere Spuren nicht einzeln zeigen, sondern über ein Aufklappmenü belegen
         val free = song.tracks.indices.firstOrNull { song.tracks[it].kind == Kind.EMPTY && it != recTrack }
@@ -1554,12 +1554,31 @@ class MainActivity : Activity() {
         if (used.isEmpty()) { toast("Noch keine Spuren"); return }
         snapshot() // ein Rückgängig-Punkt für alle Regler zusammen
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(8)) }
+        // kompakt: je Spur eine Kopfzeile (Name + Stumm) und eine Zeile mit beiden Reglern
+        fun bar(lo: Int, hi: Int, v: Int, fmt: (Int) -> String, set: (Int) -> Unit): LinearLayout {
+            val o = TextView(this).apply { text = fmt(v); textSize = 12f; setTextColor(C.SLATE); minWidth = dp(44) }
+            val sb = SeekBar(this).apply { max = hi - lo; progress = v - lo
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) { o.text = fmt(p + lo); set(p + lo) }
+                    override fun onStartTrackingTouch(s: SeekBar) {}
+                    override fun onStopTrackingTouch(s: SeekBar) {}
+                }) }
+            return LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(sb, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(o) }
+        }
         for (i in used) {
             val t = song.tracks[i]
-            box.addView(TextView(this).apply { text = "${i + 1}. ${t.name}"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(C.TEXT); setPadding(0, dp(14), 0, 0) })
-            box.addView(CheckBox(this).apply { text = "stumm"; isChecked = t.mute; setTextColor(C.TEXT); setOnCheckedChangeListener { _, c -> t.mute = c } })
-            slider(box, "Lautstärke", 0, 150, (t.vol * 100).toInt(), { t.vol = it / 100f }) { "$it %" }
-            slider(box, "Links ↔ Rechts", -100, 100, (t.pan * 100).toInt(), { t.pan = it / 100f }) { if (it == 0) "Mitte" else if (it < 0) "${-it} % links" else "$it % rechts" }
+            box.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0)
+                addView(TextView(context).apply { text = "${i + 1}. ${t.name}"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(C.TEXT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(CheckBox(context).apply { text = "stumm"; textSize = 12f; isChecked = t.mute; setTextColor(C.TEXT); setOnCheckedChangeListener { _, c -> t.mute = c } })
+            })
+            box.addView(LinearLayout(this).apply {
+                addView(TextView(context).apply { text = "🔊"; setTextColor(C.SLATE) })
+                addView(bar(0, 150, (t.vol * 100).toInt(), { "$it %" }) { t.vol = it / 100f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.4f))
+                addView(TextView(context).apply { text = " L↔R"; textSize = 12f; setTextColor(C.SLATE) })
+                addView(bar(-100, 100, (t.pan * 100).toInt(), { if (it == 0) "Mitte" else if (it < 0) "L ${-it}" else "R $it" }) { t.pan = it / 100f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            })
         }
         AlertDialog.Builder(this).setTitle("🎛 Mischpult").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Fertig", null).setOnDismissListener { save(); refresh() }.show()
@@ -1788,11 +1807,18 @@ class RulerView(ctx: Context, private val len: Long, head: Float, private val on
             s += minor
         }
         p.color = C.RED; c.drawRect(head * w - 1, 0f, head * w + 1, h, p)
+        val g = h * 0.35f // Griff oben an der roten Linie
+        c.drawPath(android.graphics.Path().apply { moveTo(head * w - g, 0f); lineTo(head * w + g, 0f); lineTo(head * w, g * 1.2f); close() }, p)
     }
 
+    /** Tippen oder ziehen: rote Linie setzen/bewegen. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-        if (e.actionMasked == android.view.MotionEvent.ACTION_UP && width > 0) onSeek((e.x / width).coerceIn(0f, 1f))
+        if (width == 0) return true
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); onSeek((e.x / width).coerceIn(0f, 1f)) }
+            android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_UP -> onSeek((e.x / width).coerceIn(0f, 1f))
+        }
         return true
     }
 }
