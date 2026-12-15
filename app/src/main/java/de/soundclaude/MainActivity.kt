@@ -337,9 +337,21 @@ class MainActivity : Activity() {
         showTime()
         tracksBox.removeAllViews()
         waves.clear(); trackViews.clear()
+        val lastUsed = song.tracks.indexOfLast { it.kind != Kind.EMPTY }
         song.tracks.forEachIndexed { i, t ->
             if (t.kind != Kind.EMPTY || recTrack == i)
                 tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+            else if (i < lastUsed) { // leere Lücke zwischen belegten Spuren: Platzhalter zum Füllen oder Löschen
+                val card = LinearLayout(this).apply { background = card(); setPadding(dp(14), dp(8), dp(10), dp(8)) }
+                lateinit var fill: Button
+                fill = small("＋ Füllen ▾", C.MAIN) { fillMenu(fill, i).show() }
+                card.addView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(TextView(context).apply { text = "${i + 1}. leere Spur"; setTextColor(C.SLATE); textSize = 15f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    addView(fill); addView(small("🗑", C.SLATE) { deleteTrack(i) })
+                })
+                tracksBox.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+            }
         }
         if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste unter den Spuren, bündig mit den Wellenformen
             val ruler = RulerView(this, max(RATE.toLong(), songLength), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
@@ -351,32 +363,33 @@ class MainActivity : Activity() {
         val nFree = song.tracks.indices.count { song.tracks[it].kind == Kind.EMPTY && it != recTrack }
         if (free != null) {
             lateinit var b: Button
-            b = button3d("＋  Neue Spur  ($nFree frei)  ▾", C.MAIN) {
-                PopupMenu(this, b).apply {
-                    menu.add(0, 0, 0, "🎤  Mit Mikrofon aufnehmen")
-                    menu.add(0, 1, 1, "📂  Datei importieren (Audio oder Video)")
-                    menu.add(0, 2, 2, "🥁  Schlagzeug programmieren")
-                    menu.add(0, 3, 3, "🎹  Melodie programmieren")
-                    menu.add(0, 4, 4, "📚  Aus der Bibliothek")
-                    menu.add(0, 5, 5, "🎵  Melodie summen (wird zu Tönen im Raster)")
-                    menu.add(0, 6, 6, "🎸  Begleitung erzeugen (Akkorde + Bass)")
-                    setOnMenuItemClickListener {
-                        when (it.itemId) {
-                            0 -> record(free); 1 -> pickImport(free)
-                            2 -> newPattern(free, Kind.DRUMS, "Rock"); 3 -> newPattern(free, Kind.MELODY, "Kleine Melodie")
-                            5 -> hum(free); 6 -> accompanimentDialog()
-                            else -> libraryDialog(free)
-                        }
-                        true
-                    }
-                }.show()
-            }
+            b = button3d("＋  Neue Spur  ($nFree frei)  ▾", C.MAIN) { fillMenu(b, free).show() }
             tracksBox.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
         }
         if (song.tracks.count { it.kind != Kind.EMPTY } >= 2)
             tracksBox.addView(button3d("⧉  Spuren zusammenfassen", C.SLATE) { mergeDialog() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
         if (song.tracks.any { it.kind != Kind.EMPTY && !it.mute })
             tracksBox.addView(button3d("✨  KI-Arrangement: fertiger Song aus meinen Spuren", C.MAIN) { arrangeDialog() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+    }
+
+    /** Was in eine leere Spur kommt: Aufnahme, Import, Raster, Bibliothek, Summen, Begleitung. */
+    private fun fillMenu(anchor: View, free: Int) = PopupMenu(this, anchor).apply {
+        menu.add(0, 0, 0, "🎤  Mit Mikrofon aufnehmen")
+        menu.add(0, 1, 1, "📂  Datei importieren (Audio oder Video)")
+        menu.add(0, 2, 2, "🥁  Schlagzeug programmieren")
+        menu.add(0, 3, 3, "🎹  Melodie programmieren")
+        menu.add(0, 4, 4, "📚  Aus der Bibliothek")
+        menu.add(0, 5, 5, "🎵  Melodie summen (wird zu Tönen im Raster)")
+        menu.add(0, 6, 6, "🎸  Begleitung erzeugen (Akkorde + Bass)")
+        setOnMenuItemClickListener {
+            when (it.itemId) {
+                0 -> record(free); 1 -> pickImport(free)
+                2 -> newPattern(free, Kind.DRUMS, "Rock"); 3 -> newPattern(free, Kind.MELODY, "Kleine Melodie")
+                5 -> hum(free); 6 -> accompanimentDialog()
+                else -> libraryDialog(free)
+            }
+            true
+        }
     }
 
     private fun showTime() { timeView.text = "${time(seekPos)} / ${time(max(songLength, seekPos))}" }
@@ -408,6 +421,7 @@ class MainActivity : Activity() {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END // lange Namen kürzen statt umbrechen
             setOnClickListener { labelTrack(i) }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (t.kind != Kind.EMPTY) head.addView(small(if (soloTrack == i) "■" else "▶ Solo", C.MAIN) { playSolo(i) })
         if (t.collapsed && t.kind != Kind.EMPTY) head.addView(small(if (t.mute) "🔈 Ton an" else "🔇 Stumm", C.SLATE) { change { t.mute = !t.mute } })
         box.addView(head)
         box.addView(TextView(this).apply { text = info; textSize = 12f; setTextColor(C.SLATE); setPadding(dp(28), 0, 0, 0) })
@@ -534,6 +548,37 @@ class MainActivity : Activity() {
         updateTransport()
         ui.post(tick)
     }
+
+    private var soloTrack = -1
+
+    /** Nur Spur i ab der roten Linie hören (auch wenn stumm); nochmal = Stopp. */
+    private fun playSolo(i: Int) {
+        val was = soloTrack
+        if (busy()) stopAll()
+        if (was == i) { refresh(); return }
+        if (seekPos >= songLength) seekPos = 0
+        val p = Player(song, dir, only = i)
+        player = p; soloTrack = i
+        p.start(seekPos) { runOnUiThread { if (player === p) { stopAll(); refresh() } } }
+        startTick(); refresh()
+    }
+
+    /** Spur i entfernen, die folgenden rücken nach oben; unten kommt eine leere dazu. */
+    private fun deleteTrack(i: Int) {
+        stopAll()
+        confirm("Spur ${i + 1} „${song.tracks[i].name}“ löschen? Die Spuren darunter rücken nach oben. (Rückgängig geht)") {
+            change { song.tracks.removeAt(i); song.tracks.add(Track("Spur")); renumber() }
+        }
+    }
+
+    /** Leere Spur an Stelle i einfügen; die folgenden rücken nach unten (letzte muss frei sein). */
+    private fun insertTrack(i: Int) {
+        if (song.tracks.last().kind != Kind.EMPTY) { toast("Die letzte Spur ist belegt – erst eine Spur löschen"); return }
+        stopAll()
+        change { song.tracks.removeAt(song.tracks.size - 1); song.tracks.add(i, Track("Spur")); renumber() }
+    }
+
+    private fun renumber() = song.tracks.forEachIndexed { k, t -> if (t.kind == Kind.EMPTY && Regex("Spur( \\d+)?").matches(t.name)) t.name = "Spur ${k + 1}" }
 
     private fun play() {
         if (busy()) return
@@ -666,6 +711,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopAll() {
+        soloTrack = -1
         ui.removeCallbacks(tick)
         player?.stop(); player = null
         recorder?.let { r ->
@@ -1199,6 +1245,8 @@ class MainActivity : Activity() {
         items += (if (t.mute) "🔈  Ton an" else "🔇  Spur stumm") to { change { t.mute = !t.mute } }
         if (t.kind == Kind.AUDIO) items += "🤖  KI-Trennung dieser Spur (Gesang, Schlagzeug, Bass, Rest)" to { separateTrack(i) }
         items += "✎  Spur bearbeiten …" to { editDialog(i) }
+        items += "＋  Leere Spur darüber einfügen" to { insertTrack(i) }
+        items += "🗑  Spur löschen (Rest rückt nach oben)" to { deleteTrack(i) }
         items += "💡  Bereich markieren: lange drücken und ziehen" to {}
         AlertDialog.Builder(this).setTitle("Spur ${i + 1} bei ${time(at)}")
             .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }

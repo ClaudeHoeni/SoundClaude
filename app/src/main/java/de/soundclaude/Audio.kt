@@ -32,7 +32,7 @@ object Live { @Volatile var metronome = false }
 
 /** silent: Spuren nicht abspielen (nur Vorzähler/Metronom), z. B. bei reiner Mikrofon-Aufnahme. */
 class Player(private val song: Song, private val dir: File, private val skip: Int = -1, private val countIn: Long = 0,
-             private val silent: Boolean = false) {
+             private val silent: Boolean = false, private val only: Int = ALL) {
     @Volatile var pos = 0L
         private set
     @Volatile private var lag = 0L // Frames, die im Puffer liegen und noch nicht zu hören sind
@@ -45,7 +45,7 @@ class Player(private val song: Song, private val dir: File, private val skip: In
     fun start(from: Long, loop: Boolean = false, onEnd: () -> Unit) {
         pos = from
         th = thread {
-            val mixer = Mixer(song, dir, skip, countIn, only = if (silent) NONE else ALL, live = true)
+            val mixer = Mixer(song, dir, skip, countIn, only = if (silent) NONE else only, live = true)
             val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
             val bytes = max(min, 16384)
             lag = bytes / 4L

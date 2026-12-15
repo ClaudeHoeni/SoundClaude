@@ -124,17 +124,26 @@ function refresh() {
   const timeEl = h('div', { class: 'hint', style: 'text-align:center' });
   const tracks = h('div');
   ui = { seek, timeEl, waves: [] };
-  song.tracks.forEach((t, i) => { if (t.kind !== 'EMPTY' || recTrack === i) tracks.append(card(i, t)); });
+  const lastUsed = song.tracks.findLastIndex(t => t.kind !== 'EMPTY');
+  const fillMenu = target => h('div', { class: 'menu', hidden: true },
+      btn('🎤  Mit Mikrofon aufnehmen', 'red', () => record(target)),
+      btn('📂  Datei importieren (Audio oder Video)', '', () => pickImport(target)),
+      btn('🥁  Schlagzeug programmieren', 'main', () => newPattern(target, 'DRUMS', 'Rock')),
+      btn('🎹  Melodie programmieren', 'main', () => newPattern(target, 'MELODY', 'Kleine Melodie')),
+      btn('🎵  Melodie summen (wird zu Tönen im Raster)', 'red', () => hum(target)),
+      btn('🎸  Begleitung erzeugen (Akkorde + Bass)', 'main', accompanimentDialog));
+  song.tracks.forEach((t, i) => {
+    if (t.kind !== 'EMPTY' || recTrack === i) return tracks.append(card(i, t));
+    if (i > lastUsed) return; // leere Lücke zwischen belegten Spuren: als Platzhalter zeigen
+    const m = fillMenu(i);
+    tracks.append(h('div', { class: 'card' }, h('div', { class: 'thead' }, h('b', {}, `${i + 1}. leere Spur`),
+      h('span', { style: 'margin-left:auto;display:flex;gap:6px' }, h('button', { class: 'mini', onclick: () => { m.hidden = !m.hidden; } }, '＋ Füllen ▾'),
+        h('button', { class: 'mini', onclick: () => deleteTrack(i) }, '🗑'))), m));
+  });
   if (song.tracks.some(t => t.kind !== 'EMPTY')) tracks.append(ruler());
   const free = song.tracks.findIndex((t, i) => t.kind === 'EMPTY' && i !== recTrack), nFree = song.tracks.filter((t, i) => t.kind === 'EMPTY' && i !== recTrack).length;
   if (free >= 0) {
-    const menu = h('div', { class: 'menu', hidden: true },
-      btn('🎤  Mit Mikrofon aufnehmen', 'red', () => record(free)),
-      btn('📂  Datei importieren (Audio oder Video)', '', () => pickImport(free)),
-      btn('🥁  Schlagzeug programmieren', 'main', () => newPattern(free, 'DRUMS', 'Rock')),
-      btn('🎹  Melodie programmieren', 'main', () => newPattern(free, 'MELODY', 'Kleine Melodie')),
-      btn('🎵  Melodie summen (wird zu Tönen im Raster)', 'red', () => hum(free)),
-      btn('🎸  Begleitung erzeugen (Akkorde + Bass)', 'main', accompanimentDialog));
+    const menu = fillMenu(free);
     const nb = btn(`＋  Neue Spur  (${nFree} frei)  ▾`, 'main', () => { menu.hidden = !menu.hidden; });
     dropSound(nb, () => seekPos, -1);
     tracks.append(nb, menu);
@@ -199,7 +208,9 @@ function card(i, t) {
       h('button', { class: 'mini fold', title: t.collapsed ? 'Aufklappen' : 'Einklappen', onclick: () => change(() => { t.collapsed = !t.collapsed; }) }, t.collapsed ? '▸' : '▾'),
       h('b', { title: 'Antippen zum Beschriften', onclick: () => labelTrack(i) }, `${i + 1}. ${t.name} ✎`),
       h('span', { class: 'hint' }, ` ${info}${fx}${t.mute ? ' · stumm' : ''}`),
-      t.collapsed ? h('button', { class: 'mini', style: 'margin-left:auto', onclick: () => change(() => { t.mute = !t.mute; }) }, t.mute ? '🔈 Ton an' : '🔇 Stumm') : ''));
+      h('span', { style: 'margin-left:auto;display:flex;gap:6px' },
+        t.kind !== 'EMPTY' ? h('button', { class: 'mini', title: 'Nur diese Spur ab der roten Linie abspielen', onclick: () => playSolo(i) }, soloTrack === i ? '■ Stopp' : '▶ Solo') : '',
+        t.collapsed ? h('button', { class: 'mini', onclick: () => change(() => { t.mute = !t.mute; }) }, t.mute ? '🔈 Ton an' : '🔇 Stumm') : '')));
   if (t.note) c.append(h('div', { class: 'tnote' }, t.note));
   if (t.collapsed && recTrack !== i) return c;
   if (t.kind !== 'EMPTY') c.append(wave(i, t));
@@ -430,6 +441,8 @@ function openMenu(i, at, x, y) {
     [t.mute ? '🔈  Ton an' : '🔇  Spur stumm', () => change(() => { t.mute = !t.mute; })],
     ...(t.kind === 'AUDIO' ? [['🤖  KI-Trennung dieser Spur', () => separateTrack(i)]] : []),
     ['✎  Spur bearbeiten …', () => editDialog(i)],
+    ['＋  Leere Spur darüber einfügen', () => insertTrack(i)],
+    ['🗑  Spur löschen (rest rückt nach oben)', () => deleteTrack(i)],
   ];
   const m = h('div', { class: 'ctx' }, items.map(([text, fn]) => fn ? h('button', { onclick: () => { closeMenu(); fn(); } }, text) : h('div', { class: 'ctxhead' }, text)));
   document.body.append(m);
@@ -780,6 +793,25 @@ function tick() {
   raf = requestAnimationFrame(tick);
 }
 
+let soloTrack = -1;
+/** Nur Spur i ab der roten Linie hören (auch wenn sie stumm ist); nochmal = Stopp. */
+function playSolo(i) {
+  const was = soloTrack; if (busy()) stopAll(); if (was === i) return refresh();
+  if (seekPos >= songLength) seekPos = 0;
+  player = startPlayer({ only: i }, seekPos, false, () => { stopAll(); refresh(); });
+  soloTrack = i; refresh(); tick();
+}
+
+/** Spur i entfernen, die folgenden rücken nach oben; unten kommt eine leere dazu. */
+function deleteTrack(i) { stopAll(); change(() => { song.tracks.splice(i, 1); song.tracks.push(E.newTrack('Spur')); renumber(); }); }
+/** Leere Spur an Stelle i einfügen (nur wenn die letzte frei ist), die folgenden rücken nach unten. */
+function insertTrack(i) {
+  if (song.tracks[song.tracks.length - 1].kind !== 'EMPTY') return alert('Die letzte Spur ist belegt – erst eine Spur löschen.');
+  stopAll(); change(() => { song.tracks.pop(); song.tracks.splice(i, 0, E.newTrack('Spur')); renumber(); });
+}
+/** Leere Spuren mit Standardnamen nach ihrer Lage benennen. */
+function renumber() { song.tracks.forEach((t, k) => { if (t.kind === 'EMPTY' && /^Spur( \d+)?$/.test(t.name)) t.name = `Spur ${k + 1}`; }); }
+
 function play() {
   if (busy()) return;
   if (seekPos >= songLength) seekPos = 0;
@@ -810,6 +842,7 @@ async function startRecording(i) {
 }
 
 function stopAll() {
+  soloTrack = -1;
   cancelAnimationFrame(raf);
   player?.stop(); player = null;
   if (rec) {
@@ -1046,6 +1079,8 @@ function editDialog(i) {
       else { t.startBar = +startBar.value; t.bars = +bars.value; }
     })],
     ['Spur leeren', 'red', () => change(() => E.clearTrack(t))],
+    ['🗑 Spur löschen', 'red', () => deleteTrack(i)],
+    ['＋ Leere Spur darüber', '', () => insertTrack(i)],
     ['Abbrechen', '', null]]);
 }
 

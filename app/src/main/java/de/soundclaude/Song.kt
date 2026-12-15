@@ -68,7 +68,7 @@ class Track(var name: String) {
 class Song(var name: String) {
     var bpm = 100
     var rev = 0L // Zeitpunkt der letzten Änderung (ms), für den Abgleich
-    val tracks = List(TRACKS) { Track("Spur ${it + 1}") }
+    val tracks = MutableList(TRACKS) { Track("Spur ${it + 1}") }
 
     fun stepFrames() = RATE * 60.0 / bpm / 4
 
