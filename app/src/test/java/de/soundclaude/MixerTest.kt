@@ -289,4 +289,16 @@ class MixerTest {
         assertEquals(0f, o[2 * 1000], 1e-3f); assertEquals(0.25f, o[2 * 1500], 1e-3f); assertEquals(0.5f, o[2 * 2500], 1e-3f)
         assertEquals(4, Song.fromJson(s.toJson()).tracks[0].gains[0].size)
     }
+
+    @Test fun echoOnlyInRange() {
+        val s = Song("e").apply { bpm = 100 }
+        val d = (3 * s.stepFrames()).toInt()
+        File(dir, "klick.pcm").outputStream().use { o -> for (k in 0 until 4 * RATE) { val v = if (k in RATE until RATE + 100) 16384 else 0; o.write(v and 0xFF); o.write(v shr 8 and 0xFF) } }
+        s.tracks[0].apply { kind = Kind.AUDIO; file = "klick.pcm"; vol = 1f; echoes += doubleArrayOf(RATE - 1000.0, RATE + 2000.0, 0.5) }
+        val n = RATE + 50 + 2 * d + 10; val out = FloatArray(2 * n)
+        Mixer(s, dir).use { m -> var p = 0; while (p < n) { val c = minOf(4096, n - p); val b = FloatArray(2 * c); m.render(p.toLong(), b, c); System.arraycopy(b, 0, out, 2 * p, 2 * c); p += c } }
+        assertEquals(0.25f, out[2 * (RATE + 50 + d)], 0.01f)
+        assertEquals(0.1125f, out[2 * (RATE + 50 + 2 * d)], 0.01f)
+        assertEquals(1, Song.fromJson(s.toJson()).tracks[0].echoes.size)
+    }
 }

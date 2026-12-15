@@ -375,6 +375,7 @@ class MainActivity : Activity() {
     /** Was in eine leere Spur kommt: Aufnahme, Import, Raster, Bibliothek, Summen, Begleitung. */
     private fun fillMenu(anchor: View, free: Int) = PopupMenu(this, anchor).apply {
         menu.add(0, 0, 0, "🎤  Mit Mikrofon aufnehmen")
+        menu.add(0, 7, 0, "📻  Radio aufnehmen (laut.fm)")
         menu.add(0, 1, 1, "📂  Datei importieren (Audio oder Video)")
         menu.add(0, 2, 2, "🥁  Schlagzeug programmieren")
         menu.add(0, 3, 3, "🎹  Melodie programmieren")
@@ -385,7 +386,7 @@ class MainActivity : Activity() {
             when (it.itemId) {
                 0 -> record(free); 1 -> pickImport(free)
                 2 -> newPattern(free, Kind.DRUMS, "Rock"); 3 -> newPattern(free, Kind.MELODY, "Kleine Melodie")
-                5 -> hum(free); 6 -> accompanimentDialog()
+                5 -> hum(free); 6 -> accompanimentDialog(); 7 -> radioDialog(free)
                 else -> libraryDialog(free)
             }
             true
@@ -790,10 +791,17 @@ class MainActivity : Activity() {
         items += "🔊  Lauter (+3 dB)" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 1.4125) } }
         items += "🔉  Leiser (−3 dB)" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 0.7079) } }
         items += "🎚  Bereich bearbeiten (Lautstärke, Höhen, Tiefen) …" to { rangeDialog(i, a, b) }
+        items += "🔁  Echo nur in diesem Bereich …" to {
+            val lv = doubleArrayOf(0.3, 0.5, 0.8)
+            AlertDialog.Builder(this).setTitle("🔁 Echo im Bereich").setItems(arrayOf("leicht (30 %)", "mittel (50 %)", "stark (80 %)")) { _, w ->
+                change { tr.echoes += doubleArrayOf(a.toDouble(), b.toDouble(), lv[w]) } }.show().lined()
+        }
+        items += "✂  Als Schnipsel speichern (Bibliothek → Eigene) …" to { saveSnippet(i, a, b) }
         items += "↗  Einblenden im Bereich" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 0.0, 1.0) } }
         items += "↘  Ausblenden im Bereich" to { change { tr.gains += doubleArrayOf(a.toDouble(), b.toDouble(), 1.0, 0.0) } }
         val inside = { r: DoubleArray -> r[1] > a && r[0] < b }
-        if (tr.gains.any(inside) || tr.eqs.any(inside)) items += "↺  Bearbeitungen im Bereich entfernen" to { change { tr.gains.removeAll(inside); tr.eqs.removeAll(inside) } }
+        if (tr.gains.any(inside) || tr.eqs.any(inside) || tr.echoes.any(inside))
+            items += "↺  Bearbeitungen im Bereich entfernen" to { change { tr.gains.removeAll(inside); tr.eqs.removeAll(inside); tr.echoes.removeAll(inside) } }
         AlertDialog.Builder(this).setTitle("Bereich ${t(a)} – ${t(b)} in Spur ${i + 1}")
             .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
             .setNegativeButton("Abbrechen", null)
@@ -824,6 +832,140 @@ class MainActivity : Activity() {
                 Mixer(s, dir, only = i).use { it.render(a, out, n) }
                 playOnce(FloatArray(n) { (out[2 * it] + out[2 * it + 1]) / 2 })
             }
+        }
+    }
+
+    /** Bereich so, wie er klingt, als WAV in die Bibliothek (Eigene/Schnipsel …) – danach überall einfügbar. */
+    private fun saveSnippet(i: Int, a: Long, b: Long) {
+        val lib = library() ?: return
+        val input = EditText(this).apply { setText("Refrain"); selectAll() }
+        AlertDialog.Builder(this).setTitle("Name des Schnipsels").setView(input).setPositiveButton("Speichern") { _, _ ->
+            val name = input.text.toString().replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().ifEmpty { "Schnipsel" }
+            val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
+            toast("Speichert …")
+            thread {
+                try {
+                    val n = (b - a).toInt(); val out = FloatArray(2 * n)
+                    Mixer(s, dir, only = i).use { it.render(a, out, n) }
+                    val tmp = File(cacheDir, "schnipsel.wav")
+                    tmp.outputStream().buffered().use { o -> o.write(wavHeader(n.toLong(), 1)); for (k in 0 until n) { val v = toPcm16((out[2 * k] + out[2 * k + 1]) / 2).toInt(); o.write(v and 0xFF); o.write(v shr 8 and 0xFF) } }
+                    lib.upload("Eigene/Schnipsel $name.wav", tmp); tmp.delete()
+                    toast("Schnipsel „$name“ gespeichert ✓ – lange drücken → „Schnipsel hier einfügen“")
+                } catch (e: Exception) { toast("Speichern fehlgeschlagen: ${e.message}") }
+            }
+        }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Gespeicherte Schnipsel zur Auswahl; der gewählte kommt an die rote Linie (in Aufnahme-Spuren als Clip). */
+    private fun snippetDialog(i: Int) {
+        val lib = library() ?: return
+        thread {
+            val list = runCatching { lib.list().filter { it.startsWith("Eigene/Schnipsel ") } }.getOrElse { toast("Bibliothek nicht erreichbar"); return@thread }
+            runOnUiThread {
+                if (list.isEmpty()) { toast("Noch keine Schnipsel – Bereich markieren → „Als Schnipsel speichern“"); return@runOnUiThread }
+                AlertDialog.Builder(this).setTitle("✂ Schnipsel einfügen")
+                    .setItems(list.map { it.removePrefix("Eigene/Schnipsel ").substringBeforeLast('.') }.toTypedArray()) { _, w -> insertFromLibrary(lib, i, list[w]) }
+                    .setNegativeButton("Abbrechen", null).show().lined()
+            }
+        }
+    }
+
+    // --- Radio (laut.fm): Sender suchen, anhören, aufnehmen ---
+    private val laut = "https://api.laut.fm"
+    private var radioPlayer: android.media.MediaPlayer? = null
+    private fun stopRadio() { radioPlayer?.release(); radioPlayer = null }
+
+    private fun getJson(url: String): String = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).run {
+        connectTimeout = 10_000; readTimeout = 15_000
+        try { inputStream.bufferedReader().readText() } finally { disconnect() }
+    }
+
+    private fun radioDialog(i: Int) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        val q = EditText(this).apply { hint = "Sender oder Musikrichtung suchen …"; setSingleLine(); imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var dlg: AlertDialog
+        fun search(term: String) {
+            list.removeAllViews(); list.addView(hint("sucht …"))
+            thread {
+                val st = runCatching {
+                    val r = org.json.JSONObject(getJson("$laut/search/stations?query=${java.net.URLEncoder.encode(term, "UTF-8")}&limit=30"))
+                    val res = r.optJSONArray("results") ?: org.json.JSONArray()
+                    (0 until res.length()).flatMap { k -> res.getJSONObject(k).optJSONArray("items")?.let { it2 -> (0 until it2.length()).mapNotNull { it2.getJSONObject(it).optJSONObject("station") } } ?: emptyList() }
+                }.getOrElse { runOnUiThread { list.removeAllViews(); list.addView(hint("laut.fm nicht erreichbar: ${it.message}")) }; return@thread }
+                runOnUiThread {
+                    list.removeAllViews()
+                    if (st.isEmpty()) list.addView(hint("Nichts gefunden."))
+                    for (s in st) {
+                        val url = s.optString("stream_url"); val name = s.optString("display_name")
+                        val g = s.optJSONArray("genres")?.let { a -> (0 until a.length()).joinToString(", ") { a.getString(it) } } ?: ""
+                        lateinit var play: Button
+                        play = small("▶", C.SLATE) {
+                            if (radioPlayer != null && play.text == "■") { stopRadio(); play.text = "▶"; return@small }
+                            stopRadio(); play.text = "…"
+                            radioPlayer = android.media.MediaPlayer().apply {
+                                setDataSource(url); setOnPreparedListener { it.start(); play.text = "■" }
+                                setOnErrorListener { _, _, _ -> play.text = "▶"; toast("Sender spielt nicht"); true }; prepareAsync()
+                            }
+                        }
+                        list.addView(LinearLayout(this).apply {
+                            gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6))
+                            addView(TextView(context).apply { text = "$name\n$g"; setTextColor(C.TEXT); textSize = 14f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                            addView(play); addView(small("● Auf", C.RED) { stopRadio(); dlg.dismiss(); radioRecord(i, s.optString("name"), name, url) })
+                        })
+                    }
+                }
+            }
+        }
+        q.setOnEditorActionListener { _, _, _ -> search(q.text.toString().ifBlank { "hits" }); true }
+        box.addView(q)
+        box.addView(HorizontalScrollView(this).apply {
+            addView(LinearLayout(context).apply {
+                for (g in listOf("Hits", "Pop", "Rock", "80er", "Dance", "Schlager", "Chill", "Jazz", "Klassik", "Hip-Hop")) addView(small(g, C.SLATE) { q.setText(g); search(g) })
+            })
+        })
+        box.addView(list)
+        box.addView(hint("Aufnahmen nur für dich privat verwenden – nicht veröffentlichen oder per Anhör-Link weitergeben."))
+        dlg = AlertDialog.Builder(this).setTitle("📻 Radio aufnehmen (laut.fm)").setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton("Schließen", null).setOnDismissListener { stopRadio() }.show()
+        search("hits")
+    }
+
+    /** Stream mitschneiden (MP3-Bytes in eine Datei), beim Stopp dekodieren und als Aufnahme-Spur an die rote Linie setzen. */
+    private fun radioRecord(i: Int, id: String, station: String, url: String) {
+        val at = seekPos; val file = File(cacheDir, "radio.mp3"); var stop = false; var bytes = 0L; val t0 = System.currentTimeMillis()
+        var title = station
+        val info = TextView(this).apply { text = "verbindet …"; setTextColor(C.TEXT); setPadding(dp(20), dp(12), dp(20), dp(4)) }
+        val dlg = AlertDialog.Builder(this).setTitle("● Radio-Aufnahme: $station").setView(info).setCancelable(false)
+            .setPositiveButton("■ Stopp") { _, _ -> stop = true }.show()
+        thread { runCatching { org.json.JSONObject(getJson("$laut/station/$id/current_song")).let { s ->
+            val artist = s.optJSONObject("artist")?.optString("name").orEmpty(); title = (if (artist.isNotEmpty()) "$artist – " else "") + s.optString("title", station) } } }
+        val tick = object : Runnable { override fun run() {
+            if (stop || !dlg.isShowing) return
+            info.text = "$title\n${time((System.currentTimeMillis() - t0) * RATE / 1000)} · %.1f MB\n(mit „Stopp“ beenden)".format(Locale.GERMANY, bytes / 1e6)
+            ui.postDelayed(this, 500) } }
+        ui.post(tick)
+        thread {
+            try {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 10_000; c.readTimeout = 20_000
+                c.inputStream.use { input -> file.outputStream().use { out ->
+                    val buf = ByteArray(16384)
+                    while (!stop && bytes < 120_000_000) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); bytes += n } // max. ca. 2 Stunden
+                } }
+                c.disconnect()
+            } catch (e: Exception) { if (!stop) { runOnUiThread { dlg.dismiss() }; toast("Radio-Aufnahme abgebrochen: ${e.message}"); return@thread } }
+            runOnUiThread { dlg.dismiss() }
+            if (bytes < 20_000) { toast("Zu kurz aufgenommen"); return@thread }
+            toast("Wandelt um …")
+            try {
+                val (l, r) = decodeStereo(this, Uri.fromFile(file)); file.delete()
+                val pcm = half(l, r, 1); val name = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, name), pcm)
+                runOnUiThread {
+                    change { song.tracks[i].apply { clear(); kind = Kind.AUDIO; this.file = name; start = at; this.name = title.take(60) } }
+                    toast("Radio-Aufnahme da ✓ – Bereiche markieren, schneiden oder als Schnipsel speichern")
+                }
+            } catch (e: Exception) { toast("Umwandeln fehlgeschlagen: ${e.message}") }
         }
     }
 
@@ -1272,6 +1414,7 @@ class MainActivity : Activity() {
                 else change { song.tracks[free].apply { clear(); kind = Kind.AUDIO; file = n; start = at; name = "Kopie" } }
             }
         } }
+        items += "✂  Schnipsel $where einfügen …" to { if (free == null) toast("Alle 12 Spuren sind belegt") else { seekPos = at; snippetDialog(free) } }
         items += "📚  Aus der Bibliothek $where einfügen …" to { if (free == null) toast("Alle 12 Spuren sind belegt") else { seekPos = at; libraryDialog(free) } }
         items += "▶  Ab hier abspielen" to { stopAll(); seekPos = at; play() }
         items += "📍  Rote Linie hierher" to { seekPos = at; showTime(); moveHead() }

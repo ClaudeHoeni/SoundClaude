@@ -92,6 +92,7 @@ class Mixer(private val song: Song, private val dir: File, skip: Int = -1, priva
                 }
             }
             t.eqs.forEachIndexed { n, q -> eq(i, n, q, pos, frames) } // Höhen/Tiefen im Bereich
+            t.echoes.forEachIndexed { n, q -> rangeEcho(i, n, q, pos, frames) } // Echo nur im Bereich
             if (t.fadeIn > 0 || t.fadeOut > 0) fade(i, t, pos, frames)
             if (t.echo > 0f || t.hall > 0f) fx[i].value.process(t, tmp, frames)
             val l = t.vol * min(1f, 1 - t.pan)
@@ -122,6 +123,22 @@ class Mixer(private val song: Song, private val dir: File, skip: Int = -1, priva
             }
         }
         s.at = to; eqState["$i|$n"] = s
+    }
+
+    private class EchoState(d: Int) { var at = -1L; val buf = FloatArray(2 * d); var p = 0 }
+    private val echoState = HashMap<String, EchoState>()
+
+    /** Echo nur für [a, b, Stärke]: Bereich wiederholt sich (3 Sechzehntel, Rückkopplung 0,45) und klingt danach aus (wie engine.js). */
+    private fun rangeEcho(i: Int, n: Int, q: DoubleArray, pos: Long, frames: Int) {
+        val d = max(2, (3 * song.stepFrames()).toInt()); val a0 = q[0].toLong(); val b0 = q[1].toLong(); val amt = q[2].toFloat()
+        val from = max(pos, a0); val to = min(pos + frames, b0 + 14L * d); if (from >= to) return
+        var s = echoState["$i|$n"]; if (s == null || s.at != from) s = EchoState(d)
+        for (x in from until to) {
+            val inside = if (x < b0) minOf(1f, (x - a0) / 441f, (b0 - x) / 441f) else 0f // weicher Rand
+            for (c in 0..1) { val k = (2 * (x - pos)).toInt() + c; val e = s.buf[s.p + c]; s.buf[s.p + c] = tmp[k] * inside + e * 0.45f; tmp[k] += e * amt }
+            s.p = (s.p + 2) % s.buf.size
+        }
+        s.at = to; echoState["$i|$n"] = s
     }
 
     private fun fade(i: Int, t: Track, pos: Long, frames: Int) {

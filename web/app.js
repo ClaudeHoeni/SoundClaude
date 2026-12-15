@@ -11,7 +11,7 @@ const setPref = (k, v) => { try { LS.setItem('sc.' + k, JSON.stringify(v)); } ca
 
 let cloud = null, songId = null, song = null, baseRev = 0, uploaded = new Set();
 let undo = [], redo = [], seekPos = 0, songLength = 0;
-let player = null, rec = null, recTrack = -1, recFrom = 0, recCount = 0, humTrack = -1;
+let player = null, rec = null, recTrack = -1, recFrom = 0, recCount = 0, humTrack = -1, recTab = false;
 const peaks = new Map(); // Schlüssel aus Spurzustand -> Float32Array
 let metronome = pref('metronome', false);
 let lib = null, libList = [];
@@ -127,6 +127,7 @@ function refresh() {
   const lastUsed = song.tracks.findLastIndex(t => t.kind !== 'EMPTY');
   const fillMenu = target => h('div', { class: 'menu', hidden: true },
       btn('🎤  Mit Mikrofon aufnehmen', 'red', () => record(target)),
+      btn('📻  Radio aufnehmen (laut.fm)', 'red', () => radioDialog(target)),
       btn('📂  Datei importieren (Audio oder Video)', '', () => pickImport(target)),
       btn('🥁  Schlagzeug programmieren', 'main', () => newPattern(target, 'DRUMS', 'Rock')),
       btn('🎹  Melodie programmieren', 'main', () => newPattern(target, 'MELODY', 'Kleine Melodie')),
@@ -387,14 +388,84 @@ function selOps(i) {
     ['🔊  Lauter (+3 dB)', () => gain(1.4125)],
     ['🔉  Leiser (−3 dB)', () => gain(0.7079)],
     ['🎚  Bereich bearbeiten (Lautstärke, Höhen, Tiefen) …', () => rangeDialog(i, s)],
+    ['🔁  Echo nur in diesem Bereich …', () => { const d = dialog('🔁 Echo im Bereich', h('div', { class: 'menu' }, [['leicht', 0.3], ['mittel', 0.5], ['stark', 0.8]].map(([n, v]) =>
+      btn(`${n} (${Math.round(v * 100)} %)`, '', () => { d.close(); change(() => (t.echoes ||= []).push([s.a, s.b, v])); }))), [['Abbrechen', '', null]]); }],
+    ['✂  Als Schnipsel speichern (Bibliothek → Eigene) …', () => saveSnippet(i, s)],
     ['↗  Einblenden im Bereich', () => change(() => t.gains.push([s.a, s.b, 0, 1]))],
     ['↘  Ausblenden im Bereich', () => change(() => t.gains.push([s.a, s.b, 1, 0]))],
-    ...(hasEdits(t, s) ? [['↺  Bearbeitungen im Bereich entfernen', () => change(() => { const keep = r => r[1] <= s.a || r[0] >= s.b; t.gains = t.gains.filter(keep); t.eqs = (t.eqs || []).filter(keep); })]] : []),
+    ...(hasEdits(t, s) ? [['↺  Bearbeitungen im Bereich entfernen', () => change(() => { const keep = r => r[1] <= s.a || r[0] >= s.b; t.gains = t.gains.filter(keep); t.eqs = (t.eqs || []).filter(keep); t.echoes = (t.echoes || []).filter(keep); })]] : []),
     ['✕  Auswahl aufheben', () => { selection = null; redrawWaves(); }],
   ];
 }
 
-const hasEdits = (t, s) => [...(t.gains || []), ...(t.eqs || [])].some(r => r[1] > s.a && r[0] < s.b);
+const hasEdits = (t, s) => [...(t.gains || []), ...(t.eqs || []), ...(t.echoes || [])].some(r => r[1] > s.a && r[0] < s.b);
+
+// ---------- Radio (laut.fm) ----------
+const LAUT = 'https://api.laut.fm';
+/** Sender suchen, anhören und aufnehmen. Die Aufnahme landet als Aufnahme-Spur an der roten Linie – dann schneiden, Schnipsel speichern. */
+function radioDialog(i) {
+  const list = h('div', { class: 'menu', style: 'max-height:50vh;overflow:auto' }), audio = new Audio();
+  const q = h('input', { type: 'search', placeholder: 'Sender oder Musikrichtung suchen …', style: 'width:100%' });
+  const search = async term => {
+    list.replaceChildren(h('p', { class: 'hint' }, 'sucht …'));
+    try {
+      const r = await (await fetch(`${LAUT}/search/stations?query=${encodeURIComponent(term)}&limit=30`)).json();
+      const st = (r.results || []).flatMap(x => x.items || []).map(x => x.station).filter(Boolean);
+      list.replaceChildren(...(st.length ? st.map(s => h('div', { class: 'row', style: 'align-items:center' },
+        h('span', { style: 'flex:1' }, h('b', {}, s.display_name), h('br'), h('span', { class: 'hint' }, (s.genres || []).join(', ') + (s.format ? ' – ' + s.format : ''))),
+        btn('▶', '', e => { if (audio.src === s.stream_url && !audio.paused) { audio.pause(); e.target.textContent = '▶'; } else { audio.src = s.stream_url; audio.play(); list.querySelectorAll('button.pl').forEach(b => { b.textContent = '▶'; }); e.target.textContent = '■'; } }),
+        btn('● Aufnehmen', 'red', () => { audio.pause(); d.close(); radioRecord(i, s); }))) : [h('p', { class: 'hint' }, 'Nichts gefunden.')]));
+      list.querySelectorAll('.row button:first-of-type').forEach(b => b.classList.add('pl'));
+    } catch (e) { list.replaceChildren(h('p', { class: 'hint' }, 'laut.fm nicht erreichbar: ' + e.message)); }
+  };
+  q.onkeydown = e => { if (e.key === 'Enter') search(q.value || 'hits'); };
+  const genres = h('div', { class: 'row', style: 'flex-wrap:wrap' }, ['Hits', 'Pop', 'Rock', '80er', 'Dance', 'Schlager', 'Chill', 'Jazz', 'Klassik', 'Hip-Hop'].map(g => btn(g, '', () => { q.value = g; search(g); })));
+  const d = dialog('📻 Radio aufnehmen (laut.fm)', h('div', {}, q, genres, list,
+    h('p', { class: 'hint' }, 'Aufnahmen nur für dich privat verwenden – nicht veröffentlichen oder per Anhör-Link weitergeben.')), [['Schließen', '', null]]);
+  d.addEventListener('close', () => audio.pause());
+  search('hits');
+}
+
+/** Stream mitschneiden (Bytes sammeln), beim Stopp dekodieren und als Aufnahme-Spur einsetzen. */
+async function radioRecord(i, st) {
+  const ctl = new AbortController(), parts = [], at = seekPos, t0 = Date.now(), listen = new Audio(st.stream_url);
+  let bytes = 0, title = st.display_name, stopped = false;
+  const info = h('p', {}, 'verbindet …'), d = dialog('● Radio-Aufnahme: ' + st.display_name, info, [['■ Stopp', 'red', null]]);
+  d.addEventListener('close', () => { stopped = true; ctl.abort(); listen.pause(); });
+  listen.play().catch(() => {});
+  fetch(`${LAUT}/station/${st.name}/current_song`).then(r => r.json()).then(s => { if (s?.title) title = `${s.artist?.name ? s.artist.name + ' – ' : ''}${s.title}`; }).catch(() => {});
+  const timer = setInterval(() => { info.textContent = `${title} · ${fmtS((Date.now() - t0) / 1000)} · ${(bytes / 1e6).toFixed(1)} MB (mit „Stopp“ beenden)`; }, 500);
+  try {
+    const r = await fetch(st.stream_url, { signal: ctl.signal }), rd = r.body.getReader();
+    for (;;) { const x = await rd.read(); if (x.done) break; parts.push(x.value); bytes += x.value.length; if (bytes > 120e6) { d.close(); break; } } // max. ca. 2 Stunden
+  } catch (e) { if (!stopped) { clearInterval(timer); return alert('Radio-Aufnahme abgebrochen: ' + e.message); } }
+  clearInterval(timer);
+  if (bytes < 20000) return alert('Zu kurz aufgenommen.');
+  status('wandelt Radio-Aufnahme um …');
+  try {
+    const buf = new Uint8Array(bytes); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+    const ab = await ctx.decodeAudioData(buf.buffer), l = E.toInt16(ab.getChannelData(0)), r = ab.numberOfChannels > 1 ? E.toInt16(ab.getChannelData(1)) : l;
+    const pcm = E.half(l, r, 1), file = `a${Date.now()}.pcm`; cloud.pcm.set(file, pcm); status('');
+    change(() => Object.assign(song.tracks[i], E.newTrack(title.slice(0, 60)), { kind: 'AUDIO', file, start: at }));
+    status('Radio-Aufnahme da ✓ – jetzt Bereiche markieren, schneiden oder als Schnipsel speichern');
+  } catch (e) { status(''); alert('Umwandeln fehlgeschlagen: ' + e.message); }
+}
+
+/** Bereich so, wie er klingt, als WAV in die Bibliothek (Eigene/Schnipsel …) – danach überall einfügbar. */
+async function saveSnippet(i, s) {
+  const name = prompt('Name des Schnipsels:', 'Refrain'); if (!name) return;
+  const mono = E.copyRange(song, cloud.pcm, i, s.a, s.b, true), st = new Float32Array(mono.length * 2);
+  for (let k = 0; k < mono.length; k++) st[2 * k] = st[2 * k + 1] = mono[k] / 32768;
+  const file = 'Eigene/Schnipsel ' + name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() + '.wav';
+  try { status('speichert Schnipsel …'); await lib.put(file, E.wav(st)); await loadLib(); status(`Schnipsel gespeichert ✓ – lange drücken/Rechtsklick → „Schnipsel hier einfügen“`); }
+  catch (e) { status(''); alert('Speichern fehlgeschlagen: ' + e.message); }
+}
+/** Liste der gespeicherten Schnipsel; gewählter kommt an die Stelle `at` (in Aufnahme-Spuren als Clip). */
+function snippetDialog(i, at) {
+  const list = libList.filter(x => x.cat === 'Eigene' && /^Schnipsel /.test(label(x.name)));
+  if (!list.length) return alert('Noch keine Schnipsel. Bereich markieren → „Als Schnipsel speichern“.');
+  const d = dialog('✂ Schnipsel einfügen', h('div', { class: 'menu' }, list.map(x => btn(label(x.name).replace(/^Schnipsel /, ''), '', () => { d.close(); insertSound(i, x.name, at); }))), [['Abbrechen', '', null]]);
+}
 
 /** Bereich gezielt bearbeiten: Lautstärke in dB, Tiefen und Höhen anheben/absenken. „▶ Probe“ spielt den Bereich solo. */
 function rangeDialog(i, s) {
@@ -459,6 +530,7 @@ function openMenu(i, at, x, y) {
     ['▶  Ab hier abspielen', () => { stopAll(); seekPos = at; play(); }],
     ['📍  Rote Linie hierher', () => { seekPos = at; showTime(); moveHead(); }],
     ...(lastSound ? [[`🎵  „${label(lastSound)}“ hier einfügen`, () => insertSound(i, lastSound, at)]] : []),
+    ['✂  Schnipsel hier einfügen …', () => snippetDialog(i, at)],
     ...(clip ? [[`📋  Einfügen hier (${fmtS(clip.length / RATE)})`, () => pasteClip(i, at)], [`📋  Einfügen an der roten Linie`, () => pasteClip(i, seekPos)]] : []),
     [t.mute ? '🔈  Ton an' : '🔇  Spur stumm', () => change(() => { t.mute = !t.mute; })],
     ...(t.kind === 'AUDIO' ? [['🤖  KI-Trennung dieser Spur', () => separateTrack(i)]] : []),
@@ -843,20 +915,33 @@ function play() {
 
 async function record(i) {
   if (busy()) return;
-  if (song.tracks[i].kind !== 'EMPTY') return ask(`Spur ${i + 1} wird durch die neue Aufnahme ersetzt (Rückgängig geht). Weiter?`, () => startRecording(i));
-  startRecording(i);
+  const go = () => { // Quelle wählen: Mikrofon oder Ton eines Browser-Tabs (z. B. Webradio)
+    const d = dialog('Was aufnehmen?', h('div', { class: 'menu' },
+      btn('🎤  Mikrofon', 'red', () => { d.close(); startRecording(i); }),
+      btn('📻  Ton eines Browser-Tabs (z. B. Webradio)', '', () => { d.close(); startRecording(i, 'tab'); })),
+      [['Abbrechen', '', null]]);
+  };
+  if (song.tracks[i].kind !== 'EMPTY') return ask(`Spur ${i + 1} wird durch die neue Aufnahme ersetzt (Rückgängig geht). Weiter?`, go);
+  go();
 }
 
-async function startRecording(i) {
+async function startRecording(i, source = 'mic') {
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-  catch { return alert('Kein Zugriff aufs Mikrofon. Bitte im Browser erlauben.'); }
+  if (source === 'tab') {
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch { return alert('Kein Tab freigegeben.'); }
+    if (!stream.getAudioTracks().length) { stream.getTracks().forEach(t => t.stop()); return alert('Kein Ton dabei: beim Freigeben den Tab wählen und „Tab-Audio teilen“ einschalten.'); }
+  } else {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch { return alert('Kein Zugriff aufs Mikrofon. Bitte im Browser erlauben.'); }
+  }
+  recTab = source === 'tab';
   // eigener Kontext in Geräte-Abtastrate (Firefox mischt keine Raten), später auf RATE umrechnen
   const rctx = new AudioContext(), srcNode = rctx.createMediaStreamSource(stream), proc = rctx.createScriptProcessor(4096, 1, 1), chunks = [];
   let n = 0;
   proc.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d)); n += d.length; };
   srcNode.connect(proc); proc.connect(rctx.destination);
-  recTrack = i; recFrom = seekPos; recCount = pref('countIn', true) ? Math.trunc(STEPS * E.stepFrames(song)) : 0;
+  recTrack = i; recFrom = seekPos; recCount = pref('countIn', true) && !recTab ? Math.trunc(STEPS * E.stepFrames(song)) : 0; // Tab-Ton: kein Vorzähler
   rec = { frames: () => n * RATE / rctx.sampleRate, finish: () => { proc.disconnect(); srcNode.disconnect(); stream.getTracks().forEach(t => t.stop()); rctx.close(); return { chunks, rate: rctx.sampleRate }; } };
   if (pref('playAlong', false) || recCount > 0 || metronome)
     player = startPlayer({ skip: i, countIn: recCount, only: pref('playAlong', false) ? E.ALL : E.NONE }, recFrom - recCount);
@@ -876,7 +961,7 @@ function stopAll() {
     if (pcm.length > recCount + RATE / 10) {
       const name = `a${Date.now()}.pcm`; cloud.pcm.set(name, pcm);
       change(() => Object.assign(song.tracks[i], { kind: 'AUDIO', file: name, start: recFrom, cutEnd: 0,
-        cutStart: Math.min(recCount + Math.trunc(pref('latency', 120) * RATE / 1000), pcm.length - 1) }));
+        cutStart: Math.min(recCount + (recTab ? 0 : Math.trunc(pref('latency', 120) * RATE / 1000)), pcm.length - 1) }));
       return;
     }
   }

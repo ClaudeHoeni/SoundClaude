@@ -5,7 +5,7 @@ export const DRUM_NAMES = ['Bassdrum', 'Snare', 'Hi-Hat zu', 'Hi-Hat auf', 'Klat
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], eqs: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], eqs: [], echoes: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -14,7 +14,7 @@ export function parseSong(text) {
   s.bpm = o.bpm || 100; s.rev = o.rev || 0;
   (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
     const t = Object.assign(s.tracks[i], j);
-    t.holes = j.holes || []; t.gains = j.gains || []; t.eqs = j.eqs || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
+    t.holes = j.holes || []; t.gains = j.gains || []; t.eqs = j.eqs || []; t.echoes = j.echoes || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
     const len = Math.min(MAX_PAT, Math.max(1, Math.ceil(Math.max(0, ...(j.steps || []).map(x => x.length)) / STEPS))) * STEPS; // mehrtaktige Muster
     t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(len, '.').slice(0, len));
     if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
@@ -241,6 +241,19 @@ export class Mixer {
     }
     s.at = to; this.eqState.set(key, s);
   }
+  /** Echo nur für [a, b, Stärke]: was im Bereich klingt, wiederholt sich (3 Sechzehntel, Rückkopplung 0,45) und klingt danach aus. */
+  rangeEcho(i, n, [a0, b0, amt], pos, tmp, frames) {
+    const D = Math.max(2, Math.floor(3 * stepFrames(this.song))), tail = 14 * D;
+    const from = Math.max(pos, a0), to = Math.min(pos + frames, b0 + tail); if (from >= to) return;
+    this.echoState ||= new Map(); const key = i + '|' + n; let s = this.echoState.get(key);
+    if (!s || s.at !== from) s = { buf: new Float32Array(2 * D), p: 0 }; // nach einem Sprung neu
+    for (let x = from; x < to; x++) {
+      const inside = x < b0 ? Math.min(1, (x - a0) / 441, (b0 - x) / 441) : 0; // weicher Rand
+      for (let c = 0; c < 2; c++) { const k = 2 * (x - pos) + c, d = s.buf[s.p + c]; s.buf[s.p + c] = tmp[k] * inside + d * 0.45; tmp[k] += d * amt; }
+      s.p = (s.p + 2) % s.buf.length;
+    }
+    s.at = to; this.echoState.set(key, s);
+  }
   span(i) {
     const t = this.song.tracks[i];
     if (t.kind !== 'AUDIO') return [this.patStart(t), this.patStart(t) + Math.floor(t.bars * STEPS * stepFrames(this.song))];
@@ -283,6 +296,7 @@ export class Mixer {
         for (let x = a; x < b; x++) { const g = g1 === undefined ? g0 : g0 + (g1 - g0) * (x - a0) / Math.max(1, b0 - a0); tmp[2 * (x - pos)] *= g; tmp[2 * (x - pos) + 1] *= g; }
       }
       (t.eqs || []).forEach((q, n) => this.eq(i, n, q, pos, tmp, frames)); // Höhen/Tiefen im Bereich
+      (t.echoes || []).forEach((q, n) => this.rangeEcho(i, n, q, pos, tmp, frames)); // Echo nur im Bereich
       if (t.fadeIn > 0 || t.fadeOut > 0) { const [s, e] = this.span(i);
         for (let k = 0; k < frames; k++) { const x = pos + k; let g = 1;
           if (t.fadeIn > 0 && x < s + t.fadeIn) g = Math.max(0, Math.min(1, (x - s) / t.fadeIn));
@@ -786,7 +800,7 @@ export function arrange(song, loopLen) {
     const t = out.tracks[i]; let role = roleOf(t);
     if (role === 'harmony' && !roles.has('lead') && !roles.has('texture')) role = 'lead'; // nur Melodien: eine davon führt
     const plays = s => s.roles.includes(role) || (s.name === 'Intro' && roles.size === 1); // einzige Rolle: immer
-    t.holes = []; t.gains = []; t.eqs = []; t.fadeIn = 0; t.fadeOut = 0;
+    t.holes = []; t.gains = []; t.eqs = []; t.echoes = []; t.fadeIn = 0; t.fadeOut = 0;
     if (t.kind === 'AUDIO' && t.clips?.length) { // Spur mit Clips: so lassen, nur hinter das Intro
       const d = F(4) - Math.min(t.start, ...t.clips.map(c => c.start)); t.start += d; t.clips.forEach(c => { c.start += d; }); continue;
     }
