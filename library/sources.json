@@ -311,6 +311,90 @@
           "cat": "Ambient",
           "label": "Windspiel",
           "max": 2
+        },
+        {
+          "dir": "Idiophones/Struck Idiophones/Xylophone",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Xylophon",
+          "max": 6
+        },
+        {
+          "dir": "Aerophones/Lip Aerophones/Didgeridoo",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Didgeridoo",
+          "max": 3
+        },
+        {
+          "dir": "Aerophones/Edge-blown Aerophones/Ocarina, Typical",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Okarina",
+          "max": 4
+        },
+        {
+          "dir": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Blockflöte",
+          "max": 5
+        },
+        {
+          "dir": "Chordophones/Zithers/Harpsichord, Flemish",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Cembalo",
+          "max": 5
+        },
+        {
+          "dir": "Chordophones/Zithers/Upright Piano, Yamaha",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Klavier (Upright)",
+          "max": 5
+        },
+        {
+          "dir": "Chordophones/Zithers/Dan Tranh",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Dan Tranh (Zither)",
+          "max": 5
+        },
+        {
+          "dir": "Idiophones/Struck Idiophones/Hand Chimes",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Handglocken",
+          "max": 4
+        },
+        {
+          "dir": "Idiophones/Struck Idiophones/Balafon",
+          "match": ".*\\.wav",
+          "cat": "Instruments",
+          "label": "Balafon",
+          "max": 4
+        },
+        {
+          "dir": "Idiophones/Struck Idiophones/Agogo Bells",
+          "match": ".*\\.wav",
+          "cat": "Drums & Percussion",
+          "label": "Agogo",
+          "max": 3
+        },
+        {
+          "dir": "Idiophones/Struck Idiophones/Gong 1",
+          "match": ".*\\.wav",
+          "cat": "Cinematic",
+          "label": "Gong",
+          "max": 3
+        },
+        {
+          "dir": "Idiophones/Struck Idiophones/Sleigh Bells",
+          "match": ".*\\.wav",
+          "cat": "Cinematic",
+          "label": "Schlittenglocken",
+          "max": 3
         }
       ]
     },
@@ -338,6 +422,103 @@
           "cat": "Electronic",
           "label": "Casio RZ-1 {1}",
           "max": 20
+        }
+      ]
+    },
+    {
+      "repo": "https://github.com/sonic-pi-net/sonic-pi",
+      "license": "CC0 1.0 – Sonic Pi Samples (github.com/sonic-pi-net/sonic-pi, etc/samples; Quellen: freesound.org CC0, Arovane, The Black Dog)",
+      "picks": [
+        {
+          "dir": "etc/samples",
+          "match": "loop_(?!amen|breakbeat)([a-z0-9_]+)\\.flac",
+          "cat": "Loops",
+          "label": "Sonic Pi Loop {1}",
+          "max": 20
+        },
+        {
+          "dir": "etc/samples",
+          "match": "arovane_beat_([a-e])\\.flac",
+          "cat": "Loops",
+          "label": "Arovane Beat {1}",
+          "max": 5
+        },
+        {
+          "dir": "etc/samples",
+          "match": "tbd_(fxbed_loop)\\.flac",
+          "cat": "Loops",
+          "label": "Black Dog {1}",
+          "max": 1
+        },
+        {
+          "dir": "etc/samples",
+          "match": "ambi_([a-z_]+)\\.flac",
+          "cat": "Ambient",
+          "label": "Sonic Pi Ambient {1}",
+          "max": 12
+        },
+        {
+          "dir": "etc/samples",
+          "match": "tbd_(pad_\\d|voctone)\\.flac",
+          "cat": "Ambient",
+          "label": "Black Dog {1}",
+          "max": 5
+        },
+        {
+          "dir": "etc/samples",
+          "match": "(?:drum|bd|sn|hat|ride)_([a-z0-9_]+)\\.flac",
+          "cat": "Drums & Percussion",
+          "label": "Sonic Pi Drum {1}",
+          "max": 80
+        },
+        {
+          "dir": "etc/samples",
+          "match": "(?:perc|tabla)_([a-z0-9_]+)\\.flac",
+          "cat": "Drums & Percussion",
+          "label": "Sonic Pi Perc {1}",
+          "max": 45
+        },
+        {
+          "dir": "etc/samples",
+          "match": "tbd_(perc_[a-z_0-9]+)\\.flac",
+          "cat": "Drums & Percussion",
+          "label": "Black Dog {1}",
+          "max": 4
+        },
+        {
+          "dir": "etc/samples",
+          "match": "(?:elec|glitch|mehackit)_([a-z0-9_]+)\\.flac",
+          "cat": "Electronic",
+          "label": "Sonic Pi Elektro {1}",
+          "max": 60
+        },
+        {
+          "dir": "etc/samples",
+          "match": "bass_([a-z_]+)\\.flac",
+          "cat": "Electronic",
+          "label": "Sonic Pi Bass {1}",
+          "max": 9
+        },
+        {
+          "dir": "etc/samples",
+          "match": "guit_([a-z0-9_]+)\\.flac",
+          "cat": "Instruments",
+          "label": "Sonic Pi Gitarre {1}",
+          "max": 4
+        },
+        {
+          "dir": "etc/samples",
+          "match": "tbd_(highkey_c4)\\.flac",
+          "cat": "Instruments",
+          "label": "Black Dog {1}",
+          "max": 1
+        },
+        {
+          "dir": "etc/samples",
+          "match": "(?:misc|vinyl)_([a-z_]+)\\.flac",
+          "cat": "SFX",
+          "label": "Sonic Pi {1}",
+          "max": 7
         }
       ]
     }
