@@ -32,13 +32,13 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/torch
-          key: demucs-4.0.1-torch-2.5.1
+          key: demucs-4.0.1-torch-2.5.1-sf
       - name: Demucs einrichten
         timeout-minutes: 10 # hing einmal (vermutlich apt-Sperre beim Start des Rechners) – lieber abbrechen und Fehler melden
         run: |
           command -v ffmpeg || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o DPkg::Lock::Timeout=120 ffmpeg > /dev/null
           pip install -q --timeout 60 torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q demucs==4.0.1 "numpy<2" scipy
+          pip install -q demucs==4.0.1 "numpy<2" scipy soundfile # soundfile: WAV-Ausgabe von Demucs
       - name: Trennen
         run: |
           set -euo pipefail
