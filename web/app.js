@@ -43,17 +43,40 @@ function slider(box, label, lo, hi, v, fmt) {
 
 // ---------- Anmeldung / Songs ----------
 function login() {
-  const box = h('div', {}, h('p', { class: 'hint' }, 'SoundClaude im Browser nutzt deine Nextcloud – gleiche Songs wie in der Handy-App (Ordner „SoundClaude“). App-Passwort: Nextcloud → Einstellungen → Sicherheit → „Neues App-Passwort erstellen“.'));
+  const done = async (user, pass) => {
+    const c = new E.CloudSongs(new E.Nextcloud(user, pass));
+    try { await c.r.init(); await c.index(); } catch (e) { alert('Anmeldung fehlgeschlagen: ' + e.message); return; }
+    setPref('user', user);
+    // shortcut: App-Passwort im Browser gespeichert (nur dieses Gerät); „Abmelden“ löscht es
+    setPref('pass', pass);
+    start(c);
+  };
+  // Anmeldung auf der echten Nextcloud-Seite; die Nextcloud gibt SoundClaude dann selbst ein App-Passwort (Login Flow v2)
+  const flowHint = h('p', { class: 'hint' });
+  const flow = async () => {
+    const w = open('', '_blank'); // sofort öffnen, sonst blockt der Browser das Fenster
+    try {
+      const r = await fetch('dav.php?flow=start', { method: 'POST' }), j = await r.json();
+      if (!r.ok || !j.login) throw new Error('Nextcloud antwortet ' + r.status);
+      if (w) w.location = j.login; else flowHint.append(h('a', { href: j.login, target: '_blank', rel: 'noopener' }, ' → Anmeldeseite öffnen'));
+      flowHint.textContent = 'Bitte im neuen Fenster bei der Nextcloud anmelden und „Zugriff gewähren“ klicken …';
+      for (let t = 0; t < 600; t++) { // bis zu 20 Minuten warten
+        await new Promise(ok => setTimeout(ok, 2000));
+        const p = await fetch('dav.php?flow=poll', { method: 'POST', body: new URLSearchParams({ token: j.token }) });
+        if (p.status === 200) { const a = await p.json(); w?.close(); flowHint.textContent = 'Angemeldet ✓'; return done(a.loginName, a.appPassword); }
+      }
+      flowHint.textContent = 'Zeit abgelaufen – bitte noch einmal.';
+    } catch (e) { w?.close(); flowHint.textContent = 'Anmeldung fehlgeschlagen: ' + e.message; }
+  };
+  const box = h('details', {}, h('summary', {}, 'Oder mit App-Passwort anmelden'),
+    h('p', { class: 'hint' }, 'App-Passwort: Nextcloud → Einstellungen → Sicherheit → „Neues App-Passwort erstellen“.'));
   const f = (t, type, v) => { const i = h('input', { type, value: v || '', placeholder: t }); box.append(h('label', { class: 'f' }, t, i)); return i; };
   const usr = f('Nextcloud-Benutzername', 'text', pref('user', '')), pw = f('App-Passwort', 'password', '');
-  app.replaceChildren(h('h2', {}, 'Anmelden'), box, btn('Anmelden', 'main', async () => {
-    const c = new E.CloudSongs(new E.Nextcloud(usr.value.trim(), pw.value.trim()));
-    try { await c.r.init(); await c.index(); } catch (e) { alert('Anmeldung fehlgeschlagen: ' + e.message); return; }
-    setPref('user', usr.value.trim());
-    // shortcut: App-Passwort im Browser gespeichert (nur dieses Gerät); „Abmelden“ löscht es
-    setPref('pass', pw.value.trim());
-    start(c);
-  }), h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); forgotPassword(); } }, 'Passwort vergessen?')));
+  box.append(btn('Anmelden', '', () => done(usr.value.trim(), pw.value.trim())));
+  app.replaceChildren(h('h2', {}, 'Anmelden'),
+    h('p', { class: 'hint' }, 'SoundClaude im Browser nutzt deine Nextcloud – gleiche Songs wie in der Handy-App (Ordner „SoundClaude“). Du meldest dich auf der Nextcloud-Seite mit deinem normalen Passwort an; SoundClaude bekommt dann ein eigenes App-Passwort, das du in der Nextcloud jederzeit sperren kannst.'),
+    btn('☁  Mit Nextcloud anmelden', 'main', flow), flowHint, box,
+    h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); forgotPassword(); } }, 'Passwort vergessen?')));
 }
 
 function forgotPassword() {

@@ -16,6 +16,20 @@ if (isset($_GET['share'])) {
     header('Content-Type: application/json'); exit($r);
 }
 
+// Anmeldung über die Nextcloud-Seite (Login Flow v2): start = Anmelde-Link holen, poll = nachsehen, ob die Nextcloud ein App-Passwort ausgegeben hat
+if (isset($_GET['flow'])) {
+    $f = $_GET['flow']; $tok = $_POST['token'] ?? '';
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !in_array($f, ['start', 'poll'], true) || ($f === 'poll' && !preg_match('/^[A-Za-z0-9]{20,256}$/', $tok))) { http_response_code(400); exit('Anfrage nicht erlaubt'); }
+    $ch = curl_init("$NEXTCLOUD/index.php/login/v2" . ($f === 'poll' ? '/poll' : ''));
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_USERAGENT => 'SoundClaude (Web)', // Name des App-Passworts in der Nextcloud
+        CURLOPT_POSTFIELDS => $f === 'poll' ? http_build_query(['token' => $tok]) : '']);
+    $r = curl_exec($ch);
+    http_response_code(curl_getinfo($ch, CURLINFO_HTTP_CODE) ?: 502);
+    header('Content-Type: application/json'); header('Cache-Control: no-store');
+    if ($f === 'start' && $r) { $j = json_decode($r, true); exit(json_encode(['login' => $j['login'] ?? '', 'token' => $j['poll']['token'] ?? ''])); }
+    exit($r ?: '');
+}
+
 $p = $_GET['p'] ?? '';
 $m = $_SERVER['REQUEST_METHOD'];
 // nur der Ordner „SoundClaude“ eines Nutzers und die Abfrage der eigenen Benutzer-ID – kein offener Proxy

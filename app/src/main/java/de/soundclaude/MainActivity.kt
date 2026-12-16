@@ -182,15 +182,20 @@ class MainActivity : Activity() {
     private fun cloudDialog() {
         val p = prefs()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
-        box.addView(hint("Songs werden im Nextcloud-Ordner „SoundClaude“ abgelegt und beim Öffnen und Schließen der App abgeglichen. Die Web-Version nutzt denselben Ordner.\n\nApp-Passwort anlegen: Nextcloud → Einstellungen → Sicherheit → „Neues App-Passwort erstellen“."))
+        box.addView(hint("Songs werden im Nextcloud-Ordner „SoundClaude“ abgelegt und beim Öffnen und Schließen der App abgeglichen. Die Web-Version nutzt denselben Ordner.\n\nAm einfachsten: Adresse eingeben und „Mit Nextcloud anmelden“. Du meldest dich auf der Nextcloud-Seite mit deinem normalen Passwort an, SoundClaude bekommt dann ein eigenes App-Passwort."))
         fun field(h: String, v: String, pass: Boolean = false) = EditText(this).apply {
             hint = h; setText(v); if (pass) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             box.addView(this)
         }
         val server = field("Adresse, z. B. https://cloud.example.de", p.getString("ncServer", "") ?: "")
         val user = field("Benutzername", p.getString("ncUser", "") ?: "")
-        val pass = field("App-Passwort", p.getString("ncPass", "") ?: "", true)
-        AlertDialog.Builder(this).setTitle("Nextcloud-Abgleich").setView(ScrollView(this).apply { addView(box) })
+        val pass = field("App-Passwort (nur ohne Nextcloud-Anmeldung nötig)", p.getString("ncPass", "") ?: "", true)
+        lateinit var dlg: AlertDialog
+        box.addView(button3d("☁  Mit Nextcloud anmelden", C.MAIN) {
+            val sv = server.text.toString().trim().ifEmpty { "https://nextcloudy.3dib.de" }.let { if (it.startsWith("http")) it.trimEnd('/') else "https://$it" }
+            dlg.dismiss(); loginFlow(sv)
+        })
+        dlg = AlertDialog.Builder(this).setTitle("Nextcloud-Abgleich").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Speichern & abgleichen") { _, _ ->
                 p.edit().putString("ncServer", server.text.toString().trim().let { if (it.isEmpty() || it.startsWith("http")) it else "https://$it" })
                     .putString("ncUser", user.text.toString().trim()).putString("ncPass", pass.text.toString().trim()).apply()
@@ -198,6 +203,40 @@ class MainActivity : Activity() {
             }
             .setNeutralButton("Passwort vergessen?") { _, _ -> forgotPassword(server.text.toString().trim().ifEmpty { "https://nextcloudy.3dib.de" }) }
             .setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Anmeldung auf der Nextcloud-Seite (Login Flow v2): Browser öffnen, dann warten, bis die Nextcloud ein App-Passwort ausgibt. */
+    private fun loginFlow(server: String) {
+        fun post(url: String, body: String) = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).run {
+            requestMethod = "POST"; doOutput = true; connectTimeout = 10_000; readTimeout = 20_000
+            setRequestProperty("User-Agent", "SoundClaude (Android)") // Name des App-Passworts in der Nextcloud
+            outputStream.use { it.write(body.toByteArray()) }
+            responseCode to (if (responseCode == 200) inputStream.bufferedReader().readText() else "").also { disconnect() }
+        }
+        var stop = false
+        val wait = AlertDialog.Builder(this).setTitle("☁ Nextcloud-Anmeldung")
+            .setMessage("Bitte im Browser bei der Nextcloud anmelden und „Zugriff gewähren“ tippen. Danach hierher zurückkommen.")
+            .setNegativeButton("Abbrechen") { _, _ -> stop = true }.setCancelable(false).show()
+        thread {
+            try {
+                val (code, txt) = post("$server/index.php/login/v2", "")
+                if (code != 200) throw Exception("Nextcloud antwortet $code")
+                val j = JSONObject(txt); val poll = j.getJSONObject("poll")
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(j.getString("login"))))
+                for (t in 0 until 600) { // bis zu 20 Minuten
+                    Thread.sleep(2000); if (stop) return@thread
+                    val (c, r) = runCatching { post(poll.getString("endpoint"), "token=" + java.net.URLEncoder.encode(poll.getString("token"), "UTF-8")) }.getOrDefault(0 to "")
+                    if (c == 200) {
+                        val a = JSONObject(r)
+                        prefs().edit().putString("ncServer", a.getString("server").trimEnd('/')).putString("ncUser", a.getString("loginName"))
+                            .putString("ncPass", a.getString("appPassword")).apply()
+                        runOnUiThread { wait.dismiss(); toast("Angemeldet ✓"); runSync(loud = true) }
+                        return@thread
+                    }
+                }
+                runOnUiThread { wait.dismiss(); toast("Zeit abgelaufen – bitte noch einmal.") }
+            } catch (e: Exception) { runOnUiThread { wait.dismiss(); toast("Anmeldung fehlgeschlagen: ${e.message}") } }
+        }
     }
 
     private fun forgotPassword(server: String) {
