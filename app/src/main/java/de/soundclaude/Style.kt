@@ -27,6 +27,9 @@ object C {
     val CELL_B get() = c(0xFFF2EFFA, 0xFF2B2540)
     val WAVE_BG get() = c(0xFFE9E7F0, 0xFF1E1A28)
     val WAVE_LINE get() = c(0xFFB7AEDB, 0xFF4A4166)
+    // Spurfarben wie in einer DAW: Kopf, Clip und Mischpult-Kanal tragen dieselbe Farbe (wie im Web)
+    private val TRACK = longArrayOf(0xFFE5484D, 0xFFF76B15, 0xFFE5A000, 0xFF46A758, 0xFF12A594, 0xFF00A2C7, 0xFF3E63DD, 0xFF8E4EC6, 0xFFD6409F, 0xFFA18072, 0xFF6E56CF, 0xFF30A46C)
+    fun track(i: Int) = TRACK[i % TRACK.size].toInt()
 }
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()

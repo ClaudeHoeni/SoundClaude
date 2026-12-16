@@ -60,6 +60,9 @@ class MainActivity : Activity() {
     private lateinit var seek: SeekBar
     private lateinit var timeView: TextView
     private lateinit var tempoBtn: Button
+    private lateinit var dock: LinearLayout
+    private lateinit var dockScroll: HorizontalScrollView
+    private val headW = 96 // Breite des Spurkopfs in dp; Zeitleiste rückt um so viel ein
 
     override fun onCreate(state: Bundle?) {
         // Darstellung vor dem Aufbau festlegen: System, Hell oder Dunkel
@@ -112,7 +115,7 @@ class MainActivity : Activity() {
         timeView = TextView(this).apply { setTextColor(C.SLATE); gravity = Gravity.CENTER }
         add(timeView, 0)
         tempoBtn = button3d("", C.SLATE) { tempoDialog() }
-        add(row(tempoBtn, button3d("🎛 Mischpult", C.SLATE) { mixerDialog() }, button3d("Songs", C.SLATE) { songsDialog() }))
+        add(row(tempoBtn, button3d("🎛 Mischpult", C.SLATE) { prefs().edit().putBoolean("dock", !prefs().getBoolean("dock", true)).apply(); refresh() }, button3d("Songs", C.SLATE) { songsDialog() }))
 
         add(sectionTitle("Spuren"))
         tracksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -120,9 +123,13 @@ class MainActivity : Activity() {
 
         add(TextView(this).apply { text = "v${BuildConfig.VERSION_NAME}"; textSize = 11f; setTextColor(C.SLATE); gravity = Gravity.END })
 
-        setContentView(ScrollView(this).apply {
-            addView(root); fitsSystemWindows = true
+        dock = LinearLayout(this).apply { setPadding(dp(6), dp(6), dp(6), dp(8)) }
+        dockScroll = HorizontalScrollView(this).apply { addView(dock); setBackgroundColor(C.CARD); elevation = dp(8).toFloat() }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; fitsSystemWindows = true
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(C.BG_TOP, C.BG_BOTTOM))
+            addView(ScrollView(context).apply { addView(root) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(dockScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         })
         refresh()
         checkUpdate()
@@ -338,9 +345,14 @@ class MainActivity : Activity() {
         tracksBox.removeAllViews()
         waves.clear(); trackViews.clear()
         val lastUsed = song.tracks.indexOfLast { it.kind != Kind.EMPTY }
+        if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste über den Spuren, bündig mit den Clips
+            val ruler = RulerView(this, max(RATE.toLong(), songLength), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
+            waves += ruler
+            tracksBox.addView(ruler, LinearLayout.LayoutParams(MATCH_PARENT, dp(30)).apply { marginStart = dp(headW + 6) })
+        }
         song.tracks.forEachIndexed { i, t ->
             if (t.kind != Kind.EMPTY || recTrack == i)
-                tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+                tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
             else if (i < lastUsed) { // leere Lücke zwischen belegten Spuren: Platzhalter zum Füllen oder Löschen
                 val card = LinearLayout(this).apply { background = card(); setPadding(dp(14), dp(8), dp(10), dp(8)) }
                 lateinit var fill: Button
@@ -352,11 +364,6 @@ class MainActivity : Activity() {
                 })
                 tracksBox.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
             }
-        }
-        if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste unter den Spuren, bündig mit den Wellenformen
-            val ruler = RulerView(this, max(RATE.toLong(), songLength), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
-            waves += ruler
-            tracksBox.addView(ruler, LinearLayout.LayoutParams(MATCH_PARENT, dp(36)).apply { setMargins(dp(10), dp(2), dp(10), 0) })
         }
         // leere Spuren nicht einzeln zeigen, sondern über ein Aufklappmenü belegen
         val free = song.tracks.indices.firstOrNull { song.tracks[it].kind == Kind.EMPTY && it != recTrack }
@@ -370,6 +377,7 @@ class MainActivity : Activity() {
             tracksBox.addView(button3d("⧉  Spuren zusammenfassen", C.SLATE) { mergeDialog() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
         if (song.tracks.any { it.kind != Kind.EMPTY && !it.mute })
             tracksBox.addView(button3d("✨  KI-Arrangement: fertiger Song aus meinen Spuren", C.MAIN) { arrangeDialog() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        fillDock()
     }
 
     /** Was in eine leere Spur kommt: Aufnahme, Import, Raster, Bibliothek, Summen, Begleitung. */
@@ -399,66 +407,85 @@ class MainActivity : Activity() {
 
     private fun audioFrames(t: Track) = if (t.file.isEmpty()) 0L else audioFile(dir, t).length() / 2
 
+    /** Kleiner Knopf im Spurkopf/Mischpult: weiße Schrift auf dunklem Grund, rot wenn an. */
+    private fun chip(label: String, on: Boolean = false, f: (View) -> Unit) = TextView(this).apply {
+        text = label; textSize = 12f; setTextColor(android.graphics.Color.WHITE); gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3))
+        background = GradientDrawable().apply { setColor(if (on) C.RED else 0x55000000); cornerRadius = dp(6).toFloat() }
+        setOnClickListener(f)
+    }
+
     private fun trackCard(i: Int, t: Track): View {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = card(); elevation = dp(2).toFloat()
-            setPadding(dp(10), dp(8), dp(10), dp(6)); alpha = if (t.mute) 0.55f else 1f
-        }
         val fx = (if (t.echo > 0f) " · Echo" else "") + (if (t.hall > 0f) " · Hall" else "")
         val info = when (t.kind) {
             Kind.EMPTY -> "nimmt auf …"
             Kind.AUDIO -> "Aufnahme · " + time(max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat) + (if (t.repeat > 1) " · Loop ${t.repeat}×" else "") + (if (t.clips.isNotEmpty()) " · +${t.clips.size} Clip" + (if (t.clips.size > 1) "s" else "") else "")
             Kind.DRUMS -> "Schlagzeug · ${t.bars} Takte"
             Kind.MELODY -> "Melodie · ${t.instrName()} · ${t.bars} Takte"
-        } + fx + if (t.mute) " · stumm" else ""
-        // Kopfzeile: ▾/▸ klappt ein, Name antippen = beschriften
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(this).apply {
-            text = if (t.collapsed) "▸" else "▾"; textSize = 18f; setTextColor(C.SLATE); setPadding(dp(2), 0, dp(10), 0)
-            setOnClickListener { change { t.collapsed = !t.collapsed } }
-        })
-        head.addView(TextView(this).apply {
-            text = "${i + 1}. ${t.name} ✎"; textSize = 15f; setTextColor(C.TEXT); typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END // lange Namen kürzen statt umbrechen
-            setOnClickListener { labelTrack(i) }
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (t.kind != Kind.EMPTY) head.addView(small(if (soloTrack == i) "■" else "▶ Solo", C.MAIN) { playSolo(i) })
-        if (t.collapsed && t.kind != Kind.EMPTY) head.addView(small(if (t.mute) "🔈 Ton an" else "🔇 Stumm", C.SLATE) { change { t.mute = !t.mute } })
-        box.addView(head)
-        box.addView(TextView(this).apply { text = info; textSize = 12f; setTextColor(C.SLATE); setPadding(dp(28), 0, 0, 0) })
-        if (t.note.isNotEmpty()) box.addView(TextView(this).apply {
-            text = t.note; textSize = 13f; setTextColor(C.SLATE); setTypeface(typeface, Typeface.ITALIC); setPadding(dp(28), 0, 0, dp(2))
-        })
-        if (t.collapsed && recTrack != i) return box
-        if (t.kind != Kind.EMPTY) {
-            val alen = if (t.kind == Kind.AUDIO) max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat else 0L
-            val c0 = if (t.kind == Kind.AUDIO) t.start else (t.startBar * STEPS * song.stepFrames()).toLong()
-            val c1 = if (t.kind == Kind.AUDIO) t.start + alen else c0 + (t.bars * STEPS * song.stepFrames()).toLong()
-            val span = c1 - c0 + if (t.echo > 0f || t.hall > 0f) 2L * RATE else 0L
-            val bar = if (t.kind == Kind.AUDIO) 0L else (STEPS * song.stepFrames()).toLong()
-            val key = peakKey(i)
-            val view = TrackView(this, peakCache[key]?.takeIf { it.isNotEmpty() }, head(), c0, c1, span, max(1L, songLength), t.kind == Kind.AUDIO && t.repeat == 1, bar,
-                onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
-                onLongTap = { f -> if (!busy()) trackMenu(i, (f * songLength).toLong()) },
-                onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) },
-                onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) },
-                clips = { if (t.kind != Kind.AUDIO) emptyList() else t.clips.map { c ->
-                    val l = max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat
-                    Triple(c.start, c.start + l, clipPeaksOf(i, c))
-                } })
-            waves += view
-            trackViews[i] = view
-            if (view.peaks == null) computePeaks(i, key, c0, span)
-            box.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(4) })
+        } + fx
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(3), dp(4), dp(4))
+            background = GradientDrawable().apply { setColor(C.track(i)); cornerRadius = dp(8).toFloat() }
         }
-        when {
-            recTrack == i -> box.addView(row(small("■  Aufnahme stoppen", C.RED) { stopAll() }))
-            else -> box.addView(row(
-                if (t.kind == Kind.AUDIO) small("● Neu", C.RED) { record(i) } else small("Raster", C.MAIN) { patternEditor(i) },
-                small(if (t.mute) "Ton an" else "Stumm", C.SLATE) { change { t.mute = !t.mute } },
-                small("Bearbeiten", C.SLATE) { editDialog(i) }))
-        }
-        return box
+        head.addView(TextView(this).apply {
+            text = "${i + 1} ${t.name}"; textSize = 13f; setTextColor(android.graphics.Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setOnClickListener { labelTrack(i) }
+        })
+        if (!t.collapsed) head.addView(TextView(this).apply {
+            text = t.note.ifEmpty { info }; textSize = 10f; setTextColor(0xE6FFFFFF.toInt()); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        head.addView(LinearLayout(this).apply {
+            fun add(v: View) = addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(3) })
+            if (recTrack == i) add(chip("■ Stopp", true) { stopAll() })
+            else {
+                add(chip("M", t.mute) { change { t.mute = !t.mute } })
+                add(chip(if (soloTrack == i) "■" else "▶") { playSolo(i) })
+                add(chip("⋯") { v -> trackMore(v, i) })
+            }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
+        val rowV = LinearLayout(this).apply { alpha = if (t.mute) 0.5f else 1f }
+        rowV.addView(head, LinearLayout.LayoutParams(dp(headW), MATCH_PARENT))
+        if (t.kind == Kind.EMPTY) { rowV.addView(hint(" nimmt auf …")); return rowV }
+        val alen = if (t.kind == Kind.AUDIO) max(0L, audioFrames(t) - t.cutStart - t.cutEnd) * t.repeat else 0L
+        val c0 = if (t.kind == Kind.AUDIO) t.start else (t.startBar * STEPS * song.stepFrames()).toLong()
+        val c1 = if (t.kind == Kind.AUDIO) t.start + alen else c0 + (t.bars * STEPS * song.stepFrames()).toLong()
+        val span = c1 - c0 + if (t.echo > 0f || t.hall > 0f) 2L * RATE else 0L
+        val bar = if (t.kind == Kind.AUDIO) 0L else (STEPS * song.stepFrames()).toLong()
+        val key = peakKey(i)
+        val view = TrackView(this, peakCache[key]?.takeIf { it.isNotEmpty() }, head(), c0, c1, span, max(1L, songLength), t.kind == Kind.AUDIO && t.repeat == 1, bar, C.track(i),
+            onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
+            onLongTap = { f -> if (!busy()) trackMenu(i, (f * songLength).toLong()) },
+            onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) },
+            onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) },
+            clips = { if (t.kind != Kind.AUDIO) emptyList() else t.clips.map { c ->
+                val l = max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat
+                Triple(c.start, c.start + l, clipPeaksOf(i, c))
+            } })
+        waves += view
+        trackViews[i] = view
+        if (view.peaks == null) computePeaks(i, key, c0, span)
+        rowV.addView(view, LinearLayout.LayoutParams(0, dp(if (t.collapsed) 30 else 56), 1f).apply { marginStart = dp(6) })
+        return rowV
+    }
+
+    /** „⋯“ im Spurkopf: was früher als Knopfzeile unter der Spur stand. */
+    private fun trackMore(anchor: View, i: Int) {
+        val t = song.tracks[i]
+        PopupMenu(this, anchor).apply {
+            menu.add(0, 0, 0, if (t.kind == Kind.AUDIO) "●  Neu aufnehmen" else "▦  Raster bearbeiten")
+            menu.add(0, 1, 1, "🛠  Bearbeiten (Schnitt, Effekte, Tempo …)")
+            menu.add(0, 2, 2, "✎  Beschriften")
+            menu.add(0, 3, 3, if (t.collapsed) "▸  Größer zeigen" else "▾  Schmal zeigen")
+            menu.add(0, 4, 4, "🗑  Spur löschen")
+            setOnMenuItemClickListener {
+                when (it.itemId) {
+                    0 -> if (t.kind == Kind.AUDIO) record(i) else patternEditor(i)
+                    1 -> editDialog(i); 2 -> labelTrack(i); 3 -> change { t.collapsed = !t.collapsed }
+                    else -> AlertDialog.Builder(this@MainActivity).setTitle("Spur ${i + 1} „${t.name}“ löschen?")
+                        .setPositiveButton("Löschen") { _, _ -> deleteTrack(i) }.setNegativeButton("Abbrechen", null).show()
+                }
+                true
+            }
+        }.show()
     }
 
     private fun labelTrack(i: Int) {
@@ -1951,39 +1978,44 @@ class MainActivity : Activity() {
     }
 
     /** Mischpult: Lautstärke, Links/Rechts und Stumm aller Spuren auf einer Seite; wirkt sofort, auch beim Abspielen. */
-    private fun mixerDialog() {
+    /** Mischpult unten: je Spur ein Kanalzug in Spurfarbe – Links/Rechts, senkrechter Lautstärke-Regler, Stumm, Solo. */
+    private fun fillDock() {
+        dock.removeAllViews()
         val used = song.tracks.indices.filter { song.tracks[it].kind != Kind.EMPTY }
-        if (used.isEmpty()) { toast("Noch keine Spuren"); return }
-        snapshot() // ein Rückgängig-Punkt für alle Regler zusammen
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(8)) }
-        // kompakt: je Spur eine Kopfzeile (Name + Stumm) und eine Zeile mit beiden Reglern
-        fun bar(lo: Int, hi: Int, v: Int, fmt: (Int) -> String, set: (Int) -> Unit): LinearLayout {
-            val o = TextView(this).apply { text = fmt(v); textSize = 12f; setTextColor(C.SLATE); minWidth = dp(44) }
-            val sb = SeekBar(this).apply { max = hi - lo; progress = v - lo
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) { o.text = fmt(p + lo); set(p + lo) }
-                    override fun onStartTrackingTouch(s: SeekBar) {}
-                    override fun onStopTrackingTouch(s: SeekBar) {}
-                }) }
-            return LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(sb, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(o) }
-        }
+        dockScroll.visibility = if (prefs().getBoolean("dock", true) && used.isNotEmpty()) View.VISIBLE else View.GONE
         for (i in used) {
-            val t = song.tracks[i]
-            box.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0)
-                addView(TextView(context).apply { text = "${i + 1}. ${t.name}"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(C.TEXT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
-                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(CheckBox(context).apply { text = "stumm"; textSize = 12f; isChecked = t.mute; setTextColor(C.TEXT); setOnCheckedChangeListener { _, c -> t.mute = c } })
-            })
-            box.addView(LinearLayout(this).apply {
-                addView(TextView(context).apply { text = "🔊"; setTextColor(C.SLATE) })
-                addView(bar(0, 150, (t.vol * 100).toInt(), { "$it %" }) { t.vol = it / 100f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.4f))
-                addView(TextView(context).apply { text = " L↔R"; textSize = 12f; setTextColor(C.SLATE) })
-                addView(bar(-100, 100, (t.pan * 100).toInt(), { if (it == 0) "Mitte" else if (it < 0) "L ${-it}" else "R $it" }) { t.pan = it / 100f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            })
+            val t = song.tracks[i]; val col = C.track(i)
+            val strip = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; alpha = if (t.mute) 0.5f else 1f; setPadding(0, 0, 0, dp(4))
+                background = GradientDrawable().apply { setColor(C.CELL_B); cornerRadius = dp(8).toFloat() }
+            }
+            fun label(s: String) = TextView(this).apply { text = s; textSize = 10f; setTextColor(C.SLATE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }
+            strip.addView(View(this).apply { background = GradientDrawable().apply { setColor(col); cornerRadius = dp(3).toFloat() } }, LinearLayout.LayoutParams(MATCH_PARENT, dp(5)))
+            strip.addView(label("${i + 1} ${t.name}"), LinearLayout.LayoutParams(dp(60), WRAP_CONTENT))
+            val panFmt = { v: Int -> if (v == 0) "Mitte" else if (v < 0) "L ${-v}" else "R $v" }
+            val panL = label(panFmt((t.pan * 100).toInt())); val oldPan = t.pan
+            strip.addView(SeekBar(this).apply {
+                max = 200; progress = (t.pan * 100).toInt() + 100; setPadding(dp(8), 0, dp(8), 0)
+                thumbTintList = android.content.res.ColorStateList.valueOf(col); progressTintList = thumbTintList
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) { t.pan = (p - 100) / 100f; panL.text = panFmt(p - 100) }
+                    override fun onStartTrackingTouch(s: SeekBar) {}
+                    override fun onStopTrackingTouch(s: SeekBar) { val v = t.pan; t.pan = oldPan; change { t.pan = v } } // ein Rückgängig-Punkt je Regler-Zug
+                })
+            }, LinearLayout.LayoutParams(dp(64), WRAP_CONTENT))
+            strip.addView(panL)
+            val volL = label("${(t.vol * 100).toInt()} %"); val oldVol = t.vol
+            strip.addView(FaderView(this, t.vol / 1.5f, col) { v, done ->
+                t.vol = v * 1.5f; volL.text = "${(t.vol * 100).toInt()} %"
+                if (done) { val nv = t.vol; t.vol = oldVol; change { t.vol = nv } }
+            }, LinearLayout.LayoutParams(dp(30), dp(90)))
+            strip.addView(volL)
+            strip.addView(LinearLayout(this).apply {
+                addView(chip("M", t.mute) { change { t.mute = !t.mute } }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(3) })
+                addView(chip(if (soloTrack == i) "■" else "▶") { playSolo(i) })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
+            dock.addView(strip, LinearLayout.LayoutParams(dp(68), WRAP_CONTENT).apply { marginEnd = dp(4) })
         }
-        AlertDialog.Builder(this).setTitle("🎛 Mischpult").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Fertig", null).setOnDismissListener { save(); refresh() }.show()
     }
 
     /** Lautstärke beim Export angleichen (Standard an): klingt auf allen Geräten etwa gleich laut. */
@@ -2077,7 +2109,7 @@ abstract class HeadView(ctx: Context, head: Float) : View(ctx) {
 /** Wellenform einer Spur wie in Audacity, alle Spuren auf derselben Zeitachse (Frames 0..songLen).
  *  Antippen = Position, Clip greifen + ziehen = verschieben (Raster: auf Takte), Rand ziehen = kürzen, lange drücken + ziehen = markieren. */
 class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c0: Long, private val c1: Long, private val span: Long,
-                private val songLen: Long, private val trimmable: Boolean, private val bar: Long,
+                private val songLen: Long, private val trimmable: Boolean, private val bar: Long, private val color: Int,
                 private val onSeek: (Float) -> Unit, private val onLongTap: (Float) -> Unit, private val onSelect: (Float, Float) -> Unit,
                 private val onDrag: (Int, Long) -> Unit,
                 private val clips: () -> List<Triple<Long, Long, FloatArray?>> = { emptyList() }) : HeadView(ctx, head) {
@@ -2104,12 +2136,13 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
         p.color = C.WAVE_LINE; c.drawRect(0f, mid - 0.5f, w, mid + 0.5f, p)
         val dl = if (drag == 0 || drag == 1) by else 0L
         val dr = if (drag == 0 || drag == 2) by else 0L
-        if (drag >= 0) { p.color = C.CELL_A; c.drawRect(x(c0 + dl), 0f, x(c1 + dr), h, p) }
+        p.color = color; p.alpha = if (drag >= 0) 0x59 else 0x33; c.drawRect(x(c0 + dl), 1f, x(c1 + dr), h - 1, p) // Clip-Block
+        p.alpha = 255; c.drawRect(x(c0 + dl), 0f, x(c1 + dr), 3 * resources.displayMetrics.density, p) // Kopfleiste
         val pk = peaks
         if (pk == null) {
             p.color = C.SLATE; p.textSize = h / 4; c.drawText("Wellenform wird berechnet …", x(c0) + 8f, mid + h / 10, p)
         } else {
-            p.color = C.MAIN
+            p.color = color
             val n = pk.size
             for (k in 0 until n) {
                 val f = c0 + k * span / n
@@ -2124,8 +2157,8 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
         // Zusatz-Clips: eigener Hintergrund, eigene Wellenform; beim Ziehen mitbewegt
         clips().forEachIndexed { k, (a, b, pk) ->
             val d = if (drag == 3 + k) by else 0L
-            p.color = if (drag == 3 + k) C.CELL_A else C.CELL_B; c.drawRect(x(a + d), 2f, x(b + d), h - 2, p)
-            p.color = C.MAIN
+            p.color = color; p.alpha = if (drag == 3 + k) 0x59 else 0x33; c.drawRect(x(a + d), 1f, x(b + d), h - 1, p)
+            p.alpha = 255; c.drawRect(x(a + d), 0f, x(b + d), 3 * resources.displayMetrics.density, p)
             if (pk == null) { p.textSize = h / 5; p.color = C.SLATE; c.drawText("…", x(a + d) + 4f, mid, p) }
             else for (j in pk.indices) {
                 val y = pk[j].coerceAtMost(1f) * (mid - 2); if (y < 0.5f) continue
@@ -2220,6 +2253,29 @@ class RulerView(ctx: Context, private val len: Long, head: Float, private val on
         when (e.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); onSeek((e.x / width).coerceIn(0f, 1f)) }
             android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_UP -> onSeek((e.x / width).coerceIn(0f, 1f))
+        }
+        return true
+    }
+}
+
+/** Senkrechter Lautstärke-Regler fürs Mischpult: 0..1, oben = laut. onChange(wert, losgelassen). */
+class FaderView(ctx: Context, private var v: Float, private val color: Int, private val onChange: (Float, Boolean) -> Unit) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val r = w / 3; val y = r + (1 - v) * (height - 2 * r); val bw = w / 10
+        p.color = C.WAVE_LINE; c.drawRoundRect(w / 2 - bw, r, w / 2 + bw, height - r, bw, bw, p)
+        p.color = color; c.drawRoundRect(w / 2 - bw, y, w / 2 + bw, height - r, bw, bw, p); c.drawCircle(w / 2, y, r, p)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (height == 0) return true
+        val r = width / 3f
+        v = (1 - (e.y - r) / (height - 2 * r)).coerceIn(0f, 1f); invalidate()
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); onChange(v, false) }
+            android.view.MotionEvent.ACTION_MOVE -> onChange(v, false)
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> onChange(v, true)
         }
         return true
     }

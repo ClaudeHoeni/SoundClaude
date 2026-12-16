@@ -137,11 +137,10 @@ function refresh() {
     if (t.kind !== 'EMPTY' || recTrack === i) return tracks.append(card(i, t));
     if (i > lastUsed) return; // leere Lücke zwischen belegten Spuren: als Platzhalter zeigen
     const m = fillMenu(i);
-    tracks.append(h('div', { class: 'card' }, h('div', { class: 'thead' }, h('b', {}, `${i + 1}. leere Spur`),
-      h('span', { style: 'margin-left:auto;display:flex;gap:6px' }, h('button', { class: 'mini', onclick: () => { m.hidden = !m.hidden; } }, '＋ Füllen ▾'),
-        h('button', { class: 'mini', onclick: () => deleteTrack(i) }, '🗑'))), m));
+    tracks.append(h('div', { class: 'trow' }, h('div', { class: 'th', style: 'background:var(--slate)' }, h('b', {}, `${i + 1} leer`),
+      h('div', { class: 'hb' }, h('button', { onclick: () => { m.hidden = !m.hidden; } }, '＋ Füllen'), h('button', { onclick: () => deleteTrack(i) }, '🗑'))), m));
   });
-  if (song.tracks.some(t => t.kind !== 'EMPTY')) tracks.append(ruler());
+  if (song.tracks.some(t => t.kind !== 'EMPTY')) tracks.prepend(h('div', { class: 'trow' }, h('div'), ruler()));
   const free = song.tracks.findIndex((t, i) => t.kind === 'EMPTY' && i !== recTrack), nFree = song.tracks.filter((t, i) => t.kind === 'EMPTY' && i !== recTrack).length;
   if (free >= 0) {
     const menu = fillMenu(free);
@@ -152,14 +151,15 @@ function refresh() {
   if (song.tracks.filter(t => t.kind !== 'EMPTY').length >= 2) tracks.append(btn('⧉  Spuren zusammenfassen', '', mergeDialog));
   if (song.tracks.some(t => t.kind !== 'EMPTY' && !t.mute)) tracks.append(btn('✨  KI-Arrangement: fertiger Song aus meinen Spuren', 'main', arrangeDialog));
   const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
-  app.replaceChildren(h('div', { class: 'cols' }, h('div', { class: 'mainc' },
+  const dock = pref('dock', true) && song.tracks.some(t => t.kind !== 'EMPTY');
+  document.body.classList.toggle('dock', dock);
+  app.replaceChildren(h('div', { class: 'cols' }, h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel())), h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
     h('div', { class: 'row' }, btn('↶  Zurück', '', undoLast), btn('↷  Wiederholen', '', redoLast)),
     seek, timeEl,
-    h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn('🎛  Mischpult', '', mixerDialog), btn('Songs', '', songsDialog)),
+    h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn(`🎛  Mischpult ${pref('dock', true) ? 'ausblenden' : 'zeigen'}`, '', () => { setPref('dock', !pref('dock', true)); refresh(); }), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
-    h('p', { class: 'hint' }, 'Zeitleiste unter den Spuren: klicken oder ziehen = rote Linie setzen. Wellenform: Klick = blauer Strich + Position, rote Linie + blauer Strich + Rechtsklick = Bereich dazwischen, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V, Esc.')),
-    h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel()))));
+    h('p', { class: 'hint' }, 'Zeitleiste unter den Spuren: klicken oder ziehen = rote Linie setzen. Wellenform: Klick = blauer Strich + Position, rote Linie + blauer Strich + Rechtsklick = Bereich dazwischen, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V, Esc.'))), dock ? mixDock() : null);
   showTime();
   document.getElementById('metro').textContent = `♩ Metronom: ${metronome ? 'an' : 'aus'}`;
   const pb = document.getElementById('playbtn'); // ein Knopf, immer sichtbar in der Kopfzeile
@@ -199,28 +199,29 @@ function showTime() { ui.timeEl.textContent = `${time(seekPos)} / ${time(Math.ma
 const head = () => songLength > 0 ? seekPos / songLength : 0;
 function moveHead() { ui.waves.forEach(w => w.draw()); }
 
+// Spurfarben wie in einer DAW: Kopf, Clip und Mischpult-Kanal tragen dieselbe Farbe
+const COLORS = ['#E5484D', '#F76B15', '#E5A000', '#46A758', '#12A594', '#00A2C7', '#3E63DD', '#8E4EC6', '#D6409F', '#A18072', '#6E56CF', '#30A46C'];
+const colorOf = i => COLORS[i % COLORS.length];
+
 function card(i, t) {
   const fx = (t.echo > 0 ? ' · Echo' : '') + (t.hall > 0 ? ' · Hall' : '');
   const one = (cloud.pcm.get(t.file)?.length ?? 0) - t.cutStart - t.cutEnd, rep = t.repeat || 1;
-  const info = t.kind === 'AUDIO' ? 'Aufnahme · ' + time(one * rep) + (rep > 1 ? ` · Loop ${rep}×` : '') + (t.clips?.length ? ` · +${t.clips.length} Clip${t.clips.length > 1 ? 's' : ''}` : '')
-    : t.kind === 'DRUMS' ? `Schlagzeug · ${t.bars} Takte` : t.kind === 'MELODY' ? `Melodie · ${t.sample ? '🎻 ' + t.sampleName : E.INSTR[t.instr]} · ${t.bars} Takte` : 'nimmt auf …';
-  const c = h('div', { class: 'card' + (t.mute ? ' muted' : '') },
-    h('div', { class: 'thead' },
-      h('button', { class: 'mini fold', title: t.collapsed ? 'Aufklappen' : 'Einklappen', onclick: () => change(() => { t.collapsed = !t.collapsed; }) }, t.collapsed ? '▸' : '▾'),
-      h('b', { title: 'Antippen zum Beschriften', onclick: () => labelTrack(i) }, `${i + 1}. ${t.name} ✎`),
-      h('span', { class: 'hint' }, ` ${info}${fx}${t.mute ? ' · stumm' : ''}`),
-      h('span', { style: 'margin-left:auto;display:flex;gap:6px' },
-        t.kind !== 'EMPTY' ? h('button', { class: 'mini', title: 'Nur diese Spur ab der roten Linie abspielen', onclick: () => playSolo(i) }, soloTrack === i ? '■ Stopp' : '▶ Solo') : '',
-        t.collapsed ? h('button', { class: 'mini', onclick: () => change(() => { t.mute = !t.mute; }) }, t.mute ? '🔈 Ton an' : '🔇 Stumm') : '')));
-  if (t.note) c.append(h('div', { class: 'tnote' }, t.note));
-  if (t.collapsed && recTrack !== i) return c;
-  if (t.kind !== 'EMPTY') c.append(wave(i, t));
-  if (recTrack === i) c.append(h('div', { class: 'row' }, btn('■  Aufnahme stoppen', 'red', stopAll)));
-  else c.append(h('div', { class: 'row' },
-    t.kind === 'AUDIO' ? btn('● Neu', 'red', () => record(i)) : btn('Raster', 'main', () => patternEditor(i)),
-    btn(t.mute ? 'Ton an' : 'Stumm', '', () => change(() => { t.mute = !t.mute; })),
-    btn('Bearbeiten', '', () => editDialog(i))));
-  return c;
+  const info = (t.kind === 'AUDIO' ? 'Aufnahme · ' + time(one * rep) + (rep > 1 ? ` · Loop ${rep}×` : '') + (t.clips?.length ? ` · +${t.clips.length} Clip${t.clips.length > 1 ? 's' : ''}` : '')
+    : t.kind === 'DRUMS' ? `Schlagzeug · ${t.bars} Takte` : t.kind === 'MELODY' ? `Melodie · ${t.sample ? '🎻 ' + t.sampleName : E.INSTR[t.instr]} · ${t.bars} Takte` : 'nimmt auf …') + fx;
+  const more = e => popup(e.currentTarget, [[`${i + 1}. ${t.name}`, null],
+    t.kind === 'AUDIO' ? ['●  Neu aufnehmen', () => record(i)] : ['▦  Raster bearbeiten', () => patternEditor(i)],
+    ['🛠  Bearbeiten (Schnitt, Effekte, Tempo …)', () => editDialog(i)],
+    ['✎  Beschriften', () => labelTrack(i)],
+    [t.collapsed ? '▸  Größer zeigen' : '▾  Schmal zeigen', () => change(() => { t.collapsed = !t.collapsed; })],
+    ['🗑  Spur löschen', () => ask(`Spur ${i + 1} „${t.name}“ löschen?`, () => deleteTrack(i))]]);
+  const head = h('div', { class: 'th', style: `background:${colorOf(i)}`, title: info + (t.note ? '\n' + t.note : ''), oncontextmenu: e => { e.preventDefault(); more(e); } },
+    h('b', { title: 'Antippen zum Beschriften', onclick: () => labelTrack(i) }, `${i + 1} ${t.name}`),
+    t.collapsed ? null : h('small', {}, t.note || info),
+    recTrack === i ? h('div', { class: 'hb' }, h('button', { class: 'on', onclick: stopAll }, '■ Stopp')) : h('div', { class: 'hb' },
+      h('button', { class: t.mute ? 'on' : '', title: 'Stumm an/aus', onclick: () => change(() => { t.mute = !t.mute; }) }, 'M'),
+      h('button', { title: 'Nur diese Spur ab der roten Linie abspielen', onclick: () => playSolo(i) }, soloTrack === i ? '■' : '▶'),
+      h('button', { title: 'Mehr …', onclick: more }, '⋯')));
+  return h('div', { class: 'trow' + (t.mute ? ' muted' : '') }, head, t.kind !== 'EMPTY' ? wave(i, t) : h('div', { class: 'hint' }, ' nimmt auf …'));
 }
 
 /** Spur beschriften: Name und Notiz. */
@@ -236,7 +237,7 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 /** Wellenform wie in Audacity: gemeinsame Zeitachse, rote Linie = Position.
  *  Antippen = Position, Clip greifen + ziehen = verschieben, Rand ziehen = kürzen, lange drücken + ziehen = Bereich markieren. */
 function wave(i, t) {
-  const cv = h('canvas', { class: 'wave' });
+  const cv = h('canvas', { class: 'wave' + (t.collapsed ? ' small' : '') }), col = colorOf(i);
   const [c0, c1, tail] = E.clipRange(song, cloud.pcm, t), audio = t.kind === 'AUDIO', alen = c1 - c0;
   // Umriss nur über den Clip berechnen – unabhängig von Lage und Songlänge, damit Verschieben nichts neu rechnen muss
   const { start, startBar, clips, collapsed, note, ...content } = t, key = i + '|' + JSON.stringify(content) + '|' + song.bpm;
@@ -259,8 +260,11 @@ function wave(i, t) {
     const w = cv.width = cv.clientWidth * devicePixelRatio, hh = cv.height = cv.clientHeight * devicePixelRatio, mid = hh / 2, g = cv.getContext('2d');
     g.fillStyle = css('--wave-bg'); g.fillRect(0, 0, w, hh); g.fillStyle = css('--wave-line'); g.fillRect(0, mid - 0.5, w, 1);
     const p = peaks.get(key), [dl, dr] = shift(), X = f => f / len() * w;
-    if (drag) { g.fillStyle = css('--a'); g.fillRect(X(c0 + dl), 0, X(c1 + dr) - X(c0 + dl), hh); }
-    g.fillStyle = css('--main');
+    const barF = STEPS * E.stepFrames(song); // Taktlinien, wenn sie nicht zu dicht stehen
+    if (X(barF) > 8 * devicePixelRatio) { g.fillStyle = css('--wave-line'); g.globalAlpha = .35; for (let f = 0; f < len(); f += barF) g.fillRect(X(f), 0, 1, hh); g.globalAlpha = 1; }
+    g.fillStyle = col; g.globalAlpha = drag ? .35 : .2; g.fillRect(X(c0 + dl), 1, X(c1 + dr) - X(c0 + dl), hh - 2); g.globalAlpha = 1; // Clip-Block
+    g.fillRect(X(c0 + dl), 0, Math.max(1, X(c1 + dr) - X(c0 + dl)), 3 * devicePixelRatio); // Clip-Kopfleiste
+    g.fillStyle = col;
     if (p) p.forEach((v, k) => {
       const f = c0 + k * span / p.length; // Frame dieses Balkens im Clip
       if (drag?.mode === 'left' && f < c0 + dl) return;
@@ -270,8 +274,8 @@ function wave(i, t) {
     else { g.fillStyle = css('--slate'); g.font = `${12 * devicePixelRatio}px system-ui`; g.fillText('Wellenform wird berechnet …', X(c0) + 6, mid + 4); }
     clipInfo().forEach(({ a, b, p: cp }, k) => { // Zusatz-Clips
       const d = drag?.mode === 'clip' && drag.k === k ? drag.by : 0;
-      g.fillStyle = css(d ? '--a' : '--b'); g.fillRect(X(a + d), 2, X(b) - X(a), hh - 4);
-      g.fillStyle = css('--main');
+      g.fillStyle = col; g.globalAlpha = d ? .35 : .2; g.fillRect(X(a + d), 1, X(b) - X(a), hh - 2); g.globalAlpha = 1;
+      g.fillRect(X(a + d), 0, X(b) - X(a), 3 * devicePixelRatio);
       if (cp) cp.forEach((v, j) => { const y = Math.min(1, v) * (mid - 2); if (y >= 0.5) g.fillRect(X(a + d + j * (b - a) / cp.length), mid - y, Math.max(1, X((b - a) / cp.length)), 2 * y); });
       g.fillStyle = css('--slate'); g.fillRect(X(a + d), 0, 2, hh);
     });
@@ -1361,26 +1365,24 @@ async function shareLink() {
 }
 
 /** Mischpult: Lautstärke, Links/Rechts, Stumm aller Spuren; wirkt beim nächsten Abspielen. */
-function mixerDialog() {
-  const used = song.tracks.map((t, i) => i).filter(i => song.tracks[i].kind !== 'EMPTY');
-  if (!used.length) return alert('Noch keine Spuren');
-  stopAll(); snapshot();
-  // kompakt: eine Zeile je Spur – Name, Stumm, Lautstärke, Links/Rechts
-  const box = h('div', { style: 'display:grid;grid-template-columns:minmax(90px,1.2fr) auto 2fr 1.3fr;gap:4px 10px;align-items:center;width:100%' },
-    h('span', { class: 'hint' }, 'Spur'), h('span', { class: 'hint' }, ''), h('span', { class: 'hint' }, 'Lautstärke'), h('span', { class: 'hint' }, 'Links ↔ Rechts'));
-  const range = (lo, hi, v, fmt, set) => { const o = h('span', { class: 'hint', style: 'min-width:3.6em;text-align:right;white-space:nowrap' }, fmt(v));
-    const r = h('input', { type: 'range', min: lo, max: hi, value: v, style: 'flex:1;min-width:60px', oninput: e => { o.textContent = fmt(+e.target.value); set(+e.target.value); } });
-    return h('span', { style: 'display:flex;gap:6px;align-items:center' }, r, o); };
-  for (const i of used) {
-    const t = song.tracks[i], m = btn(t.mute ? '🔇' : '🔈', '', () => { t.mute = !t.mute; m.textContent = t.mute ? '🔇' : '🔈'; });
-    m.title = 'Stumm an/aus'; m.style.cssText = 'padding:2px 8px;margin:0;min-width:0';
-    box.append(h('b', { style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis', title: t.name }, `${i + 1}. ${t.name}`), m,
-      range(0, 150, Math.round(t.vol * 100), v => v + ' %', v => { t.vol = v / 100; }),
-      range(-100, 100, Math.round(t.pan * 100), v => v === 0 ? 'Mitte' : v < 0 ? `L ${-v}` : `R ${v}`, v => { t.pan = v / 100; }));
-  }
-  const d = dialog('🎛  Mischpult', box, [['Fertig', 'main', null]]);
-  d.style.maxWidth = '860px'; // breiter als andere Dialoge: eine Zeile je Spur
-  d.addEventListener('close', () => { changed(); refresh(); }); // auch bei Esc speichern
+/** Mischpult unten: je Spur ein Kanalzug in Spurfarbe – Links/Rechts, senkrechter Lautstärke-Regler, Stumm, Solo. */
+function mixDock() {
+  // Regler: live verstellen, beim Loslassen ein Rückgängig-Punkt und neu starten (Wiedergabe ist vorgerechnet)
+  const fader = (t, key, lo, hi, fmt, cls) => {
+    const old = t[key], o = h('small', {}, fmt(old));
+    return [h('input', { type: 'range', class: cls, min: lo, max: hi, value: Math.round(old * 100),
+      oninput: e => { t[key] = +e.target.value / 100; o.textContent = fmt(t[key]); },
+      onchange: e => { const v = +e.target.value / 100; t[key] = old; change(() => { t[key] = v; }); } }), o];
+  };
+  return h('div', { id: 'mixdock' }, song.tracks.map((t, i) => {
+    if (t.kind === 'EMPTY') return null;
+    const [pf, po] = fader(t, 'pan', -100, 100, v => Math.abs(v) < .005 ? 'Mitte' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100), 'pan');
+    const [vf, vo] = fader(t, 'vol', 0, 150, v => Math.round(v * 100) + ' %', 'fader');
+    return h('div', { class: 'strip' + (t.mute ? ' muted' : ''), style: `border-top-color:${colorOf(i)};accent-color:${colorOf(i)}`, title: t.name },
+      h('b', {}, i + 1), h('small', {}, t.name), pf, po, vf, vo,
+      h('button', { class: t.mute ? 'red' : '', title: 'Stumm an/aus', onclick: () => change(() => { t.mute = !t.mute; }) }, 'M'),
+      h('button', { title: 'Nur diese Spur abspielen', onclick: () => playSolo(i) }, soloTrack === i ? '■' : '▶'));
+  }));
 }
 
 function exportWav() {
