@@ -419,29 +419,63 @@ function fxDialog(i, s) {
     ['Anwenden', 'main', () => change(() => (t.fxr ||= []).push([s.a, s.b, type, amt]))], ['Abbrechen', '', null]]);
 }
 
-// ---------- Radio (laut.fm) ----------
-const LAUT = 'https://api.laut.fm';
-/** Sender suchen, anhören und aufnehmen. Die Aufnahme landet als Aufnahme-Spur an der roten Linie – dann schneiden, Schnipsel speichern. */
+// ---------- Radio: laut.fm, Radio-Browser (weltweit), eigene Adresse ----------
+const LAUT = 'https://api.laut.fm', RB = 'https://de1.api.radio-browser.info/json';
+// Musikrichtungen: Beschriftung, Suchwort für laut.fm, Stichwort (tag) für Radio-Browser
+const GENRES = [['Hits', 'hits', 'hits'], ['Pop', 'pop', 'pop'], ['Rock', 'rock', 'rock'], ['NDW', 'ndw', 'ndw'], ['Schlager', 'schlager', 'schlager'],
+  ['70er', '70er', '70s'], ['80er', '80er', '80s'], ['90er', '90er', '90s'], ['2000er', '2000er', '2000s'], ['Oldies', 'oldies', 'oldies'],
+  ['Dance', 'dance', 'dance'], ['House', 'house', 'house'], ['Techno', 'techno', 'techno'], ['Trance', 'trance', 'trance'], ['Electro', 'electro', 'electronic'],
+  ['Hip-Hop', 'hiphop', 'hiphop'], ['Rap', 'rap', 'rap'], ['R&B / Soul', 'soul', 'soul'], ['Funk', 'funk', 'funk'], ['Reggae', 'reggae', 'reggae'],
+  ['Metal', 'metal', 'metal'], ['Punk', 'punk', 'punk'], ['Indie', 'indie', 'indie'], ['Blues', 'blues', 'blues'], ['Jazz', 'jazz', 'jazz'],
+  ['Country', 'country', 'country'], ['Latin', 'latin', 'latin'], ['Chill', 'chillout', 'chillout'], ['Lounge', 'lounge', 'lounge'], ['Ambient', 'ambient', 'ambient'],
+  ['Klassik', 'klassik', 'classical'], ['Filmmusik', 'soundtrack', 'soundtrack'], ['Deutsch', 'deutsch', 'deutsch'], ['Kinder', 'kinder', 'kids'], ['Weihnachten', 'weihnachten', 'christmas']];
+
+/** Einheitliche Senderdaten: { src, id, name, info, url }. */
+const fromLaut = s => ({ src: 'laut', id: s.name, name: s.display_name, info: (s.genres || []).join(', ') + (s.format ? ' – ' + s.format : ''), url: s.stream_url });
+async function rbSearch(term, tag) {
+  const q = tag ? `tag=${encodeURIComponent(tag)}&tagExact=true` : `name=${encodeURIComponent(term)}`; // exakt: sonst trifft „ndw“ auch „low bandwidth“
+  const r = await (await fetch(`${RB}/stations/search?${q}&limit=60&hidebroken=true&order=clickcount&reverse=true`)).json();
+  return r.filter(s => !s.hls && /^(MP3|AAC\+?)$/i.test(s.codec) && s.url_resolved) // HLS (Stückchen-Streams) lässt sich so nicht mitschneiden
+    .slice(0, 40).map(s => ({ src: 'rb', id: s.stationuuid, name: s.name.trim(), info: [s.country, s.tags.split(',').slice(0, 4).join(', '), `${s.codec} ${s.bitrate || '?'} kbit/s`].filter(Boolean).join(' – '), url: s.url_resolved }));
+}
+
+/** Sender suchen, anhören und aufnehmen. Die Aufnahme landet als Aufnahme-Spur an der roten Linie – dann schneiden, trennen, Schnipsel speichern. */
 function radioDialog(i) {
-  const list = h('div', { class: 'menu', style: 'max-height:50vh;overflow:auto' }), audio = new Audio();
+  let src = pref('radioSrc', 'laut');
+  const list = h('div', { class: 'menu', style: 'max-height:42vh;overflow:auto' }), audio = new Audio();
   const q = h('input', { type: 'search', placeholder: 'Sender oder Musikrichtung suchen …', style: 'width:100%' });
-  const search = async term => {
+  const show = st => {
+    list.replaceChildren(...(st.length ? st.map(s => { const pl = btn('▶', '', () => {
+        if (audio.src === s.url && !audio.paused) { audio.pause(); pl.textContent = '▶'; return; }
+        list.querySelectorAll('button.pl').forEach(b => { b.textContent = '▶'; }); audio.src = s.url; audio.play().catch(() => alert('Dieser Sender spielt im Browser nicht – Aufnehmen kann trotzdem gehen.')); pl.textContent = '■'; });
+      pl.classList.add('pl');
+      return h('div', { class: 'row', style: 'align-items:center' }, h('span', { style: 'flex:1' }, h('b', {}, s.name), h('br'), h('span', { class: 'hint' }, s.info)),
+        pl, btn('● Aufnehmen', 'red', () => { audio.pause(); d.close(); radioRecord(i, s); })); }) : [h('p', { class: 'hint' }, 'Nichts gefunden.')]));
+  };
+  const search = async (term, g) => {
+    if (src === 'url') return;
     list.replaceChildren(h('p', { class: 'hint' }, 'sucht …'));
-    try {
-      const st = await lautSearch(term);
-      list.replaceChildren(...(st.length ? st.map(s => h('div', { class: 'row', style: 'align-items:center' },
-        h('span', { style: 'flex:1' }, h('b', {}, s.display_name), h('br'), h('span', { class: 'hint' }, (s.genres || []).join(', ') + (s.format ? ' – ' + s.format : ''))),
-        btn('▶', '', e => { if (audio.src === s.stream_url && !audio.paused) { audio.pause(); e.target.textContent = '▶'; } else { audio.src = s.stream_url; audio.play(); list.querySelectorAll('button.pl').forEach(b => { b.textContent = '▶'; }); e.target.textContent = '■'; } }),
-        btn('● Aufnehmen', 'red', () => { audio.pause(); d.close(); radioRecord(i, s); }))) : [h('p', { class: 'hint' }, 'Nichts gefunden.')]));
-      list.querySelectorAll('.row button:first-of-type').forEach(b => b.classList.add('pl'));
-    } catch (e) { list.replaceChildren(h('p', { class: 'hint' }, 'laut.fm nicht erreichbar: ' + e.message)); }
+    try { show(src === 'laut' ? (await lautSearch(g ? g[1] : term)).map(fromLaut) : await rbSearch(term, g?.[2])); }
+    catch (e) { list.replaceChildren(h('p', { class: 'hint' }, 'Quelle nicht erreichbar: ' + e.message)); }
   };
   q.onkeydown = e => { if (e.key === 'Enter') search(q.value || 'hits'); };
-  const genres = h('div', { class: 'row', style: 'flex-wrap:wrap' }, ['Hits', 'Pop', 'Rock', '80er', 'Dance', 'Schlager', 'Chill', 'Jazz', 'Klassik', 'Hip-Hop'].map(g => btn(g, '', () => { q.value = g; search(g); })));
-  const d = dialog('📻 Radio aufnehmen (laut.fm)', h('div', {}, q, genres, list,
+  // gleich große Knöpfe im Raster
+  const genres = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;max-height:22vh;overflow:auto;margin:6px 0' },
+    GENRES.map(g => { const b = btn(g[0], '', () => { q.value = g[0]; search(g[0], g); }); b.style.cssText = 'margin:0;width:100%'; return b; }));
+  const url = h('input', { type: 'url', placeholder: 'https://… Adresse eines MP3- oder AAC-Streams', style: 'width:100%' });
+  const own = h('div', { hidden: true }, url, h('div', { class: 'row' },
+    btn('▶ Anhören', '', () => { audio.src = url.value; audio.play().catch(() => alert('Spielt im Browser nicht – Aufnehmen kann trotzdem gehen.')); }),
+    btn('● Aufnehmen', 'red', () => { if (!/^https?:\/\//.test(url.value)) return alert('Bitte eine Adresse mit http:// oder https:// eingeben'); audio.pause(); d.close(); radioRecord(i, { src: 'url', name: 'Radio', info: '', url: url.value }); })),
+    h('p', { class: 'hint' }, 'Stream-Adressen findest du oft auf der Webseite des Senders („Webradio“, „Stream“, „.mp3“, „.m3u“ – bei .m3u die Adresse darin nehmen).'));
+  const tabs = h('div', { class: 'row' });
+  const setSrc = v => { src = v; setPref('radioSrc', v);
+    tabs.replaceChildren(...[['laut', 'laut.fm'], ['rb', 'Radio-Browser (weltweit)'], ['url', 'Eigene Adresse']].map(([k, n]) => btn((k === src ? '✓ ' : '') + n, k === src ? 'main' : '', () => setSrc(k))));
+    const isUrl = src === 'url'; own.hidden = !isUrl; q.hidden = genres.hidden = list.hidden = isUrl; if (!isUrl) search(q.value || 'hits', GENRES.find(g => g[0] === q.value)); };
+  const d = dialog('📻 Radio aufnehmen', h('div', {}, tabs, q, genres, list, own,
     h('p', { class: 'hint' }, 'Aufnahmen nur für dich privat verwenden – nicht veröffentlichen oder per Anhör-Link weitergeben.')), [['Schließen', '', null]]);
+  d.style.maxWidth = '900px';
   d.addEventListener('close', () => audio.pause());
-  search('hits');
+  setSrc(src);
 }
 
 /**
@@ -463,15 +497,18 @@ async function lautSearch(term) {
 
 /** Stream mitschneiden (Bytes sammeln), beim Stopp dekodieren und als Aufnahme-Spur einsetzen. */
 async function radioRecord(i, st) {
-  const ctl = new AbortController(), parts = [], at = seekPos, t0 = Date.now(), listen = new Audio(st.stream_url);
-  let bytes = 0, title = st.display_name, stopped = false;
-  const info = h('p', {}, 'verbindet …'), d = dialog('● Radio-Aufnahme: ' + st.display_name, info, [['■ Stopp', 'red', null]]);
+  const ctl = new AbortController(), parts = [], at = seekPos, t0 = Date.now(), listen = new Audio(st.url);
+  let bytes = 0, title = st.name, stopped = false;
+  const info = h('p', {}, 'verbindet …'), d = dialog('● Radio-Aufnahme: ' + st.name, info, [['■ Stopp', 'red', null]]);
   d.addEventListener('close', () => { stopped = true; ctl.abort(); listen.pause(); });
   listen.play().catch(() => {});
-  fetch(`${LAUT}/station/${st.name}/current_song`).then(r => r.json()).then(s => { if (s?.title) title = `${s.artist?.name ? s.artist.name + ' – ' : ''}${s.title}`; }).catch(() => {});
+  if (st.src === 'laut') fetch(`${LAUT}/station/${st.id}/current_song`).then(r => r.json()).then(s => { if (s?.title) title = `${s.artist?.name ? s.artist.name + ' – ' : ''}${s.title}`; }).catch(() => {});
   const timer = setInterval(() => { info.textContent = `${title} · ${fmtS((Date.now() - t0) / 1000)} · ${(bytes / 1e6).toFixed(1)} MB (mit „Stopp“ beenden)`; }, 500);
   try {
-    const r = await fetch(st.stream_url, { signal: ctl.signal }), rd = r.body.getReader();
+    // viele Sender erlauben keinen direkten Abruf aus dem Browser (oder senden nur http) – dann über radio.php auf dem Webspace
+    let r; try { r = await fetch(st.url, { signal: ctl.signal }); } catch (e) { if (stopped) throw e; r = await fetch('radio.php?u=' + encodeURIComponent(st.url), { signal: ctl.signal, headers: { 'X-SC-Auth': cloud.r.auth } }); }
+    if (!r.ok) throw new Error(r.status === 415 ? 'kein Audio-Stream' : 'Sender antwortet ' + r.status);
+    const rd = r.body.getReader();
     for (;;) { const x = await rd.read(); if (x.done) break; parts.push(x.value); bytes += x.value.length; if (bytes > 120e6) { d.close(); break; } } // max. ca. 2 Stunden
   } catch (e) { if (!stopped) { clearInterval(timer); return alert('Radio-Aufnahme abgebrochen: ' + e.message); } }
   clearInterval(timer);

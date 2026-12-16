@@ -910,7 +910,7 @@ class MainActivity : Activity() {
     private fun stopRadio() { radioPlayer?.release(); radioPlayer = null }
 
     private fun getJson(url: String): String = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).run {
-        connectTimeout = 10_000; readTimeout = 15_000
+        connectTimeout = 10_000; readTimeout = 15_000; setRequestProperty("User-Agent", "SoundClaude") // Radio-Browser wünscht einen Namen
         try { inputStream.bufferedReader().readText() } finally { disconnect() }
     }
 
@@ -934,61 +934,120 @@ class MainActivity : Activity() {
         return seen.values.sortedByDescending { score(it) }.take(40)
     }
 
+    /** Ein Radiosender, egal aus welcher Quelle (laut.fm, Radio-Browser, eigene Adresse). */
+    private class Station(val src: String, val id: String, val name: String, val info: String, val url: String)
+
+    private val rb = "https://de1.api.radio-browser.info/json"
+
+    // Musikrichtungen: Beschriftung, Suchwort für laut.fm, Stichwort für Radio-Browser (wie im Web)
+    private val genres = listOf(listOf("Hits", "hits", "hits"), listOf("Pop", "pop", "pop"), listOf("Rock", "rock", "rock"), listOf("NDW", "ndw", "ndw"),
+        listOf("Schlager", "schlager", "schlager"), listOf("70er", "70er", "70s"), listOf("80er", "80er", "80s"), listOf("90er", "90er", "90s"),
+        listOf("2000er", "2000er", "2000s"), listOf("Oldies", "oldies", "oldies"), listOf("Dance", "dance", "dance"), listOf("House", "house", "house"),
+        listOf("Techno", "techno", "techno"), listOf("Trance", "trance", "trance"), listOf("Electro", "electro", "electronic"), listOf("Hip-Hop", "hiphop", "hiphop"),
+        listOf("Rap", "rap", "rap"), listOf("R&B / Soul", "soul", "soul"), listOf("Funk", "funk", "funk"), listOf("Reggae", "reggae", "reggae"),
+        listOf("Metal", "metal", "metal"), listOf("Punk", "punk", "punk"), listOf("Indie", "indie", "indie"), listOf("Blues", "blues", "blues"),
+        listOf("Jazz", "jazz", "jazz"), listOf("Country", "country", "country"), listOf("Latin", "latin", "latin"), listOf("Chill", "chillout", "chillout"),
+        listOf("Lounge", "lounge", "lounge"), listOf("Ambient", "ambient", "ambient"), listOf("Klassik", "klassik", "classical"), listOf("Filmmusik", "soundtrack", "soundtrack"),
+        listOf("Deutsch", "deutsch", "deutsch"), listOf("Kinder", "kinder", "kids"), listOf("Weihnachten", "weihnachten", "christmas"))
+
+    private fun rbSearch(term: String, tag: String?): List<Station> {
+        val q = if (tag != null) "tag=${java.net.URLEncoder.encode(tag, "UTF-8")}&tagExact=true" else "name=${java.net.URLEncoder.encode(term, "UTF-8")}"
+        val a = org.json.JSONArray(getJson("$rb/stations/search?$q&limit=60&hidebroken=true&order=clickcount&reverse=true"))
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { it.optInt("hls") == 0 && Regex("^(MP3|AAC\\+?)$", RegexOption.IGNORE_CASE).matches(it.optString("codec")) && it.optString("url_resolved").isNotEmpty() } // HLS lässt sich so nicht mitschneiden
+            .take(40).map { s ->
+                val tags = s.optString("tags").split(',').filter { it.isNotBlank() }.take(4).joinToString(", ")
+                Station("rb", s.optString("stationuuid"), s.optString("name").trim(),
+                    listOf(s.optString("country"), tags, "${s.optString("codec")} ${s.optInt("bitrate").takeIf { it > 0 } ?: "?"} kbit/s").filter { it.isNotBlank() }.joinToString(" – "),
+                    s.optString("url_resolved"))
+            }
+    }
+
     private fun radioDialog(i: Int) {
+        var src = prefs().getString("radioSrc", "laut")!!
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         val q = EditText(this).apply { hint = "Sender oder Musikrichtung suchen …"; setSingleLine(); imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var dlg: AlertDialog
-        fun search(term: String) {
+        fun playBtn(url: String): Button {
+            lateinit var play: Button
+            play = small("▶", C.SLATE) {
+                if (radioPlayer != null && play.text == "■") { stopRadio(); play.text = "▶"; return@small }
+                stopRadio(); play.text = "…"
+                radioPlayer = android.media.MediaPlayer().apply {
+                    setDataSource(url); setOnPreparedListener { it.start(); play.text = "■" }
+                    setOnErrorListener { _, _, _ -> play.text = "▶"; toast("Sender spielt nicht"); true }; prepareAsync()
+                }
+            }
+            return play
+        }
+        fun search(term: String, g: List<String>? = null) {
+            if (src == "url") return
             list.removeAllViews(); list.addView(hint("sucht …"))
             thread {
-                val st = runCatching { lautSearch(term) }.getOrElse { runOnUiThread { list.removeAllViews(); list.addView(hint("laut.fm nicht erreichbar: ${it.message}")) }; return@thread }
+                val st = runCatching {
+                    if (src == "laut") lautSearch(g?.get(1) ?: term).map { s ->
+                        val gs = s.optJSONArray("genres")?.let { a -> (0 until a.length()).joinToString(", ") { a.getString(it) } } ?: ""
+                        Station("laut", s.optString("name"), s.optString("display_name"), gs, s.optString("stream_url"))
+                    } else rbSearch(term, g?.get(2))
+                }.getOrElse { runOnUiThread { list.removeAllViews(); list.addView(hint("Quelle nicht erreichbar: ${it.message}")) }; return@thread }
                 runOnUiThread {
                     list.removeAllViews()
                     if (st.isEmpty()) list.addView(hint("Nichts gefunden."))
-                    for (s in st) {
-                        val url = s.optString("stream_url"); val name = s.optString("display_name")
-                        val g = s.optJSONArray("genres")?.let { a -> (0 until a.length()).joinToString(", ") { a.getString(it) } } ?: ""
-                        lateinit var play: Button
-                        play = small("▶", C.SLATE) {
-                            if (radioPlayer != null && play.text == "■") { stopRadio(); play.text = "▶"; return@small }
-                            stopRadio(); play.text = "…"
-                            radioPlayer = android.media.MediaPlayer().apply {
-                                setDataSource(url); setOnPreparedListener { it.start(); play.text = "■" }
-                                setOnErrorListener { _, _, _ -> play.text = "▶"; toast("Sender spielt nicht"); true }; prepareAsync()
-                            }
-                        }
-                        list.addView(LinearLayout(this).apply {
-                            gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6))
-                            addView(TextView(context).apply { text = "$name\n$g"; setTextColor(C.TEXT); textSize = 14f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                            addView(play); addView(small("● Auf", C.RED) { stopRadio(); dlg.dismiss(); radioRecord(i, s.optString("name"), name, url) })
-                        })
-                    }
+                    for (s in st) list.addView(LinearLayout(this).apply {
+                        gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6))
+                        addView(TextView(context).apply { text = "${s.name}\n${s.info}"; setTextColor(C.TEXT); textSize = 14f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        addView(playBtn(s.url)); addView(small("● Auf", C.RED) { stopRadio(); dlg.dismiss(); radioRecord(i, s) })
+                    })
                 }
             }
         }
         q.setOnEditorActionListener { _, _, _ -> search(q.text.toString().ifBlank { "hits" }); true }
-        box.addView(q)
-        box.addView(HorizontalScrollView(this).apply {
-            addView(LinearLayout(context).apply {
-                for (g in listOf("Hits", "Pop", "Rock", "80er", "Dance", "Schlager", "Chill", "Jazz", "Klassik", "Hip-Hop")) addView(small(g, C.SLATE) { q.setText(g); search(g) })
-            })
-        })
-        box.addView(list)
+        // Musikrichtungen: gleich große Knöpfe, 3 je Zeile
+        val grid = android.widget.GridLayout(this).apply { columnCount = 3 }
+        for (g in genres) grid.addView(small(g[0], C.SLATE) { q.setText(g[0]); search(g[0], g) }, android.widget.GridLayout.LayoutParams(
+            android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply { width = 0; setMargins(dp(2), dp(2), dp(2), dp(2)) })
+        // eigene Stream-Adresse
+        val url = EditText(this).apply { hint = "https://… Adresse eines MP3- oder AAC-Streams"; setSingleLine(); inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI }
+        val own = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(url)
+            addView(row(small("▶ Anhören", C.SLATE) { stopRadio(); radioPlayer = android.media.MediaPlayer().apply {
+                    runCatching { setDataSource(url.text.toString()); setOnPreparedListener { it.start() }; setOnErrorListener { _, _, _ -> toast("Spielt nicht"); true }; prepareAsync() } } },
+                small("● Aufnehmen", C.RED) {
+                    val u = url.text.toString().trim()
+                    if (!Regex("^https?://.+").matches(u)) { toast("Bitte eine Adresse mit http:// oder https:// eingeben"); return@small }
+                    stopRadio(); dlg.dismiss(); radioRecord(i, Station("url", "", "Radio", "", u))
+                }))
+            addView(hint("Stream-Adressen findest du oft auf der Webseite des Senders („Webradio“, „Stream“, „.mp3“, „.m3u“ – bei .m3u die Adresse darin nehmen)."))
+        }
+        val tabs = LinearLayout(this)
+        fun setSrc(v: String) {
+            src = v; prefs().edit().putString("radioSrc", v).apply()
+            tabs.removeAllViews()
+            for ((k, n) in listOf("laut" to "laut.fm", "rb" to "Radio-Browser", "url" to "Eigene Adresse"))
+                tabs.addView(small((if (k == src) "✓ " else "") + n, if (k == src) C.MAIN else C.SLATE) { setSrc(k) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val isUrl = src == "url"
+            own.visibility = if (isUrl) View.VISIBLE else View.GONE
+            for (v in listOf(q, grid, list)) v.visibility = if (isUrl) View.GONE else View.VISIBLE
+            if (!isUrl) search(q.text.toString().ifBlank { "hits" }, genres.find { it[0] == q.text.toString() })
+        }
+        box.addView(tabs); box.addView(q); box.addView(grid); box.addView(list); box.addView(own)
         box.addView(hint("Aufnahmen nur für dich privat verwenden – nicht veröffentlichen oder per Anhör-Link weitergeben."))
-        dlg = AlertDialog.Builder(this).setTitle("📻 Radio aufnehmen (laut.fm)").setView(ScrollView(this).apply { addView(box) })
+        dlg = AlertDialog.Builder(this).setTitle("📻 Radio aufnehmen").setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("Schließen", null).setOnDismissListener { stopRadio() }.show()
-        search("hits")
+        setSrc(src)
     }
 
     /** Stream mitschneiden (MP3-Bytes in eine Datei), beim Stopp dekodieren und als Aufnahme-Spur an die rote Linie setzen. */
-    private fun radioRecord(i: Int, id: String, station: String, url: String) {
+    private fun radioRecord(i: Int, st: Station) {
+        val station = st.name; val url = st.url
         val at = seekPos; val file = File(cacheDir, "radio.mp3"); var stop = false; var bytes = 0L; val t0 = System.currentTimeMillis()
         var title = station
         val info = TextView(this).apply { text = "verbindet …"; setTextColor(C.TEXT); setPadding(dp(20), dp(12), dp(20), dp(4)) }
         val dlg = AlertDialog.Builder(this).setTitle("● Radio-Aufnahme: $station").setView(info).setCancelable(false)
             .setPositiveButton("■ Stopp") { _, _ -> stop = true }.show()
-        thread { runCatching { org.json.JSONObject(getJson("$laut/station/$id/current_song")).let { s ->
+        if (st.src == "laut") thread { runCatching { org.json.JSONObject(getJson("$laut/station/${st.id}/current_song")).let { s ->
             val artist = s.optJSONObject("artist")?.optString("name").orEmpty(); title = (if (artist.isNotEmpty()) "$artist – " else "") + s.optString("title", station) } } }
         val tick = object : Runnable { override fun run() {
             if (stop || !dlg.isShowing) return
@@ -998,7 +1057,7 @@ class MainActivity : Activity() {
         thread {
             try {
                 val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 10_000; c.readTimeout = 20_000
+                c.connectTimeout = 10_000; c.readTimeout = 20_000; c.setRequestProperty("User-Agent", "SoundClaude")
                 c.inputStream.use { input -> file.outputStream().use { out ->
                     val buf = ByteArray(16384)
                     while (!stop && bytes < 120_000_000) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); bytes += n } // max. ca. 2 Stunden

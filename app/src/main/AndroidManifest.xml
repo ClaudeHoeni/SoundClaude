@@ -6,7 +6,9 @@
     <!-- Handy-Ton aufnehmen (Android 10+): Vordergrund-Dienst mit Bildschirm-/Ton-Freigabe -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- usesCleartextTraffic: viele Webradios senden nur über http (alles andere der App läuft über https) -->
     <application
+        android:usesCleartextTraffic="true"
         android:label="SoundClaude"
         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
         <!-- configChanges: Drehen darf laufende Aufnahme nicht abbrechen -->
