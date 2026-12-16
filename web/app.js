@@ -152,7 +152,7 @@ function refresh() {
   if (song.tracks.some(t => t.kind !== 'EMPTY' && !t.mute)) tracks.append(btn('✨  KI-Arrangement: fertiger Song aus meinen Spuren', 'main', arrangeDialog));
   const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
   const dock = pref('dock', true) && song.tracks.some(t => t.kind !== 'EMPTY');
-  document.body.classList.toggle('dock', dock);
+  document.body.classList.toggle('dock', dock); if (!dock) document.body.classList.remove('dockfold');
   app.replaceChildren(h('div', { class: 'cols' }, h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel())), h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
     h('div', { class: 'row' }, btn('↶  Zurück', '', undoLast), btn('↷  Wiederholen', '', redoLast)),
@@ -1376,7 +1376,16 @@ function mixDock() {
       oninput: e => { t[key] = +e.target.value / 100; o.textContent = fmt(t[key]); },
       onchange: e => { const v = +e.target.value / 100; t[key] = old; change(() => { t[key] = v; }); } }), o];
   };
-  return h('div', { id: 'mixdock' }, song.tracks.map((t, i) => {
+  // Kopfleiste: ziehen = Mischpult höher/flacher (Höhe der Regler), Knopf = zu-/aufklappen
+  const open = pref('dockOpen', true), setH = v => document.documentElement.style.setProperty('--fader', v + 'px');
+  setH(pref('dockH', 104)); document.body.classList.toggle('dockfold', !open);
+  let y0 = null, h0 = 0;
+  const bar = h('div', { class: 'dockbar', title: 'Ziehen: Mischpult größer/kleiner',
+    onpointerdown: e => { if (e.target.closest('button') || !open) return; y0 = e.clientY; h0 = pref('dockH', 104); bar.setPointerCapture(e.pointerId); },
+    onpointermove: e => { if (y0 !== null) setH(Math.max(40, Math.min(innerHeight - 260, h0 + y0 - e.clientY))); },
+    onpointerup: () => { if (y0 === null) return; y0 = null; setPref('dockH', parseInt(document.documentElement.style.getPropertyValue('--fader'))); } },
+    h('button', { onclick: () => { setPref('dockOpen', !open); refresh(); } }, open ? '▾ Mischpult zuklappen' : '▸ Mischpult aufklappen'), open ? h('span', { class: 'grip' }) : null);
+  return h('div', { id: 'mixdock' }, bar, open ? h('div', { class: 'strips' }, song.tracks.map((t, i) => {
     if (t.kind === 'EMPTY') return null;
     const [pf, po] = fader(t, 'pan', -100, 100, v => Math.abs(v) < .005 ? 'Mitte' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100), 'pan');
     const [vf, vo] = fader(t, 'vol', 0, 150, v => Math.round(v * 100) + ' %', 'fader');
@@ -1384,7 +1393,7 @@ function mixDock() {
       h('b', {}, i + 1), h('small', {}, t.name), pf, po, vf, vo,
       h('button', { class: t.mute ? 'red' : '', title: 'Stumm an/aus', onclick: () => change(() => { t.mute = !t.mute; }) }, 'M'),
       h('button', { title: 'Nur diese Spur abspielen', onclick: () => playSolo(i) }, soloTrack === i ? '■' : '▶'));
-  }));
+  })) : null);
 }
 
 function exportWav() {

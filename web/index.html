@@ -24,17 +24,21 @@
   .hb { display: flex; gap: 3px; } .hb button { padding: 1px 7px; font-size: 12px; box-shadow: none; background: rgba(0,0,0,.28); border-radius: 6px; }
   .hb button.on { background: var(--red); }
   canvas.wave.small { height: 26px; }
-  body.dock main { padding-bottom: 250px; }
-  #mixdock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); box-shadow: 0 -3px 12px rgba(0,0,0,.25); display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px 16px; }
+  body.dock main { padding-bottom: calc(var(--fader, 104px) + 180px); } body.dock.dockfold main { padding-bottom: 50px; }
+  #mixdock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); box-shadow: 0 -3px 12px rgba(0,0,0,.25); }
+  .dockbar { display: flex; align-items: center; gap: 8px; padding: 2px 8px; cursor: ns-resize; touch-action: none; user-select: none; border-bottom: 1px solid var(--wave-line); }
+  .dockbar .grip { flex: 1; height: 5px; border-radius: 3px; background: var(--wave-line); max-width: 80px; margin: 0 auto; }
+  .dockbar button { padding: 2px 10px; box-shadow: none; font-size: 13px; cursor: pointer; }
+  .strips { display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px 16px; }
   .strip { flex: none; width: 66px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--b); border-radius: 8px; padding-bottom: 4px; border-top: 6px solid; }
   .strip.muted { opacity: .5; }
   .strip small { font-size: 10px; color: var(--slate); max-width: 62px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .strip input.fader { writing-mode: vertical-lr; direction: rtl; height: 104px; width: 26px; }
+  .strip input.fader { writing-mode: vertical-lr; direction: rtl; height: var(--fader, 104px); width: 26px; }
   .strip input.pan { width: 58px; }
   .strip button { padding: 2px 8px; box-shadow: none; font-size: 12px; }
   body.dock aside { max-height: calc(100vh - 330px); }
   @media (max-width: 1000px) { aside { order: 2; } body.dock aside { max-height: none; } } /* schmal: Spuren zuerst, Bibliothek darunter */
-  @media (max-width: 600px) { .trow { grid-template-columns: 96px 1fr; } .strip input.fader { height: 70px; } body.dock main { padding-bottom: 215px; } } canvas.ruler { width: 100%; height: 34px; display: block; cursor: ew-resize; touch-action: none; }
+  @media (max-width: 600px) { .trow { grid-template-columns: 96px 1fr; } } canvas.ruler { width: 100%; height: 34px; display: block; cursor: ew-resize; touch-action: none; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, sans-serif; color: var(--text); background: linear-gradient(var(--bg1), var(--bg2)) fixed; }
   header { background: var(--main); color: #fff; display: flex; align-items: center; padding: 10px 16px; position: sticky; top: 0; z-index: 5; }

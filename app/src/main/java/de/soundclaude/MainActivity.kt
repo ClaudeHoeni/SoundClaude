@@ -62,6 +62,8 @@ class MainActivity : Activity() {
     private lateinit var tempoBtn: Button
     private lateinit var dock: LinearLayout
     private lateinit var dockScroll: HorizontalScrollView
+    private lateinit var dockBar: LinearLayout
+    private val faders = mutableListOf<View>()
     private val headW = 96 // Breite des Spurkopfs in dp; Zeitleiste rückt um so viel ein
 
     override fun onCreate(state: Bundle?) {
@@ -125,10 +127,12 @@ class MainActivity : Activity() {
 
         dock = LinearLayout(this).apply { setPadding(dp(6), dp(6), dp(6), dp(8)) }
         dockScroll = HorizontalScrollView(this).apply { addView(dock); setBackgroundColor(C.CARD); elevation = dp(8).toFloat() }
+        dockBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(C.CARD); elevation = dp(8).toFloat(); setPadding(dp(8), dp(3), dp(8), dp(3)) }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; fitsSystemWindows = true
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(C.BG_TOP, C.BG_BOTTOM))
             addView(ScrollView(context).apply { addView(root) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(dockBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(dockScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         })
         refresh()
@@ -1983,9 +1987,30 @@ class MainActivity : Activity() {
     /** Mischpult: Lautstärke, Links/Rechts und Stumm aller Spuren auf einer Seite; wirkt sofort, auch beim Abspielen. */
     /** Mischpult unten: je Spur ein Kanalzug in Spurfarbe – Links/Rechts, senkrechter Lautstärke-Regler, Stumm, Solo. */
     private fun fillDock() {
-        dock.removeAllViews()
+        dock.removeAllViews(); dockBar.removeAllViews(); faders.clear()
         val used = song.tracks.indices.filter { song.tracks[it].kind != Kind.EMPTY }
-        dockScroll.visibility = if (prefs().getBoolean("dock", true) && used.isNotEmpty()) View.VISIBLE else View.GONE
+        val shown = prefs().getBoolean("dock", true) && used.isNotEmpty(); val open = prefs().getBoolean("dockOpen", true)
+        dockBar.visibility = if (shown) View.VISIBLE else View.GONE
+        dockScroll.visibility = if (shown && open) View.VISIBLE else View.GONE
+        // Kopfleiste: Knopf = zu-/aufklappen, Leiste ziehen = Regler höher/flacher
+        dockBar.addView(chip(if (open) "▾ Mischpult zuklappen" else "▸ Mischpult aufklappen") { prefs().edit().putBoolean("dockOpen", !open).apply(); fillDock() }.apply {
+            background = GradientDrawable().apply { setColor(C.SLATE); cornerRadius = dp(6).toFloat() } })
+        if (open) dockBar.addView(View(this).apply { background = GradientDrawable().apply { setColor(C.WAVE_LINE); cornerRadius = dp(3).toFloat() } },
+            LinearLayout.LayoutParams(dp(60), dp(5)).apply { marginStart = dp(40) })
+        var y0 = 0f; var h0 = 0
+        @Suppress("ClickableViewAccessibility")
+        dockBar.setOnTouchListener { _, e ->
+            if (!open) return@setOnTouchListener false
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { y0 = e.rawY; h0 = prefs().getInt("dockH", 90) }
+                android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_UP -> {
+                    val hDp = (h0 + (y0 - e.rawY) / resources.displayMetrics.density).toInt().coerceIn(40, (resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt() - 300)
+                    faders.forEach { f -> f.layoutParams = f.layoutParams.apply { height = dp(hDp) } }
+                    if (e.actionMasked == android.view.MotionEvent.ACTION_UP) prefs().edit().putInt("dockH", hDp).apply()
+                }
+            }
+            true
+        }
         for (i in used) {
             val t = song.tracks[i]; val col = C.track(i)
             val strip = LinearLayout(this).apply {
@@ -2011,7 +2036,7 @@ class MainActivity : Activity() {
             strip.addView(FaderView(this, t.vol / 1.5f, col) { v, done ->
                 t.vol = v * 1.5f; volL.text = "${(t.vol * 100).toInt()} %"
                 if (done) { val nv = t.vol; t.vol = oldVol; change { t.vol = nv } }
-            }, LinearLayout.LayoutParams(dp(30), dp(90)))
+            }.also { faders += it }, LinearLayout.LayoutParams(dp(30), dp(prefs().getInt("dockH", 90))))
             strip.addView(volL)
             strip.addView(LinearLayout(this).apply {
                 addView(chip("M", t.mute) { change { t.mute = !t.mute } }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(3) })
