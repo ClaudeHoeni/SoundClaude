@@ -177,8 +177,10 @@ function popup(anchor, items) {
 document.getElementById('playbtn').onclick = () => { if (!song) return; busy() ? stopAll() : play(); };
 document.getElementById('settings').onclick = e => popup(e.currentTarget, [
   ['Einstellungen', null],
-  [`🎨  Darstellung: ${{ system: 'wie System', light: 'Hell', dark: 'Dunkel' }[pref('theme', 'system')]}  → wechseln`, () => {
-    setPref('theme', { system: 'light', light: 'dark', dark: 'system' }[pref('theme', 'system')]); applyTheme(); refresh(); }],
+  ['🎨  Darstellung', null], // direkt wählen statt durchschalten
+  ...[['system', 'Systemfarben (wie Gerät)'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, n]) =>
+    [`${pref('theme', 'system') === k ? '✓' : '　'}  ${n}`, () => { setPref('theme', k); applyTheme(); refresh(); }]),
+  ['Weitere Einstellungen', null],
   [`☁  Nextcloud-Zugang: ${pref('user', '')}  → abmelden`, () => { setPref('pass', ''); location.reload(); }],
   ['🔑  Passwort vergessen / neues App-Passwort', forgotPassword],
   [`🎙  Aufnahme-Ausgleich: ${pref('latency', 120)} ms`, latencyDialog],

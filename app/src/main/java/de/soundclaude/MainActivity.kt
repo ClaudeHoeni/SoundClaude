@@ -224,9 +224,12 @@ class MainActivity : Activity() {
             menu.add(0, 5, 5, "🔑  App-Update-Token  ·  v${BuildConfig.VERSION_NAME}")
             setOnMenuItemClickListener {
                 when (it.itemId) {
-                    0 -> {
-                        val next = mapOf("system" to "light", "light" to "dark", "dark" to "system")[prefs().getString("theme", "system")]
-                        prefs().edit().putString("theme", next).apply(); stopAll(); recreate()
+                    0 -> { // direkt wählen statt durchschalten
+                        val keys = themeNames.keys.toList()
+                        AlertDialog.Builder(this@MainActivity).setTitle("🎨 Darstellung")
+                            .setSingleChoiceItems(themeNames.values.map { n -> if (n == "wie System") "Systemfarben (wie Handy)" else n }.toTypedArray(), keys.indexOf(prefs().getString("theme", "system"))) { d, k ->
+                                d.dismiss(); if (keys[k] != prefs().getString("theme", "system")) { prefs().edit().putString("theme", keys[k]).apply(); stopAll(); recreate() }
+                            }.setNegativeButton("Abbrechen", null).show()
                     }
                     1 -> cloudDialog()
                     2 -> latencyDialog()
