@@ -379,6 +379,15 @@ function wave(i, t) {
     else if (!busy()) { anchor = { i, at: Math.floor(frac(e) * len()) }; selection = null; seekPos = Math.floor(frac(e) * len()); showTime(); moveHead(); redrawWaves(); }
   };
   cv.onpointercancel = () => { clearTimeout(timer); timer = null; sel = null; drag = null; cv.draw(); };
+  // Doppelklick auf einen Loop/Clip: markieren und kopieren – Rechtsklick auf eine freie Stelle → „Einfügen hier“
+  cv.ondblclick = e => {
+    if (busy()) return;
+    const x = frac(e) * len(), hit = clipInfo().findLast(({ a, b }) => x >= a && x <= b), [a, b] = hit ? [hit.a, hit.b] : x >= c0 && x <= c1 ? [c0, c1] : [];
+    if (a === undefined) return;
+    selection = { i, a: Math.floor(a), b: Math.floor(b) }; redrawWaves();
+    clip = E.copyRange(song, cloud.pcm, i, selection.a, selection.b); clipRaw = E.copyRange(song, cloud.pcm, i, selection.a, selection.b, true); clipFrom = i;
+    status('Loop markiert und kopiert – Rechtsklick auf eine freie Stelle → „Einfügen hier“');
+  };
   cv.oncontextmenu = e => { e.preventDefault(); clearTimeout(timer); timer = null; openMenu(i, Math.floor(frac(e) * len()), e.clientX, e.clientY); };
   dropSound(cv, e => Math.floor(frac(e) * len()), i);
   ui.waves.push(cv); requestAnimationFrame(cv.draw);

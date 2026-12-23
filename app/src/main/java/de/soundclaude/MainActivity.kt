@@ -502,6 +502,13 @@ class MainActivity : Activity() {
             onLongTap = { f -> if (!busy()) trackMenu(i, (f * viewLen()).toLong()) },
             onSelect = { a, b -> deleteRange(i, (a * viewLen()).toLong(), (b * viewLen()).toLong()) },
             onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) },
+            onDouble = { f -> if (!busy()) { // Doppeltipp auf Loop/Clip: kopieren, dann lange auf freie Stelle → einfügen
+                val x = (f * viewLen()).toLong()
+                val hit = t.clips.lastOrNull { c -> x >= c.start && x <= c.start + max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat }
+                val ab = when { hit != null -> hit.start to hit.start + max(0L, File(dir, hit.file).length() / 2 - hit.cutStart - hit.cutEnd) * hit.repeat
+                    x in c0..c1 -> c0 to c1; else -> null }
+                ab?.let { (a, b) -> copyRange(i, a, b) }
+            } },
             clips = { if (t.kind != Kind.AUDIO) emptyList() else t.clips.map { c ->
                 val l = max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat
                 Triple(c.start, c.start + l, clipPeaksOf(i, c))
@@ -1206,6 +1213,7 @@ class MainActivity : Activity() {
     private var clipFrom = -1 // Spur, aus der kopiert wurde – Einfügen landet wieder dort
 
     private fun copyRange(i: Int, a: Long, b: Long) {
+        if (b - a < RATE / 50) return
         val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
         thread {
             val n = (b - a).toInt(); val out = FloatArray(2 * n)
@@ -2334,9 +2342,10 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                 private val songLen: Long, private val trimmable: Boolean, private val bar: Long, private val color: Int,
                 private val onSeek: (Float) -> Unit, private val onLongTap: (Float) -> Unit, private val onSelect: (Float, Float) -> Unit,
                 private val onDrag: (Int, Long) -> Unit,
+                private val onDouble: (Float) -> Unit = {},
                 private val clips: () -> List<Triple<Long, Long, FloatArray?>> = { emptyList() }) : HeadView(ctx, head) {
     private var sel: FloatArray? = null // markierter Bereich (Anteile 0..1)
-    private var downX = 0f; private var downY = 0f
+    private var downX = 0f; private var downY = 0f; private var lastTap = 0L
     private var drag = -1   // -1 nichts, 0 verschieben, 1 Anfang, 2 Ende, 3+k Zusatz-Clip k verschieben
     private var by = 0L     // Verschiebung in Frames
     private var decided = false
@@ -2439,7 +2448,7 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                     // Finger zittert beim langen Drücken: erst ab deutlicher Strecke (3× Touch-Slop) ist es eine Markierung, sonst das Menü
                     s != null -> { sel = null; if (kotlin.math.abs(s[1] - s[0]) * width > 3 * slop) onSelect(min(s[0], s[1]), max(s[0], s[1])) else { invalidate(); onLongTap(s[0]) } }
                     drag >= 0 -> { val d = drag; drag = -1; onDrag(d, by) }
-                    !decided -> onSeek(f)
+                    !decided -> { onSeek(f); val now = System.currentTimeMillis(); if (now - lastTap < 350) { lastTap = 0; onDouble(f) } else lastTap = now }
                 }
             }
             android.view.MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); sel = null; drag = -1; invalidate() }
