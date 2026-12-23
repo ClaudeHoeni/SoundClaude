@@ -7,6 +7,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
@@ -93,12 +94,17 @@ object Synth {
     private val sampleCache = HashMap<String, List<FloatArray>>()
 
     /** Echtes Instrument: aufgenommener Einzelton (Grundton root Hz) für jede Zeile höher/tiefer abgespielt (wie engine.js). */
-    fun sampled(file: java.io.File, root: Double, c: ToneCfg): List<FloatArray> = synchronized(sampleCache) {
-        sampleCache.getOrPut("${file.name}|$root|${c.key()}") {
-            val src = readPcm(file); val sc = SCALES[c.scale] ?: SCALES.values.first()
+    fun sampled(file: java.io.File, root: Double, c: ToneCfg): List<FloatArray> = sampledMulti(listOf(file to root), c)
+
+    /** Eigenes Instrument aus mehreren Einzeltönen: jede Zeile nimmt den Ton mit dem nächsten Grundton (wie engine.js). */
+    fun sampledMulti(list: List<Pair<java.io.File, Double>>, c: ToneCfg): List<FloatArray> = synchronized(sampleCache) {
+        sampleCache.getOrPut(list.joinToString(",") { "${it.first.name}@${it.second}" } + "|" + c.key()) {
+            val srcs = list.map { readPcm(it.first) to (if (it.second > 0) it.second else 261.63) }; val sc = SCALES[c.scale] ?: SCALES.values.first()
             (0 until ROWS).map { r ->
                 val idx = ROWS - 1 - r
-                val f = 261.63 * 2.0.pow(c.oct + (sc[idx % sc.size] + 12 * (idx / sc.size)) / 12.0); val ratio = f / max(20.0, if (root > 0) root else 261.63)
+                val f = 261.63 * 2.0.pow(c.oct + (sc[idx % sc.size] + 12 * (idx / sc.size)) / 12.0)
+                val (src, root) = srcs.minBy { abs(ln(f / max(20.0, it.second))) }
+                val ratio = f / max(20.0, root)
                 val n = max(1, min(src.size / ratio, c.len / 10.0 * RATE).toInt())
                 val a = FloatArray(n) { j -> val x = j * ratio; val i = x.toInt(); val fr = x - i
                     ((src.getOrElse(i) { 0 } * (1 - fr) + src.getOrElse(i + 1) { 0 } * fr) / 32768).toFloat() }
@@ -110,6 +116,12 @@ object Synth {
                 a
             }
         }
+    }
+
+    /** Notenname zu einer Frequenz, z. B. 261.6 → „C4“ (international: B = H). */
+    fun noteName(f: Double): String {
+        val n = kotlin.math.round(12 * ln(max(20.0, f) / 440) / ln(2.0) + 69).toInt()
+        return listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")[(n % 12 + 12) % 12] + (Math.floorDiv(n, 12) - 1)
     }
 
     /** Grundton aus dem Namen („Flügel Cis4“), sonst aus dem Klang; sonst C4 (wie engine.js). */

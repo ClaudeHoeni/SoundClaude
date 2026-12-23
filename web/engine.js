@@ -5,7 +5,7 @@ export const DRUM_NAMES = ['Bassdrum', 'Snare', 'Hi-Hat zu', 'Hi-Hat auf', 'Klat
 // ---------- Song-Modell (JSON identisch zur App) ----------
 export function newTrack(name) {
   return { name, kind: 'EMPTY', vol: 0.8, pan: 0, mute: false, start: 0, cutStart: 0, cutEnd: 0, startBar: 0, bars: 8,
-    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], eqs: [], fxr: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
+    file: '', instr: 0, echo: 0, hall: 0, holes: [], gains: [], eqs: [], fxr: [], collapsed: false, note: '', repeat: 1, fadeIn: 0, fadeOut: 0, clips: [], tone: {}, sample: '', sampleName: '', sampleRoot: 0, samples: [], steps: Array.from({ length: ROWS }, () => '.'.repeat(STEPS)) };
 }
 export function clearTrack(t) { const n = t.name; Object.assign(t, newTrack(n)); }
 export function newSong(name) { return { name, bpm: 100, rev: 0, tracks: Array.from({ length: TRACKS }, (_, i) => newTrack(`Spur ${i + 1}`)) }; }
@@ -14,7 +14,7 @@ export function parseSong(text) {
   s.bpm = o.bpm || 100; s.rev = o.rev || 0;
   (o.tracks || []).slice(0, TRACKS).forEach((j, i) => {
     const t = Object.assign(s.tracks[i], j);
-    t.holes = j.holes || []; t.gains = j.gains || []; t.eqs = j.eqs || []; t.fxr = j.fxr || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
+    t.samples = j.samples || []; t.holes = j.holes || []; t.gains = j.gains || []; t.eqs = j.eqs || []; t.fxr = j.fxr || []; t.clips = (j.clips || []).map(c => ({ cutStart: 0, cutEnd: 0, repeat: 1, ...c })); // Zusatz-Clips
     const len = Math.min(MAX_PAT, Math.max(1, Math.ceil(Math.max(0, ...(j.steps || []).map(x => x.length)) / STEPS))) * STEPS; // mehrtaktige Muster
     t.steps = Array.from({ length: ROWS }, (_, r) => ((j.steps || [])[r] || '').padEnd(len, '.').slice(0, len));
     if (t.kind === 'AUDIO' && !t.file) t.file = `spur${i}.pcm`;
@@ -146,11 +146,15 @@ export function notes(instr, cfg = TONE) {
 }
 /** Echtes Instrument: aufgenommener Einzelton (Grundton root Hz) wird für jede Zeile höher/tiefer abgespielt. */
 const sampleCache = new Map();
-export function sampledNotes(src, root, cfg, key) {
-  const c = { ...TONE, ...cfg }, k = key + '|' + root + '|' + JSON.stringify(c), sc = SCALES[c.scale] || SCALE;
+export const sampledNotes = (src, root, cfg, key) => sampledMulti([{ src, root, key }], cfg);
+/** Eigenes Instrument aus mehreren Einzeltönen: jede Zeile nimmt den Ton mit dem nächsten Grundton – so wird keiner weit verbogen. */
+export function sampledMulti(list, cfg) {
+  const c = { ...TONE, ...cfg }, k = list.map(x => x.key + '@' + x.root).join(',') + '|' + JSON.stringify(c), sc = SCALES[c.scale] || SCALE;
   if (sampleCache.has(k)) return sampleCache.get(k);
   const res = Array.from({ length: ROWS }, (_, r) => {
-    const idx = ROWS - 1 - r, f = 261.63 * 2 ** (c.oct + (sc[idx % sc.length] + 12 * Math.floor(idx / sc.length)) / 12), ratio = f / Math.max(20, root);
+    const idx = ROWS - 1 - r, f = 261.63 * 2 ** (c.oct + (sc[idx % sc.length] + 12 * Math.floor(idx / sc.length)) / 12);
+    const near = list.reduce((best, x) => Math.abs(Math.log(f / Math.max(20, x.root || 261.63))) < Math.abs(Math.log(f / Math.max(20, best.root || 261.63))) ? x : best);
+    const src = near.src, ratio = f / Math.max(20, near.root || 261.63);
     const n = Math.max(1, Math.floor(Math.min(src.length / ratio, c.len / 10 * RATE))), a = new Float32Array(n);
     for (let j = 0; j < n; j++) { const x = j * ratio, i = Math.floor(x), fr = x - i; a[j] = ((src[i] ?? 0) * (1 - fr) + (src[i + 1] ?? 0) * fr) / 32768; }
     if (c.attack > 0) { const m = Math.round(c.attack / 1000 * RATE); for (let i = 0; i < Math.min(m, n); i++) a[i] *= i / m; }
@@ -162,6 +166,11 @@ export function sampledNotes(src, root, cfg, key) {
   });
   sampleCache.set(k, res); return res;
 }
+/** Notenname zu einer Frequenz, z. B. 261.6 → „C4“ (international: B = H). */
+export function noteName(f) {
+  const n = Math.round(12 * Math.log2(Math.max(20, f) / 440) + 69);
+  return ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][(n % 12 + 12) % 12] + (Math.floor(n / 12) - 1);
+}
 /** Grundton aus dem Namen („Flügel Cis4“, „Harfe A3“), sonst aus dem Klang; sonst C4. */
 export function rootOf(name, pcm) {
   const m = /(?:^|[^A-Za-z])([A-G])(is|es|#|b)?(\d)(?!\d)/.exec(name.split('/').pop().replace(/\.[a-z0-9]+$/i, ''));
@@ -169,7 +178,9 @@ export function rootOf(name, pcm) {
   for (const at of [0.1, 0.25, 0.5]) { const f = pitchOf(pcm, Math.floor(at * RATE), 2048); if (f) return +f.toFixed(2); }
   return 261.63;
 }
+const multiOf = (t, pcm) => (t.samples || []).filter(x => pcm?.get(x.file)).map(x => ({ src: pcm.get(x.file), root: x.root, key: x.file }));
 export const soundsOf = (t, pcm) => t.kind !== 'MELODY' ? DRUMS
+  : multiOf(t, pcm).length ? sampledMulti(multiOf(t, pcm), toneOf(t))
   : t.sample && pcm?.get(t.sample) ? sampledNotes(pcm.get(t.sample), t.sampleRoot || 261.63, toneOf(t), t.sample) : notes(t.instr, toneOf(t));
 
 export const DRUM_PRESETS = {
@@ -462,7 +473,7 @@ export class Nextcloud {
 }
 
 /** Alle Dateien eines Songs (Hauptaufnahmen + Zusatz-Clips). */
-export const files = song => new Set(song.tracks.flatMap(t => [t.file, t.sample, ...(t.clips || []).map(c => c.file)]).filter(Boolean));
+export const files = song => new Set(song.tracks.flatMap(t => [t.file, t.sample, ...(t.samples || []).map(x => x.file), ...(t.clips || []).map(c => c.file)]).filter(Boolean));
 const dec = b => new TextDecoder().decode(b), encTxt = s => new TextEncoder().encode(s);
 
 /** Browser arbeitet direkt in der Cloud: Song laden / speichern / löschen und index.json pflegen. */

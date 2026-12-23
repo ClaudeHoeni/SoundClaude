@@ -5,7 +5,7 @@ $NEXTCLOUD = getenv('SC_NEXTCLOUD') ?: 'https://nextcloudy.3dib.de';
 $DIR = __DIR__ . '/bibliothek';
 const EXT = ['mp3', 'wav', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'flac', 'aif', 'aiff', 'webm', 'mp4', 'amr', '3gp'];
 const MAX = 100 * 1024 * 1024;
-const CATS = ['Instruments', 'Drums & Percussion', 'Loops', 'Nature', 'Ambient', 'Cinematic', 'SFX', 'Electronic', 'Eigene'];
+const CATS = ['Instruments', 'Drums & Percussion', 'Loops', 'Nature', 'Ambient', 'Cinematic', 'SFX', 'Electronic', 'Eigene', 'Instrumente'];
 
 header('Cache-Control: no-store');
 if (!is_dir($DIR)) mkdir($DIR, 0755, true);

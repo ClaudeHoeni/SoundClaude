@@ -69,6 +69,7 @@
   .hint { color: var(--slate); font-size: 13px; }
   input[type=range] { width: 100%; }
   dialog { border: 0; border-radius: 16px; max-width: 640px; width: 94vw; padding: 18px; }
+  dialog.panel { position: fixed; top: 90px; right: 16px; left: auto; margin: 0; z-index: 40; width: min(480px, 94vw); max-height: calc(100vh - 110px - var(--dockh, 0px)); overflow: auto; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   .grid { position: relative; }
   .grid .line { display: flex; align-items: center; margin: 3px 0; }

@@ -7,7 +7,7 @@ import kotlin.math.sqrt
 
 /** Automatisch einsortieren: gleiche Regeln wie web/engine.js (classify). */
 object Classify {
-    val CATS = listOf("Instruments", "Drums & Percussion", "Loops", "Nature", "Ambient", "Cinematic", "SFX", "Electronic", "Eigene")
+    val CATS = listOf("Instruments", "Drums & Percussion", "Loops", "Nature", "Ambient", "Cinematic", "SFX", "Electronic", "Eigene", "Instrumente")
 
     private val WORDS = listOf(
         "Loops" to listOf("loop", "bpm", "groove", "beat"),

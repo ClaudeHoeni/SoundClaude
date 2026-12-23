@@ -191,7 +191,7 @@ function refresh() {
   const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
   const dock = pref('dock', true) && song.tracks.some(t => t.kind !== 'EMPTY');
   document.body.classList.toggle('dock', dock); if (!dock) { document.body.classList.remove('dockfold'); document.documentElement.style.setProperty('--dockh', '0px'); }
-  app.replaceChildren(h('div', { class: 'cols' }, h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel())), h('div', { class: 'mainc' },
+  app.replaceChildren(h('div', { class: 'cols' }, h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('instr', 'Instrumenten-Bibliothek', instrPanel()), side('links', 'Link-Bibliothek', linksPanel())), h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
     h('div', { class: 'row' }, btn('↶  Zurück', '', undoLast), btn('↷  Wiederholen', '', redoLast)),
     seek, timeEl,
@@ -253,6 +253,7 @@ function card(i, t) {
   const more = e => popup(e.currentTarget, [[`${i + 1}. ${t.name}`, null],
     t.kind === 'AUDIO' ? ['●  Neu aufnehmen', () => record(i)] : ['▦  Raster bearbeiten', () => patternEditor(i)],
     ['🛠  Bearbeiten (Schnitt, Effekte, Tempo …)', () => editDialog(i)],
+    ...(t.kind === 'MELODY' ? [['🎻  Eigenes Instrument aus Einzeltönen …', () => instrumentDialog(i)]] : []),
     ['✎  Beschriften', () => labelTrack(i)],
     [t.collapsed ? '▸  Größer zeigen' : '▾  Schmal zeigen', () => change(() => { t.collapsed = !t.collapsed; })],
     ['🗑  Spur löschen', () => ask(`Spur ${i + 1} „${t.name}“ löschen?`, () => deleteTrack(i))]]);
@@ -765,19 +766,22 @@ async function ghostPeaks(name) {
 /** Element nimmt Sounds aus der Bibliothek an; pos(e) = Songzeit an der Ablegestelle. */
 function dropSound(el, pos, i) {
   el.addEventListener('dragover', e => {
+    if (e.dataTransfer.types.includes('text/sc-instr')) { e.preventDefault(); el.classList.add('over'); return; }
     if (!e.dataTransfer.types.includes('text/sc-sound')) return;
     e.preventDefault(); el.classList.add('over');
     if (el.draw && dragSound) { el.ghost = { name: dragSound, at: pos(e) }; el.draw(); }
   });
   el.addEventListener('dragleave', () => { el.classList.remove('over'); if (el.ghost) { el.ghost = null; el.draw(); } });
   el.addEventListener('drop', e => {
+    const inst = e.dataTransfer.getData('text/sc-instr'); // Instrument aus der Instrumenten-Bibliothek
+    if (inst) { e.preventDefault(); el.classList.remove('over'); return useInstrument(i, inst); }
     const name = e.dataTransfer.getData('text/sc-sound');
     el.classList.remove('over'); if (el.ghost) { el.ghost = null; el.draw(); }
-    if (name) { e.preventDefault(); insertSound(i, name, pos(e)); }
+    if (name) { e.preventDefault(); song.tracks[i]?.kind === 'MELODY' ? addTone(i, name) : insertSound(i, name, pos(e)); }
   });
 }
 
-const CATS = ['Instruments', 'Drums & Percussion', 'Loops', 'Nature', 'Ambient', 'Cinematic', 'SFX', 'Electronic', 'Eigene'];
+const CATS = ['Instruments', 'Drums & Percussion', 'Loops', 'Nature', 'Ambient', 'Cinematic', 'SFX', 'Electronic', 'Eigene', 'Instrumente'];
 const openCats = new Set();
 const label = n => n.split('/').pop().replace(/\.[^.]+$/, '');
 let libMeta = {}, libSearch = '';
@@ -1238,6 +1242,97 @@ function newPattern(i, kind, name) {
   patternEditor(i, false);
 }
 
+// ---------- Eigenes Instrument aus mehreren Einzeltönen ----------
+/** Töne setzen; der Ton nahe C4 bleibt zusätzlich als Einzelton eingetragen (ältere Versionen spielen damit). */
+function setSamples(t, list, name) {
+  t.samples = [...list].sort((a, b) => a.root - b.root);
+  const mid = t.samples.reduce((b, x) => !b || Math.abs(Math.log(x.root / 261.63)) < Math.abs(Math.log(b.root / 261.63)) ? x : b, null);
+  Object.assign(t, mid ? { sample: mid.file, sampleRoot: mid.root, sampleName: name || 'Eigenes Instrument' } : { sample: '', sampleName: '', sampleRoot: 0 });
+}
+let toneSeq = 0;
+async function toneFromLib(name) {
+  const pcm = await soundPcm(name), file = `smp${Date.now()}_${toneSeq++}.pcm`; cloud.pcm.set(file, pcm);
+  const own = label(name).split(' – ')[1]; // gespeichertes Instrument: Ton steht vorn („Cis4 …“), nicht im Instrumentnamen suchen
+  return { file, root: E.rootOf(own || name, pcm), name: own || label(name) };
+}
+// gespeichert in der Bibliothek als „Instrumente/<Name> – <Ton>.wav“
+const savedInstruments = () => [...new Set(libList.filter(x => x.cat === 'Instrumente' && label(x.name).includes(' – ')).map(x => label(x.name).split(' – ')[0]))].sort((a, b) => a.localeCompare(b, 'de'));
+const savedTones = n => libList.filter(x => x.cat === 'Instrumente' && label(x.name).startsWith(n + ' – ')).map(x => x.name);
+/** Gespeichertes Instrument auf Spur i legen (leere oder Aufnahme-fremde Spur wird zur Melodie-Spur). */
+async function useInstrument(i, n) {
+  const t = song.tracks[i];
+  if (t.kind === 'AUDIO' || t.kind === 'DRUMS') return alert('Instrumente gehen nur auf Melodie-Spuren – auf eine Melodie-Spur oder eine leere Spur ziehen, oder ＋ für eine neue.');
+  try {
+    status('lädt Instrument …'); const l = await Promise.all(savedTones(n).map(toneFromLib));
+    change(() => { if (t.kind !== 'MELODY') { t.kind = 'MELODY'; E.preset(t, 'Kleine Melodie'); t.name = n; } setSamples(t, l, n); });
+    status(`🎻 „${n}“ spielt jetzt auf Spur ${i + 1}`);
+  } catch (e) { status(''); alert('Instrument laden fehlgeschlagen: ' + e.message); }
+}
+const freeTrack = () => { const i = song.tracks.findIndex(t => t.kind === 'EMPTY'); if (i < 0) alert('Alle 12 Spuren sind belegt'); return i; };
+/** Instrumenten-Bibliothek (Seitenleiste): gespeicherte eigene Instrumente. */
+function instrPanel() {
+  const names = savedInstruments();
+  return h('div', {},
+    h('p', { class: 'hint' }, 'Eigene Instrumente aus Einzeltönen. Auf eine Melodie-Spur ziehen, ＋ = neue Melodie-Spur damit.'),
+    btn('＋ Neues Instrument zusammenstellen', '', () => { const i = freeTrack(); if (i < 0) return;
+      change(() => { const t = song.tracks[i]; t.kind = 'MELODY'; E.preset(t, 'Kleine Melodie'); t.name = 'Eigenes Instrument'; }); instrumentDialog(i); }),
+    names.length ? names.map(n => h('div', { class: 'row', draggable: true, style: 'align-items:center;flex-wrap:nowrap;cursor:grab', title: 'Auf eine Melodie-Spur ziehen',
+      ondragstart: e => { e.dataTransfer.setData('text/sc-instr', n); e.dataTransfer.effectAllowed = 'copy'; } },
+      h('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, '🎻 ' + n), h('small', { class: 'hint', style: 'margin:0' }, savedTones(n).length + ' Töne'),
+      btn('＋', 'main', () => { const i = freeTrack(); if (i >= 0) useInstrument(i, n); }),
+      btn('🗑', 'red', () => ask(`„${n}“ aus der Instrumenten-Bibliothek löschen? (Songs, die es benutzen, behalten ihre Töne.)`, async () => {
+        try { for (const f of savedTones(n)) await lib.remove(f); } catch (e) { alert('Löschen fehlgeschlagen: ' + e.message); } await loadLib(); }))))
+      : h('p', { class: 'hint' }, 'Noch leer. Speichern: Melodie-Spur → ⋯ → „Eigenes Instrument“ → „In der Bibliothek speichern“.'));
+}
+/** Ton aus der Bibliothek auf eine Melodie-Spur gezogen: wird Teil ihres Instruments. */
+async function addTone(i, name) {
+  const t = song.tracks[i];
+  try {
+    status('lädt Ton …'); const x = await toneFromLib(name), old = t.samples || [];
+    change(() => setSamples(t, [...old, x], old.length ? t.sampleName : x.name));
+    status(`🎻 „${x.name}“ (${E.noteName(x.root)}) gehört jetzt zum Instrument von Spur ${i + 1} – ${t.samples.length} Ton/Töne`);
+  } catch (e) { status(''); alert('Ton laden fehlgeschlagen: ' + e.message); }
+}
+/** Fenster neben der Bibliothek (nicht blockierend, damit man Töne hineinziehen kann). */
+function instrumentDialog(i) {
+  document.querySelector('dialog.panel')?.close();
+  const t = song.tracks[i], list = h('div'), nameIn = h('input', { type: 'text', value: t.samples?.length ? t.sampleName : 'Mein Instrument' });
+  const playMono = pcm => { if (!pcm) return; const b = ctx.createBuffer(1, pcm.length, RATE), f = new Float32Array(pcm.length); for (let k = 0; k < f.length; k++) f[k] = pcm[k] / 32768; b.copyToChannel(f, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start(); };
+  const paint = () => list.replaceChildren(...(t.samples?.length ? t.samples.map((x, k) => h('div', { class: 'row', style: 'align-items:center;flex-wrap:nowrap' },
+    h('b', { style: 'min-width:3.2em' }, E.noteName(x.root)), h('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: x.name }, x.name),
+    btn('▶', '', () => playMono(cloud.pcm.get(x.file))), btn('🗑', '', () => { change(() => setSamples(t, t.samples.filter((_, j) => j !== k), nameIn.value)); paint(); })))
+    : [h('p', { class: 'hint' }, 'Noch keine Töne – zieh Einzeltöne aus der Bibliothek (links) hierher.')]));
+  const add = async name => { await addTone(i, name); nameIn.value = t.sampleName || nameIn.value; paint(); };
+  const zone = h('div', { class: 'drop', style: 'padding:14px;text-align:center' }, '⬇ Einzeltöne hierher ziehen (am besten vom selben Instrument in verschiedenen Höhen)');
+  zone.ondragover = e => { if (e.dataTransfer.types.includes('text/sc-sound')) { e.preventDefault(); zone.classList.add('over'); } };
+  zone.ondragleave = () => zone.classList.remove('over');
+  zone.ondrop = e => { const n = e.dataTransfer.getData('text/sc-sound'); zone.classList.remove('over'); if (n) { e.preventDefault(); add(n); } };
+  const pick = h('select', { onchange: e => { if (e.target.value) add(e.target.value); e.target.value = ''; } }, h('option', { value: '' }, '＋ oder aus der Liste wählen …'),
+    ['Instruments', 'Eigene', 'Instrumente'].map(c => h('optgroup', { label: c }, libList.filter(x => x.cat === c).map(x => h('option', { value: x.name }, label(x.name))))));
+  const scale = () => { // alle Zeilen von tief nach hoch
+    const s = E.soundsOf(t, cloud.pcm), step = Math.round(0.35 * RATE), out = new Int16Array(step * s.length + RATE);
+    [...s].reverse().forEach((a, k) => { for (let j = 0; j < a.length && k * step + j < out.length; j++) out[k * step + j] = Math.max(-32768, Math.min(32767, out[k * step + j] + a[j] * 32767)); });
+    playMono(out);
+  };
+  const saveB = btn('💾 In der Bibliothek speichern', '', async () => { // nur wenn gewünscht – sonst bleibt es nur in diesem Song
+    const n = nameIn.value.replace(/[^\p{L}\p{N} ._-]/gu, '').trim(); if (!n || !t.samples?.length) return alert('Erst Töne hinzufügen und einen Namen eingeben');
+    if (savedInstruments().includes(n) && !confirm(`„${n}“ gibt es schon – Töne dazulegen?`)) return;
+    try {
+      status('speichert Instrument …');
+      for (const x of t.samples) { const p = cloud.pcm.get(x.file), st = new Float32Array(p.length * 2); for (let k = 0; k < p.length; k++) st[2 * k] = st[2 * k + 1] = p[k] / 32768;
+        await lib.put(`Instrumente/${n} – ${E.noteName(x.root).replace('#', 'is')} ${x.name.slice(0, 40).replace(/[^\p{L}\p{N} ._-]/gu, '')}.wav`, E.wav(st)).catch(err => { if (!/schon/.test(err.message)) throw err; }); }
+      change(() => { t.sampleName = n; }); await loadLib(); status(`🎻 „${n}“ gespeichert – steht jetzt in jeder Melodie-Spur unter „Eigene Instrumente“`);
+    } catch (e) { status(''); alert('Speichern fehlgeschlagen: ' + e.message); }
+  });
+  const d = h('dialog', { class: 'panel' }, h('h3', {}, `🎻 Eigenes Instrument – Spur ${i + 1}`),
+    h('p', { class: 'hint' }, 'Jede Taste nimmt den Ton mit der nächsten Höhe und stimmt ihn nur wenig um – das klingt natürlicher als ein einzelner, weit verbogener Ton. Die Tonhöhe wird aus dem Namen („C4“) oder dem Klang erkannt.'),
+    zone, pick, list, h('label', { class: 'f' }, 'Name', nameIn),
+    h('div', { class: 'row' }, btn('▶ Tonleiter anhören', 'green', scale), saveB, btn('▦ Raster', '', () => { d.close(); patternEditor(i); }), btn('Fertig', 'main', () => { if (t.samples?.length && nameIn.value.trim()) change(() => { t.sampleName = nameIn.value.trim(); }); d.close(); })));
+  nameIn.onchange = () => { if (t.samples?.length && nameIn.value.trim()) change(() => { t.sampleName = nameIn.value.trim(); }); };
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.show(); paint();
+}
+
 function patternEditor(i, undoPoint = true) {
   stopAll();
   if (undoPoint) snapshot();
@@ -1248,7 +1343,7 @@ function patternEditor(i, undoPoint = true) {
     cells.forEach(([el, r, k]) => { el.style.background = E.stepOn(t, r, pg * STEPS + k) ? 'var(--main)' : (Math.floor(k / 4) % 2 ? 'var(--b)' : 'var(--a)'); }); };
   const one = s => { const b = ctx.createBuffer(1, s.length, RATE); b.copyToChannel(s, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination); ctx.resume(); n.start(); };
   let preview = null;
-  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: E.patBars(t), instr: t.instr, tone: t.tone, sample: t.sample, sampleRoot: t.sampleRoot, steps: t.steps, vol: 0.8 }); return s; };
+  const pv = () => { const s = E.newSong('v'); s.bpm = song.bpm; Object.assign(s.tracks[0], { kind: t.kind, bars: E.patBars(t), instr: t.instr, tone: t.tone, sample: t.sample, sampleRoot: t.sampleRoot, samples: t.samples, steps: t.steps, vol: 0.8 }); return s; };
   const restart = () => { if (!preview) return; preview.stop(); const s = pv(); preview = startPreview(s); };
   const startPreview = s => { const m = new E.Mixer(s, cloud.pcm), len = m.length(), d = E.renderAll(m, 0, len), b = ctx.createBuffer(2, len, RATE);
     const l = new Float32Array(len), r = new Float32Array(len); for (let k = 0; k < len; k++) { l[k] = d[2 * k]; r[k] = d[2 * k + 1]; }
@@ -1290,17 +1385,27 @@ function patternEditor(i, undoPoint = true) {
   const real = libList.filter(s => s.cat === 'Instruments').map(s => s.name).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
   const instrB = melody ? h('select', { title: 'Instrument', style: 'max-width:15em', onchange: async e => {
     const v = e.target.value;
-    if (!v.startsWith('s:')) { t.instr = +v; t.sample = ''; t.sampleName = ''; return restart(); }
+    if (v === 'multi') { d.close(); return instrumentDialog(i); }
+    if (v.startsWith('i:')) { // gespeichertes eigenes Instrument: alle seine Töne laden
+      try { status('lädt Instrument …'); setSamples(t, await Promise.all(savedTones(v.slice(2)).map(toneFromLib)), v.slice(2)); status(''); restart(); one(E.soundsOf(t, cloud.pcm)[5]); }
+      catch (err) { status(''); alert('Instrument laden fehlgeschlagen: ' + err.message); }
+      return;
+    }
+    if (!v.startsWith('s:')) { t.instr = +v; setSamples(t, []); return restart(); }
     const name = v.slice(2);
     try {
-      status('lädt Instrument …'); const pcm = await soundPcm(name), file = `smp${Date.now()}.pcm`; cloud.pcm.set(file, pcm);
-      Object.assign(t, { sample: file, sampleName: label(name), sampleRoot: E.rootOf(name, pcm) }); status(''); restart(); one(E.soundsOf(t, cloud.pcm)[5]);
+      status('lädt Instrument …'); const x = await toneFromLib(name);
+      setSamples(t, []); Object.assign(t, { sample: x.file, sampleName: x.name, sampleRoot: x.root }); status(''); restart(); one(E.soundsOf(t, cloud.pcm)[5]);
     } catch (err) { status(''); alert('Instrument laden fehlgeschlagen: ' + err.message); }
   } },
     h('optgroup', { label: 'Erzeugte Instrumente' }, E.INSTR.map((n, k) => h('option', { value: k, selected: !t.sample && k === t.instr }, '🎹 ' + n))),
+    h('optgroup', { label: 'Eigene Instrumente (aus Einzeltönen)' },
+      t.samples?.length ? h('option', { value: 'x', selected: true, disabled: true }, `🎻 ${t.sampleName} (${t.samples.length} Töne)`) : '',
+      savedInstruments().map(n => h('option', { value: 'i:' + n }, '🎻 ' + n)),
+      h('option', { value: 'multi' }, '＋ Eigenes Instrument zusammenstellen / ändern …')),
     h('optgroup', { label: real.length ? 'Echte Instrumente (Bibliothek)' : 'Echte Instrumente: Bibliothek leer' },
-      t.sample && !real.some(n => label(n) === t.sampleName) ? h('option', { value: 'x', selected: true, disabled: true }, '🎻 ' + t.sampleName) : '',
-      real.map(n => h('option', { value: 's:' + n, selected: !!t.sample && label(n) === t.sampleName }, '🎻 ' + label(n))))) : null;
+      t.sample && !t.samples?.length && !real.some(n => label(n) === t.sampleName) ? h('option', { value: 'x', selected: true, disabled: true }, '🎻 ' + t.sampleName) : '',
+      real.map(n => h('option', { value: 's:' + n, selected: !!t.sample && !t.samples?.length && label(n) === t.sampleName }, '🎻 ' + label(n))))) : null;
   const toneB = melody ? btn('🎛 Klang', '', () => toneDialog(t, restart, () => one(E.soundsOf(t, cloud.pcm)[5]))) : null;
   const body = h('div', {}, h('p', { class: 'hint' }, melody
     ? 'Jede Zeile ist ein Ton: oben hoch, unten tief. Mit der Pentatonik (Standard) passen alle Töne zueinander. 16 Kästchen = 1 Takt. Auf die Zeilennummer klicken = Ton anhören.'

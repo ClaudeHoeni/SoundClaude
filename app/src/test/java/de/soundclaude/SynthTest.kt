@@ -48,4 +48,21 @@ class SynthTest {
         val j = Song.fromJson(Song("x").also { it.tracks[0].apply { kind = Kind.MELODY; sample = "smp.pcm"; sampleName = "Flügel"; sampleRoot = 220.0 } }.toJson()).tracks[0]
         assertEquals("🎻 Flügel", j.instrName())
     }
+
+    @Test fun multiSampleInstrumentPicksNearestToneAndStaysInTune() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        fun tone(name: String, f: Double) = java.io.File(dir, name).also { file -> writePcm(file, ShortArray(RATE) { (12000 * kotlin.math.sin(2 * Math.PI * f * it / RATE)).toInt().toShort() }) }
+        val lo = tone("c3.pcm", 130.81); val hi = tone("c5.pcm", 523.25)
+        val t = Track("x").apply { kind = Kind.MELODY; samples += Smp("c3.pcm", 130.81, "C3"); samples += Smp("c5.pcm", 523.25, "C5") }
+        val ns = t.sounds(dir)
+        assertEquals(ROWS, ns.size)
+        // oberste Zeile (C6 bei Dur-Pentatonik, Oktave 0 = 880? ) kommt vom hohen Ton, unterste vom tiefen – Tonhöhe stimmt jeweils
+        val want = { r: Int -> val sc = intArrayOf(0, 2, 4, 7, 9); val idx = ROWS - 1 - r; 261.63 * Math.pow(2.0, (sc[idx % 5] + 12 * (idx / 5)) / 12.0) }
+        for (r in listOf(0, ROWS / 2, ROWS - 1)) assertEquals(want(r), Hum.pitchOf(i16(ns[r]), 2000, 2048)!!, want(r) * 0.02)
+        // Song-JSON hin und zurück behält die Töne; Dateien zählen beim Abgleich mit
+        val back = Song.fromJson(Song("s").also { it.tracks[0] = t }.toJson()).tracks[0]
+        assertEquals(listOf("c3.pcm", "c5.pcm"), back.samples.map { it.file })
+        assertTrue(back.files().containsAll(listOf("c3.pcm", "c5.pcm")))
+        lo.delete(); hi.delete()
+    }
 }

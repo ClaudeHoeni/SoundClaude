@@ -164,7 +164,7 @@ class Sync(private val root: File, private val remote: Remote) {
     private fun files(json: JSONObject): Set<String> {
         val t = json.optJSONArray("tracks") ?: return emptySet()
         return (0 until t.length()).flatMap { k -> val j = t.getJSONObject(k) // Hauptaufnahme, Instrumenten-Einzelton, Zusatz-Clips
-            listOf(j.optString("file"), j.optString("sample")) + (j.optJSONArray("clips")?.let { c -> (0 until c.length()).map { c.getJSONObject(it).optString("file") } } ?: emptyList())
+            listOf(j.optString("file"), j.optString("sample")) + (j.optJSONArray("samples")?.let { s -> (0 until s.length()).map { s.getJSONObject(it).optString("file") } } ?: emptyList()) + (j.optJSONArray("clips")?.let { c -> (0 until c.length()).map { c.getJSONObject(it).optString("file") } } ?: emptyList())
         }.filter { it.isNotEmpty() }.toSet()
     }
 

@@ -13,6 +13,11 @@ const val MAX_PAT = 8 // Muster höchstens 8 Takte lang
 enum class Kind { EMPTY, AUDIO, DRUMS, MELODY }
 
 /** Zusatz-Clip einer Aufnahme-Spur: eigene Datei an eigener Stelle (Hauptaufnahme bleibt file/start/…). */
+/** Ein Einzelton eines eigenen Instruments: Datei im Song-Ordner, Grundton in Hz, Anzeigename. */
+class Smp(var file: String, var root: Double, var name: String) {
+    fun toJson(): JSONObject = JSONObject().put("file", file).put("root", root).put("name", name)
+}
+
 class Clip(var file: String, var start: Long, var cutStart: Long = 0, var cutEnd: Long = 0, var repeat: Int = 1) {
     fun toJson(): JSONObject = JSONObject().put("file", file).put("start", start).put("cutStart", cutStart).put("cutEnd", cutEnd).put("repeat", repeat)
     companion object {
@@ -36,9 +41,10 @@ class Track(var name: String) {
     var sample = ""      // Melodie mit echtem Instrument: Datei (Einzelton aus der Bibliothek) im Song-Ordner
     var sampleName = ""  // Anzeigename
     var sampleRoot = 0.0 // Grundton dieser Aufnahme in Hz
+    val samples = ArrayList<Smp>() // eigenes Instrument aus mehreren Einzeltönen (leer = einzelner Ton bzw. erzeugtes Instrument)
     val clips = ArrayList<Clip>() // weitere Stücke in derselben Spur
-    /** Alle Dateien dieser Spur (Hauptaufnahme + Clips). */
-    fun files() = (listOf(file, sample) + clips.map { it.file }).filter { it.isNotEmpty() }
+    /** Alle Dateien dieser Spur (Hauptaufnahme, Instrument-Töne, Clips). */
+    fun files() = (listOf(file, sample) + samples.map { it.file } + clips.map { it.file }).filter { it.isNotEmpty() }
     var kind = Kind.EMPTY
     var vol = 0.8f
     var pan = 0f          // -1 links … +1 rechts
@@ -89,6 +95,8 @@ class Track(var name: String) {
     /** Klänge der Zeilen; dir = Song-Ordner (für echte Instrumente). */
     fun sounds(dir: java.io.File? = null): List<FloatArray> = when {
         kind != Kind.MELODY -> Drums.SOUNDS
+        dir != null && samples.any { java.io.File(dir, it.file).exists() } ->
+            Synth.sampledMulti(samples.map { java.io.File(dir, it.file) to it.root }.filter { it.first.exists() }, tone)
         sample.isNotEmpty() && dir != null && java.io.File(dir, sample).exists() -> Synth.sampled(java.io.File(dir, sample), sampleRoot, tone)
         else -> Synth.notes(instr, tone)
     }
@@ -98,7 +106,7 @@ class Track(var name: String) {
         kind = Kind.EMPTY; vol = 0.8f; pan = 0f; mute = false
         start = 0; cutStart = 0; cutEnd = 0; startBar = 0; bars = 8
         file = ""; instr = 0; echo = 0f; hall = 0f
-        holes.clear(); gains.clear(); eqs.clear(); fxr.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear(); tone = ToneCfg(); sample = ""; sampleName = ""; sampleRoot = 0.0
+        holes.clear(); gains.clear(); eqs.clear(); fxr.clear(); collapsed = false; note = ""; repeat = 1; fadeIn = 0; fadeOut = 0; clips.clear(); tone = ToneCfg(); sample = ""; sampleName = ""; sampleRoot = 0.0; samples.clear()
         steps = Array(ROWS) { BooleanArray(STEPS) }
     }
 }
@@ -119,6 +127,7 @@ class Song(var name: String) {
             .put("collapsed", t.collapsed).put("note", t.note).put("repeat", t.repeat).put("fadeIn", t.fadeIn).put("fadeOut", t.fadeOut)
             .put("clips", JSONArray(t.clips.map { it.toJson() })).put("tone", t.tone.toJson())
             .put("sample", t.sample).put("sampleName", t.sampleName).put("sampleRoot", t.sampleRoot)
+            .put("samples", JSONArray(t.samples.map { it.toJson() }))
             .put("gains", JSONArray(t.gains.map { JSONArray(listOf(it[0].toLong(), it[1].toLong()) + it.drop(2)) }))
             .put("eqs", JSONArray(t.eqs.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2], it[3])) }))
             .put("fxr", JSONArray(t.fxr.map { JSONArray(listOf(it[0].toLong(), it[1].toLong(), it[2].toInt(), it[3])) }))
@@ -146,6 +155,7 @@ class Song(var name: String) {
                     collapsed = j.optBoolean("collapsed"); note = j.optString("note"); repeat = max(1, j.optInt("repeat", 1)); fadeIn = j.optLong("fadeIn"); fadeOut = j.optLong("fadeOut")
                     tone = ToneCfg.fromJson(j.optJSONObject("tone"))
                     sample = j.optString("sample"); sampleName = j.optString("sampleName"); sampleRoot = j.optDouble("sampleRoot", 0.0)
+                    j.optJSONArray("samples")?.let { a -> for (k in 0 until a.length()) a.getJSONObject(k).let { x -> samples += Smp(x.optString("file"), x.optDouble("root", 261.63), x.optString("name")) } }
                     j.optJSONArray("clips")?.let { c -> for (k in 0 until c.length()) clips += Clip.fromJson(c.getJSONObject(k)) }
                     j.optJSONArray("gains")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { a -> gains += DoubleArray(a.length()) { a.getDouble(it) } } }
                     j.optJSONArray("fxr")?.let { g -> for (k in 0 until g.length()) g.getJSONArray(k).let { a -> if (a.length() >= 4) fxr += DoubleArray(4) { a.getDouble(it) } } }

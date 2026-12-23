@@ -522,8 +522,10 @@ class MainActivity : Activity() {
             menu.add(0, 2, 2, "✎  Beschriften")
             menu.add(0, 3, 3, if (t.collapsed) "▸  Größer zeigen" else "▾  Schmal zeigen")
             menu.add(0, 4, 4, "🗑  Spur löschen")
+            if (t.kind == Kind.MELODY) menu.add(0, 5, 2, "🎻  Eigenes Instrument aus Einzeltönen …")
             setOnMenuItemClickListener {
                 when (it.itemId) {
+                    5 -> instrumentDialog(i)
                     0 -> if (t.kind == Kind.AUDIO) record(i) else patternEditor(i)
                     1 -> editDialog(i); 2 -> labelTrack(i); 3 -> change { t.collapsed = !t.collapsed }
                     else -> AlertDialog.Builder(this@MainActivity).setTitle("Spur ${i + 1} „${t.name}“ löschen?")
@@ -1393,6 +1395,95 @@ class MainActivity : Activity() {
     }
 
     // --- Sound-Bibliothek (Ordner „bibliothek“ auf musik.3dib.de, gleiche wie im Browser) ---
+    // ---------- Eigenes Instrument aus mehreren Einzeltönen (wie im Web) ----------
+    /** Töne setzen; der Ton nahe C4 bleibt zusätzlich als Einzelton eingetragen (ältere Versionen spielen damit). */
+    private fun setSamples(t: Track, list: List<Smp>, name: String) {
+        val l = list.sortedBy { it.root }; t.samples.clear(); t.samples += l
+        val mid = l.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.root / 261.63)) }
+        if (mid == null) { t.sample = ""; t.sampleName = ""; t.sampleRoot = 0.0 } else { t.sample = mid.file; t.sampleRoot = mid.root; t.sampleName = name.ifBlank { "Eigenes Instrument" } }
+    }
+    private var toneSeq = 0
+    /** Ton aus der Bibliothek in den Song-Ordner holen (im Hintergrund aufrufen). */
+    private fun loadTone(lib: Library, name: String): Smp {
+        val pcm = synchronized(previewCache) { previewCache[name] } ?: run {
+            val tmp = File(cacheDir, "ton_${Thread.currentThread().id}"); lib.download(name, tmp)
+            decodeStereo(this, Uri.fromFile(tmp)).let { (l, r) -> half(l, r, 1) }.also { tmp.delete(); synchronized(previewCache) { previewCache[name] = it } }
+        }
+        val file = "smp${System.currentTimeMillis()}_${toneSeq++}.pcm"; writePcm(File(dir, file), pcm)
+        val base = name.substringAfter('/').substringBeforeLast('.'); val own = base.substringAfter(" – ", "") // gespeichert: Ton steht vorn („Cis4 …“)
+        return Smp(file, Synth.rootOf(own.ifEmpty { name }, pcm), own.ifEmpty { base })
+    }
+    /** Gespeicherte eigene Instrumente: Bibliothek „Instrumente/<Name> – <Ton>.wav“. */
+    private fun savedInstruments(all: List<String>) = all.filter { it.startsWith("Instrumente/") && it.contains(" – ") }
+        .map { it.substringAfter('/').substringBefore(" – ") }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+
+    private fun instrumentDialog(i: Int, onDone: () -> Unit = {}) {
+        val t = song.tracks[i]; val lib = library() ?: return
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        box.addView(hint("Jede Taste nimmt den Ton mit der nächsten Höhe und stimmt ihn nur wenig um – das klingt natürlicher als ein einzelner, weit verbogener Ton. Am besten Töne vom selben Instrument in verschiedenen Höhen. Die Tonhöhe wird aus dem Namen („C4“) oder dem Klang erkannt."))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val nameIn = EditText(this).apply { hint = "Name des Instruments"; setText(if (t.samples.isNotEmpty()) t.sampleName else "Mein Instrument") }
+        val playPcm = { s: ShortArray -> thread { playOnce(FloatArray(s.size) { s[it] / 32768f }) } }
+        lateinit var paint: () -> Unit
+        paint = {
+            list.removeAllViews()
+            if (t.samples.isEmpty()) list.addView(hint("Noch keine Töne – „＋ Ton aus der Bibliothek“."))
+            t.samples.toList().forEachIndexed { k, x ->
+                list.addView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(TextView(context).apply { text = "${Synth.noteName(x.root)}   ${x.name}"; setTextColor(C.TEXT); textSize = 14f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    addView(small("▶", C.SLATE) { playPcm(readPcm(File(dir, x.file))) })
+                    addView(small("🗑", C.RED) { change { setSamples(t, t.samples.filterIndexed { j, _ -> j != k }, nameIn.text.toString()) }; paint() })
+                })
+            }
+        }
+        box.addView(list)
+        box.addView(button3d("＋ Ton aus der Bibliothek", C.MAIN) {
+            toast("Bibliothek wird geladen …")
+            thread {
+                val names = runCatching { lib.list() }.getOrElse { toast("Bibliothek nicht erreichbar: ${it.message}"); return@thread }
+                    .filter { it.startsWith("Instruments/") || it.startsWith("Eigene/") || it.startsWith("Instrumente/") }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("Einzelton wählen").setItems(names.map { it.substringBeforeLast('.') }.toTypedArray()) { _, w ->
+                        toast("Lädt …")
+                        thread {
+                            try { val x = loadTone(lib, names[w])
+                                runOnUiThread { change { setSamples(t, t.samples + x, if (t.samples.isEmpty()) x.name else nameIn.text.toString()) }
+                                    if (t.samples.size == 1) nameIn.setText(t.sampleName); paint(); playPcm(readPcm(File(dir, x.file))) }
+                            } catch (e: Exception) { toast("Ton laden fehlgeschlagen: ${e.message}") }
+                        }
+                    }.setNegativeButton("Abbrechen", null).show().lined()
+                }
+            }
+        })
+        box.addView(nameIn)
+        box.addView(row(small("▶ Tonleiter", C.GREEN) { // alle Zeilen von tief nach hoch
+            thread { val s = t.sounds(dir).reversed(); val step = (0.35 * RATE).toInt(); val out = FloatArray(step * s.size + RATE)
+                s.forEachIndexed { k, a -> for (j in a.indices) if (k * step + j < out.size) out[k * step + j] += a[j] }; playOnce(out) }
+        }, small("💾 Speichern", C.SLATE) { // nur auf Wunsch – sonst bleibt es nur in diesem Song
+            val n = nameIn.text.toString().replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim()
+            if (n.isEmpty() || t.samples.isEmpty()) { toast("Erst Töne hinzufügen und einen Namen eingeben"); return@small }
+            toast("Speichert „$n“ …")
+            thread {
+                try {
+                    for (x in t.samples.toList()) {
+                        val pcm = readPcm(File(dir, x.file)); val tmp = File(cacheDir, "instr.wav")
+                        tmp.outputStream().buffered().use { o -> o.write(wavHeader(pcm.size.toLong(), 1)); for (v in pcm) { o.write(v.toInt() and 0xFF); o.write(v.toInt() shr 8 and 0xFF) } }
+                        val note = Synth.noteName(x.root).replace("#", "is"); val nm = x.name.take(40).replace(Regex("[^\\p{L}\\p{N} ._-]"), "")
+                        runCatching { lib.upload("Instrumente/$n – $note $nm.wav", tmp) }.onFailure { e -> if (e.message?.contains("schon") != true && e.message?.contains("409") != true) throw e }
+                        tmp.delete()
+                    }
+                    runOnUiThread { change { t.sampleName = n }; onDone() }
+                    toast("🎻 „$n“ gespeichert – steht jetzt in jeder Melodie-Spur unter „Eigene Instrumente“")
+                } catch (e: Exception) { toast("Speichern fehlgeschlagen: ${e.message}") }
+            }
+        }))
+        paint()
+        AlertDialog.Builder(this).setTitle("🎻 Eigenes Instrument – Spur ${i + 1}").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Fertig") { _, _ -> if (t.samples.isNotEmpty() && nameIn.text.isNotBlank()) change { t.sampleName = nameIn.text.toString().trim() } }
+            .setOnDismissListener { onDone() }.show()
+    }
+
     private fun library(): Library? {
         val p = prefs()
         if ((p.getString("ncServer", "") ?: "").isEmpty()) { toast("Bitte zuerst den Nextcloud-Abgleich einrichten (gleicher Zugang)"); return null }
@@ -1749,7 +1840,7 @@ class MainActivity : Activity() {
             grid.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
         }
         // Musterlänge (1–8 Takte) und Blättern
-        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = t.patBars(); instr = t.instr; tone = t.tone; sample = t.sample; sampleRoot = t.sampleRoot; steps = t.steps } }
+        val pv = Song("vorschau").apply { bpm = song.bpm }.also { s -> s.tracks[0].apply { kind = t.kind; bars = t.patBars(); instr = t.instr; tone = t.tone; sample = t.sample; sampleRoot = t.sampleRoot; samples += t.samples; steps = t.steps } }
         pageLbl = TextView(this).apply { setTextColor(C.TEXT); gravity = Gravity.CENTER; textSize = 14f }
         // Takte: hinter dem angezeigten einen leeren einfügen / den angezeigten löschen
         val sync = { pv.tracks[0].steps = t.steps; pv.tracks[0].bars = t.patBars(); if (t.bars < t.patBars()) t.bars = t.patBars(); paint() }
@@ -1795,20 +1886,34 @@ class MainActivity : Activity() {
         if (melody) {
             lateinit var instrBtn: Button
             // Echte Instrumente = Einzeltöne der Bibliothek (Kategorie Instruments), im Hintergrund geladen
-            var real: List<String>? = null
-            thread { real = runCatching { library()?.list()?.filter { it.startsWith("Instruments/") }?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it }) }.getOrNull() ?: emptyList() }
+            var real: List<String>? = null; var all: List<String> = emptyList()
+            thread { all = runCatching { library()?.list() }.getOrNull() ?: emptyList(); real = all.filter { it.startsWith("Instruments/") }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it }) }
+            val syncPv = { pv.tracks[0].apply { instr = t.instr; sample = t.sample; sampleRoot = t.sampleRoot; samples.clear(); samples += t.samples }; instrBtn.text = "${if (t.sample.isEmpty()) "🎹 " else ""}${t.instrName()} ▾" }
             instrBtn = small("${if (t.sample.isEmpty()) "🎹 " else ""}${t.instrName()} ▾", C.SLATE) { // Auswahlliste
                 PopupMenu(this, instrBtn).apply {
                     val gen = menu.addSubMenu(0, 100, 0, "🎹  Erzeugte Instrumente ▸")
                     Synth.INSTR.forEachIndexed { k, n -> gen.add(1, k, k, (if (t.sample.isEmpty() && k == t.instr) "✓ " else "   ") + n) }
                     val r = real
-                    val sub = menu.addSubMenu(0, 101, 1, "🎻  Echte Instrumente (Bibliothek) ▸")
+                    val saved = savedInstruments(all)
+                    val own = menu.addSubMenu(0, 102, 1, "🎻  Eigene Instrumente (aus Einzeltönen) ▸")
+                    saved.forEachIndexed { k, n -> own.add(4, k, k, (if (t.samples.isNotEmpty() && t.sampleName == n) "✓ " else "   ") + n) }
+                    own.add(5, 0, 999, "＋ Eigenes Instrument zusammenstellen / ändern …")
+                    val sub = menu.addSubMenu(0, 101, 2, "🎻  Echte Instrumente (Bibliothek) ▸")
                     if (r == null) sub.add(3, 0, 0, "wird geladen … gleich nochmal öffnen")
                     else if (r.isEmpty()) sub.add(3, 0, 0, "keine Instrumente in der Bibliothek")
                     else r.forEachIndexed { k, n -> sub.add(2, k, k, n.substringAfter('/').substringBeforeLast('.')) }
                     setOnMenuItemClickListener {
                         when (it.groupId) {
-                            1 -> { t.instr = it.itemId; t.sample = ""; t.sampleName = ""; pv.tracks[0].instr = t.instr; pv.tracks[0].sample = ""; instrBtn.text = "🎹 ${t.instrName()} ▾" }
+                            1 -> { t.instr = it.itemId; setSamples(t, emptyList(), ""); syncPv() }
+                            5 -> instrumentDialog(i) { syncPv() }
+                            4 -> { val n = saved[it.itemId]; val lib = library() ?: return@setOnMenuItemClickListener true
+                                toast("Lädt „$n“ …")
+                                thread {
+                                    try { val l = all.filter { x -> x.startsWith("Instrumente/$n – ") }.map { x -> loadTone(lib, x) }
+                                        runOnUiThread { setSamples(t, l, n); syncPv(); thread { playOnce(t.sounds(dir)[5]) } } }
+                                    catch (e: Exception) { toast("Instrument laden fehlgeschlagen: ${e.message}") }
+                                }
+                            }
                             2 -> { val name = r!![it.itemId]; val lib = library() ?: return@setOnMenuItemClickListener true
                                 toast("Lädt „${name.substringAfter('/').substringBeforeLast('.')}“ …")
                                 thread {
@@ -1820,8 +1925,8 @@ class MainActivity : Activity() {
                                         val file = "smp${System.currentTimeMillis()}.pcm"; writePcm(File(dir, file), pcm)
                                         val root = Synth.rootOf(name, pcm)
                                         runOnUiThread {
-                                            t.sample = file; t.sampleName = name.substringAfter('/').substringBeforeLast('.'); t.sampleRoot = root
-                                            pv.tracks[0].sample = file; pv.tracks[0].sampleRoot = root
+                                            t.samples.clear(); t.sample = file; t.sampleName = name.substringAfter('/').substringBeforeLast('.'); t.sampleRoot = root
+                                            pv.tracks[0].sample = file; pv.tracks[0].sampleRoot = root; pv.tracks[0].samples.clear()
                                             instrBtn.text = "${t.instrName()} ▾"
                                             thread { playOnce(t.sounds(dir)[5]) } // Probe
                                         }
