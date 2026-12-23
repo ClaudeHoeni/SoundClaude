@@ -392,7 +392,7 @@ class MainActivity : Activity() {
         waves.clear(); trackViews.clear()
         val lastUsed = song.tracks.indexOfLast { it.kind != Kind.EMPTY }
         if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste über den Spuren, bündig mit den Clips
-            val ruler = RulerView(this, max(RATE.toLong(), songLength), head()) { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } }
+            val ruler = RulerView(this, max(RATE.toLong(), viewLen()), head()) { f -> if (!busy()) { seekPos = (f * viewLen()).toLong(); showTime(); moveHead() } }
             waves += ruler
             tracksBox.addView(ruler, LinearLayout.LayoutParams(MATCH_PARENT, dp(30)).apply { marginStart = dp(headW + 6) })
         }
@@ -497,10 +497,10 @@ class MainActivity : Activity() {
         val span = c1 - c0 + if (t.echo > 0f || t.hall > 0f) 2L * RATE else 0L
         val bar = if (t.kind == Kind.AUDIO) 0L else (STEPS * song.stepFrames()).toLong()
         val key = peakKey(i)
-        val view = TrackView(this, peakCache[key]?.takeIf { it.isNotEmpty() }, head(), c0, c1, span, max(1L, songLength), t.kind == Kind.AUDIO && t.repeat == 1, bar, C.track(i),
-            onSeek = { f -> if (!busy()) { seekPos = (f * songLength).toLong(); showTime(); moveHead() } },
-            onLongTap = { f -> if (!busy()) trackMenu(i, (f * songLength).toLong()) },
-            onSelect = { a, b -> deleteRange(i, (a * songLength).toLong(), (b * songLength).toLong()) },
+        val view = TrackView(this, peakCache[key]?.takeIf { it.isNotEmpty() }, head(), c0, c1, span, max(1L, viewLen()), t.kind == Kind.AUDIO && t.repeat == 1, bar, C.track(i),
+            onSeek = { f -> if (!busy()) { seekPos = (f * viewLen()).toLong(); showTime(); moveHead() } },
+            onLongTap = { f -> if (!busy()) trackMenu(i, (f * viewLen()).toLong()) },
+            onSelect = { a, b -> deleteRange(i, (a * viewLen()).toLong(), (b * viewLen()).toLong()) },
             onDrag = { mode, by -> if (!busy()) applyDrag(t, mode, by, alen) },
             clips = { if (t.kind != Kind.AUDIO) emptyList() else t.clips.map { c ->
                 val l = max(0L, File(dir, c.file).length() / 2 - c.cutStart - c.cutEnd) * c.repeat
@@ -582,7 +582,9 @@ class MainActivity : Activity() {
         return null
     }
 
-    private fun head() = if (songLength > 0) seekPos.toFloat() / songLength else 0f
+    private fun head() = if (songLength > 0) seekPos.toFloat() / viewLen() else 0f
+    /** Zeitachse der Spuren: Song plus Platz dahinter zum Verlängern/Verschieben (Export bleibt songLength). */
+    private fun viewLen() = songLength + max(4L * STEPS * song.stepFrames().toLong(), songLength / 8)
     private fun moveHead() = waves.forEach { it.head = head() }
 
     private fun row(vararg vs: View) = LinearLayout(this).apply {
@@ -817,7 +819,19 @@ class MainActivity : Activity() {
         change {
             when {
                 mode >= 3 -> t.clips.getOrNull(mode - 3)?.let { it.start = max(0L, it.start + by) } // Zusatz-Clip verschieben
-                t.kind != Kind.AUDIO -> t.startBar = max(0, t.startBar + kotlin.math.round(by / (STEPS * song.stepFrames())).toInt()) // schon auf Takte gerastet
+                t.kind != Kind.AUDIO -> { // schon auf Takte gerastet; Ränder = Takte dazu/weg (Muster wiederholt sich)
+                    val n = kotlin.math.round(by / (STEPS * song.stepFrames())).toInt()
+                    when (mode) {
+                        2 -> t.bars = (t.bars + n).coerceIn(1, 64)
+                        1 -> { val k = maxOf(-t.startBar, t.bars - 64, min(t.bars - 1, n)); t.startBar += k; t.bars -= k }
+                        else -> t.startBar = max(0, t.startBar + n)
+                    }
+                }
+                t.repeat > 1 && mode != 0 -> { // Loop: Ränder = Wiederholungen dazu/weg
+                    val one = alen / t.repeat; val n = kotlin.math.round(by.toDouble() / one).toInt()
+                    if (mode == 2) t.repeat = max(1, t.repeat + n)
+                    else { val k = maxOf(-(t.start / one).toInt(), min(t.repeat - 1, n)); t.repeat -= k; t.start += k * one }
+                }
                 mode == 0 -> { val d = max(-t.start, by); t.start += d; t.holes.forEach { it[0] += d; it[1] += d } }
                 mode == 1 -> { val d = maxOf(-t.cutStart, -t.start, min(alen - RATE / 10, by)); t.cutStart += d; t.start += d }
                 else -> t.cutEnd = max(0L, min(t.cutEnd - by, t.cutEnd + alen - RATE / 10))
@@ -1187,13 +1201,14 @@ class MainActivity : Activity() {
     private fun AlertDialog.lined() = apply { listView?.apply { divider = ColorDrawable(C.SLATE); dividerHeight = dp(1) } }
 
     private var clip: ShortArray? = null // „Bereich kopieren“: so, wie er klingt (mit Effekten), mono
+    private var clipFrom = -1 // Spur, aus der kopiert wurde – Einfügen landet wieder dort
 
     private fun copyRange(i: Int, a: Long, b: Long) {
         val s = Song.fromJson(song.toJson()).also { it.tracks[i].apply { mute = false; vol = 1f; pan = 0f } }
         thread {
             val n = (b - a).toInt(); val out = FloatArray(2 * n)
             Mixer(s, dir, only = i).use { it.render(a, out, n) }
-            clip = ShortArray(n) { toPcm16((out[2 * it] + out[2 * it + 1]) / 2) }
+            clip = ShortArray(n) { toPcm16((out[2 * it] + out[2 * it + 1]) / 2) }; clipFrom = i
             toast("Bereich kopiert – lange auf eine Stelle drücken, dann „Kopierten Bereich hier einfügen“")
         }
     }
@@ -1632,11 +1647,16 @@ class MainActivity : Activity() {
         if (last != null) items += "🎵  „${last.substringAfterLast('/').substringBeforeLast('.')}“ $where einfügen" to {
             if (free == null) toast("Alle 12 Spuren sind belegt") else library()?.let { seekPos = at; insertFromLibrary(it, free, last) }
         }
-        clip?.let { c -> items += "📋  Kopierten Bereich $where einfügen (${time(c.size.toLong())})" to {
-            if (free == null) toast("Alle 12 Spuren sind belegt") else {
+        clip?.let { c ->
+            // zurück in die Quellspur, wenn sie eine Aufnahme ist (Raster-Spuren können kein Audio aufnehmen)
+            val src = song.tracks.getOrNull(clipFrom)?.takeIf { it.kind == Kind.AUDIO }
+            val to = if (src != null) clipFrom else free
+            items += "📋  Kopierten Bereich ${if (src != null) "hier in Spur ${clipFrom + 1}" else where} einfügen (${time(c.size.toLong())})" to {
+            if (to == null) toast("Alle 12 Spuren sind belegt") else {
                 val n = "a${System.currentTimeMillis()}.pcm"; writePcm(File(dir, n), c)
-                if (free == i) change { t.clips += Clip(n, at) }
-                else change { song.tracks[free].apply { clear(); kind = Kind.AUDIO; file = n; start = at; name = "Kopie" } }
+                if (src != null) change { src.clips += Clip(n, at) }
+                else if (to == i) change { t.clips += Clip(n, at) }
+                else change { song.tracks[to].apply { clear(); kind = Kind.AUDIO; file = n; start = at; name = "Kopie" } }
             }
         } }
         items += "✂  Schnipsel $where einfügen …" to { if (free == null) toast("Alle 12 Spuren sind belegt") else { seekPos = at; snippetDialog(free) } }
@@ -2294,8 +2314,8 @@ class TrackView(ctx: Context, var peaks: FloatArray?, head: Float, private val c
                     val hit = clips().indexOfLast { (a, b, _) -> x0 >= a - edge / 2 && x0 <= b + edge / 2 } // Zusatz-Clip unter dem Finger?
                     drag = when {
                         hit >= 0 -> 3 + hit
-                        trimmable && wide && kotlin.math.abs(x0 - c0) < edge -> 1
-                        trimmable && wide && kotlin.math.abs(x0 - c1) < edge -> 2
+                        wide && kotlin.math.abs(x0 - c0) < edge -> 1 // Aufnahme: kürzen; Loop/Raster: verlängern
+                        wide && kotlin.math.abs(x0 - c1) < edge -> 2
                         else -> 0
                     }
                 }

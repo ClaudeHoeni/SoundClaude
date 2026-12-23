@@ -197,7 +197,7 @@ function refresh() {
     seek, timeEl,
     h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn(`🎛  Mischpult ${pref('dock', true) ? 'ausblenden' : 'zeigen'}`, '', () => { setPref('dock', !pref('dock', true)); refresh(); }), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
-    h('p', { class: 'hint' }, 'Zeitleiste unter den Spuren: klicken oder ziehen = rote Linie setzen. Wellenform: Klick = blauer Strich + Position, rote Linie + blauer Strich + Rechtsklick = Bereich dazwischen, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V (Strg+Shift+V = ohne Effekte), Strg+A = ganze Spur, Strg+Z/Y, Strg-Klick = Bereich bis hier, Esc.'))), dock ? mixDock() : null);
+    h('p', { class: 'hint' }, 'Zeitleiste unter den Spuren: klicken oder ziehen = rote Linie setzen. Wellenform: Klick = blauer Strich + Position, rote Linie + blauer Strich + Rechtsklick = Bereich dazwischen, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen (Loop/Raster: verlängern), lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V (Strg+Shift+V = ohne Effekte), Strg+A = ganze Spur, Strg+Z/Y, Strg-Klick = Bereich bis hier, Esc.'))), dock ? mixDock() : null);
   showTime();
   document.getElementById('metro').textContent = `♩ Metronom: ${metronome ? 'an' : 'aus'}`;
   const pb = document.getElementById('playbtn'); // ein Knopf, immer sichtbar in der Kopfzeile
@@ -237,7 +237,8 @@ document.getElementById('export').onclick = e => popup(e.currentTarget, [
 ]);
 
 function showTime() { ui.timeEl.textContent = `${time(seekPos)} / ${time(Math.max(songLength, seekPos))}`; ui.seek.value = seekPos; }
-const head = () => songLength > 0 ? seekPos / songLength : 0;
+const viewLen = () => songLength + Math.max(4 * STEPS * E.stepFrames(song), songLength / 8); // Platz hinter dem Ende zum Ziehen
+const head = () => songLength > 0 ? seekPos / viewLen() : 0;
 function moveHead() { ui.waves.forEach(w => w.draw()); }
 
 // Spurfarben wie in einer DAW: Kopf, Clip und Mischpult-Kanal tragen dieselbe Farbe
@@ -295,7 +296,7 @@ function wave(i, t) {
     return { a: c.start, b: c.start + L, p: peaks.get(k) };
   });
   let sel = null, timer = null, downX = 0, drag = null;
-  const len = () => Math.max(songLength, 1);
+  const len = () => Math.max(viewLen(), 1);
   const shift = () => !drag ? [0, 0] : drag.mode === 'move' ? [drag.by, drag.by] : drag.mode === 'left' ? [drag.by, 0] : [0, drag.by];
   cv.draw = () => {
     const w = cv.width = cv.clientWidth * devicePixelRatio, hh = cv.height = cv.clientHeight * devicePixelRatio, mid = hh / 2, g = cv.getContext('2d');
@@ -348,10 +349,10 @@ function wave(i, t) {
       clearTimeout(timer); timer = null;
       const x0 = (downX - cv.getBoundingClientRect().left) / cv.clientWidth * len(), edge = 12 / cv.clientWidth * len();
       // Ränder nur bei breiten Clips greifbar; sonst (auch daneben) = ganzen Clip verschieben
-      const wide = c1 - c0 > 4 * edge && (t.repeat || 1) === 1; // Loops: nur als Ganzes verschieben
+      const wide = c1 - c0 > 4 * edge; // Ränder: Aufnahme kürzen, Loop/Raster verlängern
       const hit = clipInfo().findLastIndex(({ a, b }) => x0 >= a - edge / 2 && x0 <= b + edge / 2); // Zusatz-Clip unter der Maus?
       if (hit >= 0) drag = { mode: 'clip', k: hit, from: x0, by: 0 }; else
-      drag = { mode: audio && wide && Math.abs(x0 - c0) < edge ? 'left' : audio && wide && Math.abs(x0 - c1) < edge ? 'right' : 'move', from: x0, by: 0 };
+      drag = { mode: wide && Math.abs(x0 - c0) < edge ? 'left' : wide && Math.abs(x0 - c1) < edge ? 'right' : 'move', from: x0, by: 0 };
     }
     if (drag) {
       let by = Math.trunc(frac(e) * len() - drag.from);
@@ -374,11 +375,11 @@ function wave(i, t) {
     else if ((e.shiftKey || e.ctrlKey || e.metaKey) && anchor?.i === i) { // Klick, dann Shift- oder Strg-Klick: Bereich vom Anker bis hier
       const at = Math.floor(frac(e) * len()); selection = { i, a: Math.min(anchor.at, at), b: Math.max(anchor.at, at) }; redrawWaves();
     }
-    else if (!busy()) { anchor = { i, at: Math.floor(frac(e) * len()) }; selection = null; seekPos = Math.floor(frac(e) * songLength); showTime(); moveHead(); redrawWaves(); }
+    else if (!busy()) { anchor = { i, at: Math.floor(frac(e) * len()) }; selection = null; seekPos = Math.floor(frac(e) * len()); showTime(); moveHead(); redrawWaves(); }
   };
   cv.onpointercancel = () => { clearTimeout(timer); timer = null; sel = null; drag = null; cv.draw(); };
   cv.oncontextmenu = e => { e.preventDefault(); clearTimeout(timer); timer = null; openMenu(i, Math.floor(frac(e) * len()), e.clientX, e.clientY); };
-  dropSound(cv, e => Math.floor(frac(e) * songLength), i);
+  dropSound(cv, e => Math.floor(frac(e) * len()), i);
   ui.waves.push(cv); requestAnimationFrame(cv.draw);
   return cv;
 }
@@ -387,7 +388,7 @@ function wave(i, t) {
 function ruler() {
   const cv = h('canvas', { class: 'ruler' });
   cv.draw = () => {
-    const w = cv.width = cv.clientWidth * devicePixelRatio, hh = cv.height = cv.clientHeight * devicePixelRatio, g = cv.getContext('2d'), L = Math.max(songLength, RATE);
+    const w = cv.width = cv.clientWidth * devicePixelRatio, hh = cv.height = cv.clientHeight * devicePixelRatio, g = cv.getContext('2d'), L = Math.max(viewLen(), RATE);
     g.clearRect(0, 0, w, hh);
     const sec = L / RATE, step = [1, 2, 5, 10, 15, 30, 60, 120, 300].find(s => sec / s <= cv.clientWidth / 70) || 600;
     g.fillStyle = css('--slate'); g.font = `${11 * devicePixelRatio}px system-ui`;
@@ -400,7 +401,7 @@ function ruler() {
     const x = head() * w, gs = hh * 0.35; g.beginPath(); g.moveTo(x - gs, 0); g.lineTo(x + gs, 0); g.lineTo(x, gs * 1.2); g.fill(); // Griff
   };
   // Klicken oder ziehen = rote Linie setzen/bewegen
-  const set = e => { seekPos = Math.floor(Math.min(1, Math.max(0, (e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth)) * songLength); showTime(); moveHead(); };
+  const set = e => { seekPos = Math.floor(Math.min(1, Math.max(0, (e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth)) * viewLen()); showTime(); moveHead(); };
   cv.onpointerdown = e => { if (busy()) return; cv.setPointerCapture(e.pointerId); cv.dragging = true; set(e); };
   cv.onpointermove = e => { if (cv.dragging) set(e); };
   cv.onpointerup = cv.onpointercancel = () => { cv.dragging = false; };
@@ -412,6 +413,7 @@ function ruler() {
 // ---------- Auswahl, Zwischenablage, Rechtsklick-Menü, Tasten ----------
 /** Für Schnitte: Loop zu einer Datei ausrollen. Rückgabe [pcm, Spur-Werte]. */
 const unroll = t => (t.repeat || 1) > 1 ? [E.expandRepeat(cloud.pcm.get(t.file), t), { ...t, cutStart: 0, cutEnd: 0 }] : [cloud.pcm.get(t.file), t];
+let clipFrom = null; // Spur, aus der kopiert wurde – Einfügen landet wieder dort
 let selection = null, anchor = null, clip = null, clipRaw = null, lastSound = null; // clip: Mono-PCM aus „Kopieren“ (clipRaw: ohne Lautstärke/Echo/Hall/Blenden)
 const redrawWaves = () => ui.waves?.forEach(w => w.draw());
 const tFmt = f => fmtS(f / RATE);
@@ -422,8 +424,8 @@ function selOps(i) {
   const gain = g => change(() => { t.gains = [...(t.gains || []), [s.a, s.b, g]]; });
   return [
     [`Auswahl ${tFmt(s.a)} – ${tFmt(s.b)}`, null],
-    ['⧉  Kopieren', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); status('kopiert ✓'); }],
-    ['✂  Ausschneiden (Stelle wird still)', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); change(() => t.holes.push([s.a, s.b])); }],
+    ['⧉  Kopieren', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); clipRaw = E.copyRange(song, cloud.pcm, i, s.a, s.b, true); clipFrom = i; status('kopiert ✓'); }],
+    ['✂  Ausschneiden (Stelle wird still)', () => { clip = E.copyRange(song, cloud.pcm, i, s.a, s.b); clipRaw = E.copyRange(song, cloud.pcm, i, s.a, s.b, true); clipFrom = i; change(() => t.holes.push([s.a, s.b])); }],
     ['🔇  Löschen (still)', () => change(() => t.holes.push([s.a, s.b]))],
     ...(t.kind === 'AUDIO' ? [['✋  Verschieben (wird ein Clip, den du ziehen kannst)', () => { // Bereich herauslösen, Stelle bleibt still
       const pcm = E.copyRange(song, cloud.pcm, i, s.a, s.b, true), f = `a${Date.now()}.pcm`; cloud.pcm.set(f, pcm); selection = null;
@@ -622,6 +624,7 @@ function flatten(i) {
 /** Clip aus der Zwischenablage bei `at` einfügen: in eine Aufnahme-Spur als Zusatz-Clip, sonst als neue Spur. */
 function pasteClip(i, at) {
   if (!clip) return;
+  if (song.tracks[clipFrom]?.kind === 'AUDIO') i = clipFrom; // zurück in die Quellspur (Raster-Spuren können kein Audio aufnehmen → neue Spur)
   if (song.tracks[i]?.kind === 'AUDIO') { const f = `a${Date.now()}.pcm`; cloud.pcm.set(f, clip); return change(() => song.tracks[i].clips.push({ file: f, start: at, cutStart: 0, cutEnd: 0, repeat: 1 })); }
   const f = `a${Date.now()}.pcm`, free = song.tracks.findIndex(x => x.kind === 'EMPTY'); // eigene Spur: einzeln verschiebbar
   if (free < 0) return alert('Alle 12 Spuren sind belegt');
@@ -647,7 +650,7 @@ function openMenu(i, at, x, y) {
     ['📍  Rote Linie hierher', () => { seekPos = at; showTime(); moveHead(); }],
     ...(lastSound ? [[`🎵  „${label(lastSound)}“ hier einfügen`, () => insertSound(i, lastSound, at)]] : []),
     ['✂  Schnipsel hier einfügen …', () => snippetDialog(i, at)],
-    ...(clip ? [[`📋  Einfügen hier (${fmtS(clip.length / RATE)})`, () => pasteClip(i, at)], [`📋  Einfügen an der roten Linie`, () => pasteClip(i, seekPos)]] : []),
+    ...(clip ? [[`📋  Einfügen hier${song.tracks[clipFrom]?.kind === 'AUDIO' && clipFrom !== i ? ` (in Spur ${clipFrom + 1})` : ''} (${fmtS(clip.length / RATE)})`, () => pasteClip(i, at)], [`📋  Einfügen an der roten Linie`, () => pasteClip(i, seekPos)]] : []),
     [t.mute ? '🔈  Ton an' : '🔇  Spur stumm', () => change(() => { t.mute = !t.mute; })],
     ...(t.kind === 'AUDIO' ? [['🤖  KI-Trennung dieser Spur', () => separateTrack(i)]] : []),
     ['✎  Spur bearbeiten …', () => editDialog(i)],
@@ -672,7 +675,7 @@ addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && i != null) { e.preventDefault(); selection = { i, a: 0, b: songLength }; redrawWaves(); status(`Spur ${i + 1} ganz markiert`); }
   else if ((e.ctrlKey || e.metaKey) && 'cx'.includes(e.key.toLowerCase()) && selection) {
     const s = selection; e.preventDefault();
-    clip = E.copyRange(song, cloud.pcm, s.i, s.a, s.b); clipRaw = E.copyRange(song, cloud.pcm, s.i, s.a, s.b, true);
+    clip = E.copyRange(song, cloud.pcm, s.i, s.a, s.b); clipRaw = E.copyRange(song, cloud.pcm, s.i, s.a, s.b, true); clipFrom = s.i;
     if (e.key.toLowerCase() === 'x') change(() => song.tracks[s.i].holes.push([s.a, s.b])); else status('kopiert ✓');
   }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip && i != null) { // Strg+Shift+V: ohne Effekte (Lautstärke, Echo, Hall, Blenden) einfügen
@@ -683,9 +686,15 @@ addEventListener('keydown', e => {
 function applyDrag(t, d, alen) {
   if (d.by === 0 || Math.abs(d.by) < RATE / 200) return refresh();
   change(() => {
-    if (t.kind !== 'AUDIO') { // Raster rastet auf Takte ein
-      t.startBar = Math.max(0, t.startBar + Math.round(d.by / (STEPS * E.stepFrames(song))));
-      if (!Math.round(d.by / (STEPS * E.stepFrames(song)))) return;
+    if (t.kind !== 'AUDIO') { // Raster rastet auf Takte ein; Ränder ziehen = Takte dazu/weg (Muster wiederholt sich)
+      const n = Math.round(d.by / (STEPS * E.stepFrames(song)));
+      if (d.mode === 'right') t.bars = Math.max(1, Math.min(64, t.bars + n));
+      else if (d.mode === 'left') { const k = Math.max(-t.startBar, Math.min(t.bars - 1, n), t.bars - 64); t.startBar += k; t.bars -= k; }
+      else t.startBar = Math.max(0, t.startBar + n);
+    } else if ((t.repeat || 1) > 1 && d.mode !== 'move' && d.mode !== 'clip') { // Loop: Ränder ziehen = Wiederholungen dazu/weg
+      const one = alen / t.repeat, n = Math.round(d.by / one);
+      if (d.mode === 'right') t.repeat = Math.max(1, t.repeat + n);
+      else { const k = Math.max(-Math.floor(t.start / one), Math.min(t.repeat - 1, n)); t.repeat -= k; t.start += k * one; }
     } else if (d.mode === 'clip') {
       const c = t.clips[d.k]; c.start = Math.max(0, c.start + d.by);
     } else if (d.mode === 'move') {
