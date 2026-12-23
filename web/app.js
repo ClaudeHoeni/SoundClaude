@@ -799,7 +799,7 @@ const metaOf = n => { const m = libMeta[n] || {}; return { tags: Array.isArray(m
 function libPanel() {
   const list = h('div');
   const target = h('select', { onchange: () => setPref('libCat', target.value) },
-    [['auto', 'Automatisch einsortieren'], ...CATS.map(c => [c, c])].map(([v, t]) => h('option', { value: v, selected: v === pref('libCat', 'auto') }, t)));
+    [['auto', 'Automatisch einsortieren'], ...CATS.filter(c => c !== 'Instrumente').map(c => [c, c])].map(([v, t]) => h('option', { value: v, selected: v === pref('libCat', 'auto') }, t)));
   const fileIn = h('input', { type: 'file', accept: 'audio/*,video/*', multiple: true, hidden: true, onchange: () => upload([...fileIn.files], target.value) });
   const search = h('input', { type: 'text', placeholder: '🔍 Suchen: Name, Tag oder Notiz', value: libSearch,
     oninput: () => { libSearch = search.value; fill(); } });
@@ -813,7 +813,7 @@ function libPanel() {
   // Liste neu füllen, ohne das Suchfeld zu ersetzen (sonst verliert es beim Tippen den Fokus)
   function fill() {
     const q = libSearch.trim().toLowerCase();
-    const hits = libList.filter(s => !q || [s.name, ...metaOf(s.name).tags, metaOf(s.name).note].join(' ').toLowerCase().includes(q));
+    const hits = libList.filter(s => s.cat !== 'Instrumente' && (!q || [s.name, ...metaOf(s.name).tags, metaOf(s.name).note].join(' ').toLowerCase().includes(q))); // eigene Instrumente: eigene Instrumenten-Bibliothek
     list.replaceChildren();
     if (!libList.length) list.append(h('p', { class: 'hint' }, 'Noch keine Sounds in der Bibliothek.'));
     else if (!hits.length) list.append(h('p', { class: 'hint' }, 'Nichts gefunden.'));
@@ -1317,7 +1317,7 @@ function instrumentDialog(i) {
   zone.ondragleave = () => zone.classList.remove('over');
   zone.ondrop = e => { const n = e.dataTransfer.getData('text/sc-sound'); zone.classList.remove('over'); if (n) { e.preventDefault(); add(n); } };
   const pick = h('select', { onchange: e => { if (e.target.value) add(e.target.value); e.target.value = ''; } }, h('option', { value: '' }, '＋ oder aus der Liste wählen …'),
-    ['Instruments', 'Eigene', 'Instrumente'].map(c => h('optgroup', { label: c }, libList.filter(x => x.cat === c).map(x => h('option', { value: x.name }, label(x.name))))));
+    ['Instruments', 'Eigene'].map(c => h('optgroup', { label: c }, libList.filter(x => x.cat === c).map(x => h('option', { value: x.name }, label(x.name))))));
   const scale = () => { // alle Zeilen von tief nach hoch
     const s = E.soundsOf(t, cloud.pcm), step = Math.round(0.35 * RATE), out = new Int16Array(step * s.length + RATE);
     [...s].reverse().forEach((a, k) => { for (let j = 0; j < a.length && k * step + j < out.length; j++) out[k * step + j] = Math.max(-32768, Math.min(32767, out[k * step + j] + a[j] * 32767)); });

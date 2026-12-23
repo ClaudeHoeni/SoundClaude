@@ -1498,7 +1498,7 @@ class MainActivity : Activity() {
         return Library(p.getString("libSite", "https://musik.3dib.de")!!, p.getString("ncUser", "")!!, p.getString("ncPass", "")!!)
     }
 
-    private val libCats = Classify.CATS
+    private val libCats = Classify.CATS - "Instrumente" // eigene Instrumente: über das Melodie-Raster, nicht in der Ton-Bibliothek
     private var uploadCat = "auto"
 
     private fun soundLabel(name: String, meta: Map<String, Pair<List<String>, String>>): String {
@@ -1514,7 +1514,7 @@ class MainActivity : Activity() {
         thread {
             val (names, meta) = try { lib.list() to lib.meta() } catch (e: Exception) { toast("${e.message}"); return@thread }
             // „Kategorie/Datei“ -> erst Kategorie wählen, dann Sound
-            val byCat = names.groupBy { if ('/' in it) it.substringBefore('/') else "Eigene" }
+            val byCat = names.groupBy { if ('/' in it) it.substringBefore('/') else "Eigene" } - "Instrumente"
             val cats = (libCats + byCat.keys).distinct().filter { it in byCat }
             runOnUiThread {
                 val items = cats.map { "$it (${byCat[it]!!.size})" } + "🔗  Link-Bibliothek" + "⚙  Adresse der Bibliothek"
