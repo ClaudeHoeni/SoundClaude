@@ -123,6 +123,12 @@ class Recorder(private val out: File, private val capture: android.media.project
 }
 
 /** Einzelnen Klang kurz anspielen (Schlagzeug-Vorschau). */
+/** Mono abspielen ohne automatisches Freigeben (für „▶ Probe“ mit Stopp und Fortschritt). */
+fun startOnce(s: FloatArray): AudioTrack {
+    val pcm = ShortArray(s.size) { toPcm16(s[it]) }
+    return track(1, pcm.size * 2, AudioTrack.MODE_STATIC).apply { write(pcm, 0, pcm.size); play() }
+}
+
 fun playOnce(s: FloatArray) {
     val pcm = ShortArray(s.size) { toPcm16(s[it]) }
     val at = track(1, pcm.size * 2, AudioTrack.MODE_STATIC)

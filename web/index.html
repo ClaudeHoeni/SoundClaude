@@ -24,7 +24,7 @@
   .hb { display: flex; gap: 3px; } .hb button { padding: 1px 7px; font-size: 12px; box-shadow: none; background: rgba(0,0,0,.28); border-radius: 6px; }
   .hb button.on { background: var(--red); }
   canvas.wave.small { height: 26px; }
-  body.dock main { padding-bottom: calc(var(--fader, 104px) + 180px); } body.dock.dockfold main { padding-bottom: 50px; }
+  body.dock main { padding-bottom: calc(var(--dockh, 0px) + 20px); }
   #mixdock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); box-shadow: 0 -3px 12px rgba(0,0,0,.25); }
   .dockbar { display: flex; align-items: center; gap: 8px; padding: 2px 8px; cursor: ns-resize; touch-action: none; user-select: none; border-bottom: 1px solid var(--wave-line); }
   .dockbar .grip { flex: 1; height: 5px; border-radius: 3px; background: var(--wave-line); max-width: 80px; margin: 0 auto; }
@@ -36,7 +36,8 @@
   .strip input.fader { writing-mode: vertical-lr; direction: rtl; height: var(--fader, 104px); width: 26px; }
   .strip input.pan { width: 58px; }
   .strip button { padding: 2px 8px; box-shadow: none; font-size: 12px; }
-  body.dock aside { max-height: calc(100vh - 330px); }
+  body.dock aside { max-height: calc(100vh - 80px - var(--dockh, 0px)); }
+  .probebar { display: flex; align-items: center; gap: 8px; margin-top: 10px; } .probebar progress { flex: 1; height: 10px; accent-color: var(--main); } .probebar small { color: var(--slate); min-width: 90px; }
   @media (max-width: 1000px) { aside { order: 2; } body.dock aside { max-height: none; } } /* schmal: Spuren zuerst, Bibliothek darunter */
   @media (max-width: 600px) { .trow { grid-template-columns: 96px 1fr; } } canvas.ruler { width: 100%; height: 34px; display: block; cursor: ew-resize; touch-action: none; }
   * { box-sizing: border-box; }
@@ -46,7 +47,8 @@
   main { padding: 12px 14px 40px; }
   .cols { display: flex; gap: 14px; margin: 0 auto; align-items: flex-start; }
   .mainc { flex: 1; min-width: 0; }
-  aside { width: 320px; flex: none; position: sticky; top: 70px; max-height: calc(100vh - 80px); overflow: auto; }
+  aside { width: 320px; flex: none; position: sticky; top: 70px; max-height: calc(100vh - 80px); overflow-y: auto; overflow-x: hidden; }
+  aside .row { flex-wrap: wrap; } aside select { max-width: 100%; }
   details.side { background: var(--side); border-radius: 14px; padding: 4px 8px; margin-bottom: 10px; }
   details.side > summary { font-size: 15px; color: var(--slate); text-transform: uppercase; letter-spacing: .05em; padding: 8px 2px; }
   @media (max-width: 1000px) { .cols { flex-direction: column; } aside { width: auto; position: static; max-height: none; } .mainc { max-width: none; } }
@@ -83,7 +85,7 @@
   details { margin: 6px 0; } summary { cursor: pointer; font-weight: 600; padding: 6px 2px; }
   select { font: inherit; padding: 6px; }
   .tag { background: var(--a); color: var(--main); border-radius: 8px; padding: 1px 6px; margin-left: 5px; font-size: 11px; }
-  .ctx { position: fixed; z-index: 50; background: var(--card); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.3); padding: 6px; display: flex; flex-direction: column; min-width: 240px; }
+  .ctx { position: fixed; z-index: 50; max-height: calc(100vh - 16px); overflow-y: auto; background: var(--card); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.3); padding: 6px; display: flex; flex-direction: column; min-width: 240px; }
   .ctx button { background: transparent; color: var(--text); box-shadow: none; text-align: left; padding: 8px 10px; border-radius: 8px; }
   .ctx button:hover { background: var(--a); }
   .ctxhead { font-size: 12px; color: var(--slate); padding: 4px 10px; border-bottom: 1px solid var(--wave-line); margin-bottom: 4px; }

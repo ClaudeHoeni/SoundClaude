@@ -30,10 +30,25 @@ const time = f => { const s = Math.floor(Math.max(0, f) / RATE); return `${Math.
 const status = t => { document.getElementById('status').textContent = t; };
 
 function dialog(title, body, buttons) {
-  const d = h('dialog', {}, h('h3', {}, title), body, h('div', { class: 'row' }, buttons.map(([t, cls, fn]) => btn(t, cls, () => { if (fn?.() !== false) d.close(); }))));
-  d.addEventListener('close', () => d.remove());
+  const d = h('dialog', {}, h('h3', {}, title), body, h('div', { class: 'row' }, buttons.map(([t, cls, fn]) => btn(t, cls, e => { if (fn?.(e.currentTarget) !== false) d.close(); }))));
+  d.addEventListener('close', () => { probeSrc?.stop(); d.remove(); });
   document.body.append(d); d.showModal(); return d;
 }
+let probeSrc = null;
+/** „▶ Probe“: Stereo-Ausschnitt spielen; nochmal drücken = Stopp. Der Balken zeigt, wie weit und wie lang. */
+function probe(b, bar, render) {
+  if (probeSrc) { probeSrc.stop(); return; }
+  const st = render(), n = st.length / 2, buf = ctx.createBuffer(2, n, RATE), l = new Float32Array(n), rr = new Float32Array(n);
+  for (let k = 0; k < n; k++) { l[k] = st[2 * k]; rr[k] = st[2 * k + 1]; }
+  buf.copyToChannel(l, 0); buf.copyToChannel(rr, 1);
+  const src = ctx.createBufferSource(), label = b.textContent, dur = n / RATE, [pg, txt] = bar.children;
+  src.buffer = buf; src.connect(ctx.destination); probeSrc = src; b.textContent = '■ Stopp';
+  src.onended = () => { probeSrc = null; b.textContent = label; pg.value = 0; txt.textContent = `Probe: ${dur.toFixed(1)} s`; };
+  ctx.resume(); src.start(); const t0 = ctx.currentTime;
+  const tick = () => { if (probeSrc !== src) return; const t = Math.min(dur, ctx.currentTime - t0); pg.value = t / dur; txt.textContent = `${t.toFixed(1)} / ${dur.toFixed(1)} s`; requestAnimationFrame(tick); };
+  tick();
+}
+const probeBar = () => h('div', { class: 'probebar' }, h('progress', { max: 1, value: 0 }), h('small', {}, ''));
 const ask = (msg, ok) => dialog(msg, '', [['Ja', 'main', ok], ['Nein', '', null]]);
 function slider(box, label, lo, hi, v, fmt) {
   const l = h('label', { class: 'f' }), r = h('input', { type: 'range', min: lo, max: Math.max(lo + 1, hi), value: Math.min(Math.max(v, lo), hi) });
@@ -175,14 +190,14 @@ function refresh() {
   if (song.tracks.some(t => t.kind !== 'EMPTY' && !t.mute)) tracks.append(btn('✨  KI-Arrangement: fertiger Song aus meinen Spuren', 'main', arrangeDialog));
   const side = (key, title, body) => h('details', { class: 'side', open: pref('open.' + key, true), ontoggle: e => setPref('open.' + key, e.target.open) }, h('summary', {}, title), body);
   const dock = pref('dock', true) && song.tracks.some(t => t.kind !== 'EMPTY');
-  document.body.classList.toggle('dock', dock); if (!dock) document.body.classList.remove('dockfold');
+  document.body.classList.toggle('dock', dock); if (!dock) { document.body.classList.remove('dockfold'); document.documentElement.style.setProperty('--dockh', '0px'); }
   app.replaceChildren(h('div', { class: 'cols' }, h('aside', {}, side('lib', 'Bibliothek', libPanel()), side('links', 'Link-Bibliothek', linksPanel())), h('div', { class: 'mainc' },
     h('h2', { onclick: renameSong }, song.name + '  ✎'),
     h('div', { class: 'row' }, btn('↶  Zurück', '', undoLast), btn('↷  Wiederholen', '', redoLast)),
     seek, timeEl,
     h('div', { class: 'row' }, btn(`Tempo: ${song.bpm} BPM`, '', tempoDialog), btn(`🎛  Mischpult ${pref('dock', true) ? 'ausblenden' : 'zeigen'}`, '', () => { setPref('dock', !pref('dock', true)); refresh(); }), btn('Songs', '', songsDialog)),
     h('h3', {}, 'Spuren'), tracks,
-    h('p', { class: 'hint' }, 'Zeitleiste unter den Spuren: klicken oder ziehen = rote Linie setzen. Wellenform: Klick = blauer Strich + Position, rote Linie + blauer Strich + Rechtsklick = Bereich dazwischen, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V, Esc.'))), dock ? mixDock() : null);
+    h('p', { class: 'hint' }, 'Zeitleiste unter den Spuren: klicken oder ziehen = rote Linie setzen. Wellenform: Klick = blauer Strich + Position, rote Linie + blauer Strich + Rechtsklick = Bereich dazwischen, Shift-Klick = Bereich markieren, Rechtsklick = Menü (Kopieren, Einfügen, Lauter/Leiser, Löschen …), Clip greifen und ziehen = verschieben, Rand ziehen = kürzen, lange drücken und ziehen = markieren. Tasten: Leertaste = Abspielen/Stopp, Entf = Auswahl löschen, Strg+C/X/V (Strg+Shift+V = ohne Effekte), Strg+A = ganze Spur, Strg+Z/Y, Strg-Klick = Bereich bis hier, Esc.'))), dock ? mixDock() : null);
   showTime();
   document.getElementById('metro').textContent = `♩ Metronom: ${metronome ? 'an' : 'aus'}`;
   const pb = document.getElementById('playbtn'); // ein Knopf, immer sichtbar in der Kopfzeile
@@ -195,7 +210,8 @@ function popup(anchor, items) {
   const m = h('div', { class: 'ctx' }, items.map(([text, fn]) => fn ? h('button', { onclick: () => { closeMenu(); fn(); } }, text) : h('div', { class: 'ctxhead' }, text)));
   document.body.append(m);
   const r = anchor.getBoundingClientRect(), mr = m.getBoundingClientRect();
-  m.style.left = Math.max(8, Math.min(r.right - mr.width, innerWidth - mr.width - 8)) + 'px'; m.style.top = (r.bottom + 6) + 'px';
+  m.style.left = Math.max(8, Math.min(r.right - mr.width, innerWidth - mr.width - 8)) + 'px';
+  m.style.top = Math.max(8, r.bottom + 6 + mr.height <= innerHeight - 8 ? r.bottom + 6 : Math.max(r.top - 6 - mr.height, innerHeight - 8 - mr.height)) + 'px'; // unten kein Platz: nach oben
 }
 document.getElementById('playbtn').onclick = () => { if (!song) return; busy() ? stopAll() : play(); };
 document.getElementById('settings').onclick = e => popup(e.currentTarget, [
@@ -355,7 +371,7 @@ function wave(i, t) {
       selection = { i, a: Math.floor(a * len()), b: Math.floor(b * len()) }; redrawWaves(); openMenu(i, selection.a, e.clientX, e.clientY);
     }
     else if (drag) { const d = drag; drag = null; applyDrag(t, d, alen); }
-    else if (e.shiftKey && anchor?.i === i) { // Shift-Klick: Bereich vom Anker bis hier
+    else if ((e.shiftKey || e.ctrlKey || e.metaKey) && anchor?.i === i) { // Klick, dann Shift- oder Strg-Klick: Bereich vom Anker bis hier
       const at = Math.floor(frac(e) * len()); selection = { i, a: Math.min(anchor.at, at), b: Math.max(anchor.at, at) }; redrawWaves();
     }
     else if (!busy()) { anchor = { i, at: Math.floor(frac(e) * len()) }; selection = null; seekPos = Math.floor(frac(e) * songLength); showTime(); moveHead(); redrawWaves(); }
@@ -396,7 +412,7 @@ function ruler() {
 // ---------- Auswahl, Zwischenablage, Rechtsklick-Menü, Tasten ----------
 /** Für Schnitte: Loop zu einer Datei ausrollen. Rückgabe [pcm, Spur-Werte]. */
 const unroll = t => (t.repeat || 1) > 1 ? [E.expandRepeat(cloud.pcm.get(t.file), t), { ...t, cutStart: 0, cutEnd: 0 }] : [cloud.pcm.get(t.file), t];
-let selection = null, anchor = null, clip = null, lastSound = null; // clip: Mono-PCM aus „Kopieren“
+let selection = null, anchor = null, clip = null, clipRaw = null, lastSound = null; // clip: Mono-PCM aus „Kopieren“ (clipRaw: ohne Lautstärke/Echo/Hall/Blenden)
 const redrawWaves = () => ui.waves?.forEach(w => w.draw());
 const tFmt = f => fmtS(f / RATE);
 
@@ -440,11 +456,10 @@ function fxDialog(i, s) {
     str.replaceChildren(...[['leicht', 0.3], ['mittel', 0.5], ['stark', 0.8]].map(([n, v]) => btn((v === amt ? '✓ ' : '') + n, v === amt ? 'main' : '', () => { amt = v; paint(); })));
   };
   paint();
-  dialog(`✨ Effekt ${tFmt(s.a)} – ${tFmt(s.b)}`, h('div', {}, pick, h('p', { class: 'hint' }, 'Stärke:'), str), [
-    ['▶ Probe', '', () => { const tmp = E.parseSong(E.songJson(song)); (tmp.tracks[i].fxr ||= []).push([s.a, s.b, type, amt]);
-      const m = new E.Mixer(tmp, cloud.pcm, { only: i }), st = E.renderAll(m, s.a, Math.min(s.b - s.a + RATE, 15 * RATE)), n = st.length / 2, b = ctx.createBuffer(2, n, RATE);
-      const l = new Float32Array(n), r = new Float32Array(n); for (let k = 0; k < n; k++) { l[k] = st[2 * k]; r[k] = st[2 * k + 1]; }
-      b.copyToChannel(l, 0); b.copyToChannel(r, 1); const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); ctx.resume(); src.start(); return false; }],
+  const bar = probeBar();
+  dialog(`✨ Effekt ${tFmt(s.a)} – ${tFmt(s.b)}`, h('div', {}, pick, h('p', { class: 'hint' }, 'Stärke:'), str, bar), [
+    ['▶ Probe', '', b => { probe(b, bar, () => { const tmp = E.parseSong(E.songJson(song)); (tmp.tracks[i].fxr ||= []).push([s.a, s.b, type, amt]);
+      return E.renderAll(new E.Mixer(tmp, cloud.pcm, { only: i }), s.a, Math.min(s.b - s.a + RATE, 15 * RATE)); }); return false; }],
     ['Anwenden', 'main', () => change(() => (t.fxr ||= []).push([s.a, s.b, type, amt]))], ['Abbrechen', '', null]]);
 }
 
@@ -577,11 +592,10 @@ function rangeDialog(i, s) {
   const treb = slider(box, 'Höhen (Klarheit, Zischen)', -12, 12, 0, v => v ? dbf(v) : 'unverändert');
   box.append(h('p', { class: 'hint' }, 'Höhen runter = weniger Zischen/Rauschen, Tiefen runter = weniger Brummen/Dröhnen. Mehrfach anwendbar, „Zurück“ macht es rückgängig.'));
   const apply = tr => { if (+vol.value) tr.gains.push([s.a, s.b, 10 ** (vol.value / 20)]); if (+bass.value || +treb.value) (tr.eqs ||= []).push([s.a, s.b, +bass.value, +treb.value]); };
+  const bar = probeBar(); box.append(bar);
   dialog(`🎚 Bereich ${tFmt(s.a)} – ${tFmt(s.b)}`, box, [
-    ['▶ Probe', '', () => { const tmp = E.parseSong(E.songJson(song)); apply(tmp.tracks[i]);
-      const m = new E.Mixer(tmp, cloud.pcm, { only: i }), st = E.renderAll(m, s.a, Math.min(s.b - s.a, 15 * RATE)), n = st.length / 2, b = ctx.createBuffer(2, n, RATE);
-      const l = new Float32Array(n), r = new Float32Array(n); for (let k = 0; k < n; k++) { l[k] = st[2 * k]; r[k] = st[2 * k + 1]; }
-      b.copyToChannel(l, 0); b.copyToChannel(r, 1); const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); ctx.resume(); src.start(); return false; }],
+    ['▶ Probe', '', b => { probe(b, bar, () => { const tmp = E.parseSong(E.songJson(song)); apply(tmp.tracks[i]);
+      return E.renderAll(new E.Mixer(tmp, cloud.pcm, { only: i }), s.a, Math.min(s.b - s.a, 15 * RATE)); }); return false; }],
     ['Anwenden', 'main', () => change(() => apply(t))], ['Abbrechen', '', null]]);
 }
 
@@ -643,7 +657,7 @@ function openMenu(i, at, x, y) {
   const m = h('div', { class: 'ctx' }, items.map(([text, fn]) => fn ? h('button', { onclick: () => { closeMenu(); fn(); } }, text) : h('div', { class: 'ctxhead' }, text)));
   document.body.append(m);
   const r = m.getBoundingClientRect();
-  m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+  m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
 }
 addEventListener('pointerdown', e => { if (!e.target.closest('.ctx')) closeMenu(); }, true);
 
@@ -655,9 +669,14 @@ addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); redoLast(); }
   else if (e.key === 'Escape') { closeMenu(); selection = null; anchor = null; redrawWaves(); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { e.preventDefault(); const s = selection; change(() => song.tracks[s.i].holes.push([s.a, s.b])); }
-  else if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selection) { clip = E.copyRange(song, cloud.pcm, selection.i, selection.a, selection.b); status('kopiert ✓'); }
-  else if ((e.ctrlKey || e.metaKey) && e.key === 'x' && selection) { const s = selection; clip = E.copyRange(song, cloud.pcm, s.i, s.a, s.b); change(() => song.tracks[s.i].holes.push([s.a, s.b])); }
-  else if ((e.ctrlKey || e.metaKey) && e.key === 'v' && clip && i != null) { e.preventDefault(); pasteClip(i, seekPos); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && i != null) { e.preventDefault(); selection = { i, a: 0, b: songLength }; redrawWaves(); status(`Spur ${i + 1} ganz markiert`); }
+  else if ((e.ctrlKey || e.metaKey) && 'cx'.includes(e.key.toLowerCase()) && selection) {
+    const s = selection; e.preventDefault();
+    clip = E.copyRange(song, cloud.pcm, s.i, s.a, s.b); clipRaw = E.copyRange(song, cloud.pcm, s.i, s.a, s.b, true);
+    if (e.key.toLowerCase() === 'x') change(() => song.tracks[s.i].holes.push([s.a, s.b])); else status('kopiert ✓');
+  }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip && i != null) { // Strg+Shift+V: ohne Effekte (Lautstärke, Echo, Hall, Blenden) einfügen
+    e.preventDefault(); const c = clip; if (e.shiftKey && clipRaw) clip = clipRaw; pasteClip(i, seekPos); clip = c; }
 });
 
 /** Ergebnis eines Zieh-Vorgangs übernehmen. */
@@ -1408,7 +1427,7 @@ function mixDock() {
     onpointermove: e => { if (y0 !== null) setH(Math.max(40, Math.min(innerHeight - 260, h0 + y0 - e.clientY))); },
     onpointerup: () => { if (y0 === null) return; y0 = null; setPref('dockH', parseInt(document.documentElement.style.getPropertyValue('--fader'))); } },
     h('button', { onclick: () => { setPref('dockOpen', !open); refresh(); } }, open ? '▾ Mischpult zuklappen' : '▸ Mischpult aufklappen'), open ? h('span', { class: 'grip' }) : null);
-  return h('div', { id: 'mixdock' }, bar, open ? h('div', { class: 'strips' }, song.tracks.map((t, i) => {
+  const el = h('div', { id: 'mixdock' }, bar, open ? h('div', { class: 'strips' }, song.tracks.map((t, i) => {
     if (t.kind === 'EMPTY') return null;
     const [pf, po] = fader(t, 'pan', -100, 100, v => Math.abs(v) < .005 ? 'Mitte' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100), 'pan');
     const [vf, vo] = fader(t, 'vol', 0, 150, v => Math.round(v * 100) + ' %', 'fader');
@@ -1417,6 +1436,9 @@ function mixDock() {
       h('button', { class: t.mute ? 'red' : '', title: 'Stumm an/aus', onclick: () => change(() => { t.mute = !t.mute; }) }, 'M'),
       h('button', { title: 'Nur diese Spur abspielen', onclick: () => playSolo(i) }, soloTrack === i ? '■' : '▶'));
   })) : null);
+  const measure = () => document.documentElement.style.setProperty('--dockh', el.offsetHeight + 'px');
+  new ResizeObserver(measure).observe(el);
+  return el;
 }
 
 function exportWav() {

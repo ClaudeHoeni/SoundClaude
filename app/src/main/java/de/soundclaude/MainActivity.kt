@@ -887,6 +887,32 @@ class MainActivity : Activity() {
             .show().lined()
     }
 
+    @Volatile private var probeAt: android.media.AudioTrack? = null
+    /** „▶ Probe“: nochmal drücken = Stopp; Balken und Text zeigen, wie weit und wie lang. */
+    private fun probe(btn: Button, bar: ProgressBar, info: TextView, render: () -> FloatArray) {
+        if (probeAt != null) { probeAt = null; return } // Schleife unten hält an und gibt frei
+        btn.text = "…"
+        thread {
+            val s = render(); val at = startOnce(s); probeAt = at
+            val dur = s.size.toFloat() / RATE
+            runOnUiThread { btn.text = "■ Stopp" }
+            while (probeAt === at && at.playbackHeadPosition < s.size) {
+                val t = at.playbackHeadPosition.toFloat() / RATE
+                runOnUiThread { bar.progress = (t / dur * 1000).toInt(); info.text = "%.1f / %.1f s".format(t, dur) }
+                Thread.sleep(50)
+            }
+            if (probeAt === at) probeAt = null
+            runCatching { at.pause(); at.release() }
+            runOnUiThread { btn.text = "▶ Probe"; bar.progress = 0; info.text = "Probe: %.1f s".format(dur) }
+        }
+    }
+    private fun probeRow(box: LinearLayout): Pair<ProgressBar, TextView> {
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
+        val info = TextView(this).apply { textSize = 12f; setTextColor(C.SLATE) }
+        box.addView(row(bar, info).apply { (info.layoutParams as LinearLayout.LayoutParams).apply { width = WRAP_CONTENT; weight = 0f } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        return bar to info
+    }
+
     /** Effekt für einen Bereich wählen (Echo, Hall, Telefon, Verzerrung, Roboter, Tremolo), Stärke wählen, Probe hören, anwenden. */
     private fun fxDialog(i: Int, a: Long, b: Long) {
         var type = 1; var amt = 0.5
@@ -903,17 +929,19 @@ class MainActivity : Activity() {
         box.addView(hint("Stärke:"))
         box.addView(row(*stBtns.toTypedArray()))
         paint()
+        val (bar, info) = probeRow(box)
         val dlg = AlertDialog.Builder(this).setTitle("✨ Effekt ${time(a)} – ${time(b)}").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Anwenden") { _, _ -> change { song.tracks[i].fxr += doubleArrayOf(a.toDouble(), b.toDouble(), type.toDouble(), amt) } }
             .setNeutralButton("▶ Probe", null).setNegativeButton("Abbrechen", null).show()
-        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { // Probe: Bereich (+1 s Ausklang) solo, Dialog bleibt offen
+        dlg.setOnDismissListener { probeAt = null }
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).let { pb -> pb.setOnClickListener { // Probe: Bereich (+1 s Ausklang) solo, Dialog bleibt offen
             val s = Song.fromJson(song.toJson()).also { it.tracks[i].fxr += doubleArrayOf(a.toDouble(), b.toDouble(), type.toDouble(), amt) }
-            thread {
+            probe(pb, bar, info) {
                 val n = min(b - a + RATE, 15L * RATE).toInt(); val out = FloatArray(2 * n)
                 Mixer(s, dir, only = i).use { it.render(a, out, n) }
-                playOnce(FloatArray(n) { (out[2 * it] + out[2 * it + 1]) / 2 })
+                FloatArray(n) { (out[2 * it] + out[2 * it + 1]) / 2 }
             }
-        }
+        } }
     }
 
     /** Bereich gezielt bearbeiten: Lautstärke in dB, Tiefen und Höhen. „▶ Probe“ spielt den Bereich solo (höchstens 15 s). */
@@ -925,6 +953,7 @@ class MainActivity : Activity() {
         val bass = slider(box, "Tiefen (Bass, Wärme)", -12, 12, 0, fmt = db)
         val treb = slider(box, "Höhen (Klarheit, Zischen)", -12, 12, 0, fmt = db)
         box.addView(hint("Höhen runter = weniger Zischen/Rauschen, Tiefen runter = weniger Brummen/Dröhnen. Mehrfach anwendbar, „Zurück“ macht es rückgängig."))
+        val (bar, info) = probeRow(box)
         fun apply(t: Track) {
             if (vol.progress != 0) t.gains += doubleArrayOf(a.toDouble(), b.toDouble(), Math.pow(10.0, vol.progress / 20.0))
             if (bass.progress != 0 || treb.progress != 0) t.eqs += doubleArrayOf(a.toDouble(), b.toDouble(), bass.progress.toDouble(), treb.progress.toDouble())
@@ -932,14 +961,15 @@ class MainActivity : Activity() {
         val dlg = AlertDialog.Builder(this).setTitle("🎚 Bereich ${time(a)} – ${time(b)}").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Anwenden") { _, _ -> change { apply(tr) } }
             .setNeutralButton("▶ Probe", null).setNegativeButton("Abbrechen", null).show()
-        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { // Probe, Dialog bleibt offen
+        dlg.setOnDismissListener { probeAt = null }
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).let { pb -> pb.setOnClickListener { // Probe, Dialog bleibt offen
             val s = Song.fromJson(song.toJson()).also { apply(it.tracks[i]) }
-            thread {
+            probe(pb, bar, info) {
                 val n = min(b - a, 15L * RATE).toInt(); val out = FloatArray(2 * n)
                 Mixer(s, dir, only = i).use { it.render(a, out, n) }
-                playOnce(FloatArray(n) { (out[2 * it] + out[2 * it + 1]) / 2 })
+                FloatArray(n) { (out[2 * it] + out[2 * it + 1]) / 2 }
             }
-        }
+        } }
     }
 
     /** Bereich so, wie er klingt, als WAV in die Bibliothek (Eigene/Schnipsel …) – danach überall einfügbar. */
