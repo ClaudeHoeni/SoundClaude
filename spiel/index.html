@@ -69,10 +69,10 @@ a.btn{display:inline-block;border-radius:14px;padding:18px 1.1rem;font-weight:70
 .pic i{background:#8a1f45;box-shadow:inset 0 0 0 1px #ffd98a;transition:opacity .4s}.pic i:nth-child(even){background:#6d1838}.pic i.on{opacity:0}
 @media(prefers-reduced-motion:reduce){.pic i{transition:none}}
 .src{font-size:.8rem;overflow-wrap:anywhere}.src a{color:inherit}
-details{margin:24px 0 0}.gate{margin-top:20px}.gate h2{margin-top:28px}.gate p{margin-top:10px}.ver{margin:0 0 24px;font-size:.8em}.ver ul{margin:0;padding-left:20px}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
+details{margin:24px 0 0}.send{margin-top:12px}#geteilt:not(:empty){margin-top:10px}#geteilt input{display:block;width:100%;margin-top:8px}.gate{margin-top:20px}.gate h2{margin-top:28px}.gate p{margin-top:10px}.ver{margin:0 0 24px;font-size:.8em}.ver ul{margin:0;padding-left:20px}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
 </style></head><body>
 <canvas id="sky" aria-hidden="true"></canvas><main id="app"></main>
-<script src="qrcode.js"></script><script>
+<script src="qrcode.js"></script><script src="teilen.js"></script><script>
 {
 // Quiz: erste Antwort ist richtig, die Anzeige verschiebt die Reihenfolge.
 const QUIZ=[
@@ -709,6 +709,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.7.0','28.12.2026','Links zum Mitspielen und für eigene Runden verschicken'],
 ['1.6.0','28.12.2026','Mehrere getrennte Runden, Hilfe auf der Startseite, Versionsnummer'],
 ['1.5.0','28.12.2026','Neues Spiel: Lieder raten'],
 ['1.4.1','28.12.2026','Teekesselchen schwieriger'],
@@ -804,7 +805,7 @@ return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="
 const V={klick:solo,toene:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht, ${viele(S.want)}</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig, ${viele(S.want+'2')}</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
-<div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${g==='uhr'?'':`<small>${info(g)}</small>`}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
+<div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}${GUEST?'<div class="row send"><button class="line" data-do="gast">Mitspieler per Link einladen</button><button class="line" data-do="freunde">Freunden eine eigene Runde schicken</button></div><p id="geteilt" role="status"></p>':''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${g==='uhr'?'':`<small>${info(g)}</small>`}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
 <label class="who" for="who">Wer spielt mit? Wer ein Handy hat, erscheint von selbst. Alle anderen hier eintragen, mit Komma getrennt<input id="who" autocomplete="off" placeholder="zum Beispiel Erna, Karl, Petra" value="${esc(S.who)}"></label>
 <p>${folk().length?'Gleiche Vornamen bitte unterscheiden, etwa Karl M. und Karl B.':S.on?'Für die Punktewertung braucht die App die Namen.':'Mit Namen sagt die App an, wer als Nächstes dran ist.'}</p>
 <div class="foot"><button class="line" data-do="on" aria-pressed="${S.on}">Punktewertung: ${S.on?'an':'aus'}</button>${counts()?`<button class="go" data-do="play" data-v="sieger">Gewinner zeigen</button>${S.last.length?`<button class="line" data-do="undo">Letzten Punkt zurücknehmen (${esc(und(S.last))})</button>`:''}`:''}</div>
@@ -890,7 +891,8 @@ app.innerHTML=`<div class="wrap"><div class="card gate"><h1>${TOKEN||ROUND_ID?'D
 // Alle zwei Sekunden nachfragen, aber nur Neues zeichnen. Nach Fehlern wird der Abstand größer.
 let timer,asking=false,fails=0,seenAt=null,seenA='',seenN='';
 let GUEST='',qrOpen=false;
-const guestQr=()=>{const q=qrcode(0,'M');q.addData(new URL('./',location.href).href+'#r='+GUEST);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
+const BASIS=new URL('./',location.href).href;
+const guestQr=()=>{const q=qrcode(0,'M');q.addData(BASIS+'#r='+GUEST);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
 const connect=async()=>{clearTimeout(timer);if(asking||document.hidden)return;asking=true;let wait=2000;
 try{const q=await post('poll',{name:S.me});if(q.status===403){wrong();clearInterval(ticker);return}if(!q.ok)throw 0;const d=await q.json(),back=!online;if(back)try{localStorage.setItem('silvester-zuletzt',location.hash)}catch{}fails=0;up(true);
 if(MASTER){if(back)push();if(d.r!==GUEST){GUEST=d.r;if(S.view==='home'&&document.activeElement?.id!=='who')refresh()}const a=JSON.stringify(d.answers),n=JSON.stringify(d.names);if(a!==seenA){seenA=a;gotAnswers(d.answers)}if(n!==seenN){seenN=n;gotNames(d.names)}}
@@ -923,6 +925,8 @@ full(){const no=()=>{const b=$('#full');if(b)b.outerHTML='<p>Vollbild ist auf di
 undo(){S.last.forEach(n=>{S.ind[K(n)]=Math.max(0,own(n)-1)});S.last=[];paint();$('[data-do=on]').focus()},
 on(){S.on=!S.on;paint();$('[data-do=on]').focus()},
 open(){if(S.view==='zahl')folk().forEach((n,k)=>{const a=given(n);if(a!=null&&!isNaN(num(a)))S.guess[k]=a});if(S.view==='zahl'&&S.guess.some(g=>g?.trim()&&isNaN(num(g)))){$('#hint').textContent='Bitte nur Zahlen eintragen.';return}if(S.view==='sieger'&&best().w.length)fire(9);still();S.open=true;show()},
+gast(){einladen.gast(BASIS,GUEST,$('#geteilt'))},
+freunde(){einladen.freunde(BASIS,$('#geteilt'))},
 qr(){qrOpen=!qrOpen;paint();$('[data-do=qr]').focus({preventScroll:true})},
 hint(){S.h++;paint();app.querySelector('.hints li:last-child')?.scrollIntoView({block:'nearest'})},
 tip(v){tip=tip===v?'':v;paint();$(`[data-do=tip][data-v=${v}]`).focus({preventScroll:true})},
