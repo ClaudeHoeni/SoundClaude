@@ -4,23 +4,47 @@ require __DIR__ . '/runde.inc.php';
 ini_set('display_errors', '0');
 kopf('text/html');
 header('X-Frame-Options: DENY');
-$s = schluessel();
+const HOECHSTENS = 200, RUHE = 14 * 86400;
 $fehler = '';
-if (!$s && $_SERVER['REQUEST_METHOD'] === 'POST') {
+
+// Runden, die 14 Tage lang niemand benutzt hat, machen Platz. Die allererste Runde bleibt immer.
+function aufraeumen(): int {
+    $n = 0;
+    foreach (glob(DATEN . '/????????-schluessel.php') ?: [] as $f) {
+        $stand = datei(substr(basename($f), 0, 8), 'stand');
+        if (max((int)@filemtime($f), (int)@filemtime($stand)) < time() - RUHE) { @unlink($f); @unlink($stand); }
+        else $n++;
+    }
+    return $n;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!is_dir(DATEN)) @mkdir(DATEN, 0755);
-    $neu = ['m' => bin2hex(random_bytes(16)), 'r' => bin2hex(random_bytes(8))];
-    // "x" legt die Datei nur an, wenn es sie noch nicht gibt: Der Erste gewinnt.
-    $f = @fopen(DATEN . '/schluessel.php', 'x');
-    if ($f && fwrite($f, SCHUTZ . json_encode($neu)) && fclose($f)) {
+    $id = bin2hex(random_bytes(4));
+    $neu = ['m' => $id . '-' . bin2hex(random_bytes(16)), 'r' => $id . '-' . bin2hex(random_bytes(8))];
+    if (aufraeumen() >= HOECHSTENS) $fehler = 'Im Moment laufen zu viele Runden. Bitte später noch einmal versuchen.';
+    // "x" legt die Datei nur an, wenn es sie noch nicht gibt. So überschreibt keine Runde eine andere.
+    elseif (($f = @fopen(datei($id, 'schluessel'), 'x')) && fwrite($f, SCHUTZ . json_encode($neu)) && fclose($f)) {
         $https = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
-        setcookie('silvester', $neu['m'], ['expires' => time() + 30 * 86400, 'path' => rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
-        header('Location: start.php', true, 303);
+        setcookie('silvester_' . $id, $neu['m'], ['expires' => time() + 30 * 86400, 'path' => rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
+        header('Location: start.php?runde=' . $id, true, 303);
         exit;
     }
-    $s = schluessel();
-    if (!$s) $fehler = 'Der Server darf hier keine Dateien anlegen. Bitte im Dateimanager oder FTP-Programm einen Unterordner „daten“ anlegen und ihm Schreibrechte geben.';
+    else $fehler = 'Der Server darf hier keine Dateien anlegen. Bitte im Dateimanager oder FTP-Programm einen Unterordner „daten“ anlegen und ihm Schreibrechte geben.';
 }
-$darf = $s && passt($s['m'], $_COOKIE['silvester'] ?? null);
+
+// Alle Runden, die dieser Browser eingerichtet hat, die neueste zuerst.
+$meine = [];
+foreach ($_COOKIE as $name => $wert) {
+    if (!preg_match('/^silvester(?:_([0-9a-f]{8}))?$/', (string)$name, $t)) continue;
+    $id = $t[1] ?? '';
+    if (passt(schluessel($id)['m'] ?? null, $wert)) $meine[$id] = (int)@filemtime(datei($id, 'schluessel'));
+}
+arsort($meine);
+$wahl = is_string($_GET['runde'] ?? null) ? $_GET['runde'] : null;
+$id = $wahl !== null && isset($meine[$wahl]) ? $wahl : (string)(array_key_first($meine) ?? '');
+$s = $meine ? schluessel($id) : null;
+$wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('d.m., H:i') . ' Uhr';
 ?>
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Silvester-Spieleabend einrichten</title><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -28,14 +52,18 @@ $darf = $s && passt($s['m'], $_COOKIE['silvester'] ?? null);
 *{box-sizing:border-box}body{margin:0;background:#4a0d2b;color:#fff3e0;font:20px/1.45 Verdana,sans-serif}
 main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.4rem/1.1 Georgia,serif;margin:0 0 8px}p{margin:0 0 12px}main>p a{color:#ffd98a}
 .two{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin:20px 0}
-section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.5rem}
+section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.5rem}h3{margin:28px 0 6px}ul{margin:0;padding:0;list-style:none}li a{display:inline-block;padding:10px 0;color:#ffd98a}
 svg{width:min(100%,320px);height:auto;background:#fff;border-radius:12px}section a{color:#8a1f45;font-weight:700}
 button{font:inherit;font-weight:700;min-height:60px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:0 24px;cursor:pointer}
 </style></head><body><main>
-<?php if ($darf): ?>
-<h1>Die Runde ist bereit</h1><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
+<?php if ($fehler): ?><p role="alert"><?= htmlspecialchars($fehler) ?></p><?php endif ?>
+<?php if ($s): ?>
+<h1>Die Runde ist bereit</h1><p>Eingerichtet am <?= $wann($meine[$id]) ?></p><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
 <div class="two"><section><h2>1. Master-Handy</h2><p>Nur für den Spielmacher. Diesen Code nicht weitergeben.</p><div id="qm"></div><p><a id="am" target="_blank" rel="noopener">Master-Link öffnen</a></p></section>
 <section><h2>2. Alle anderen</h2><p>Mitlesen und antworten</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p></section></div>
+<?php if (count($meine) > 1): ?><h3>Deine anderen Runden</h3><ul><?php foreach ($meine as $k => $t): if ((string)$k !== $id): ?><li><a href="?runde=<?= $k ?>">Runde vom <?= $wann($t) ?></a></li><?php endif; endforeach ?></ul><?php endif ?>
+<h3>Noch eine Runde</h3><p>Sie ist völlig getrennt, mit eigenem Spielmacher, eigenen Mitspielern und eigenen Punkten. Diese hier läuft weiter.</p>
+<form method="post" action="start.php"><button>Weitere Runde einrichten</button></form>
 <script src="qrcode.js"></script><script>
 const K=<?= json_encode($s) ?>,$=i=>document.getElementById(i),base=new URL('./',location.href).href.split(/[?#]/)[0];
 const qr=t=>{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
@@ -45,11 +73,10 @@ async function load(){if(document.hidden)return;try{const q=await fetch('api.php
 $('on').textContent=(d.master?'Master-Handy verbunden. ':'Master-Handy noch nicht verbunden. ')+(d.phones.length?'Mitspieler: '+d.phones.join(', '):'Noch keine Mitspieler.')}catch(e){$('on').textContent='Der Server antwortet nicht richtig: '+e.message}}
 load();setInterval(load,4000);
 </script>
-<?php elseif ($s): ?>
-<h1>Schon eingerichtet</h1><p>Die QR-Codes zeigt nur der Browser, in dem die Runde eingerichtet wurde.</p><p>Neu anfangen: auf dem Webspace im Unterordner „daten“ alle Dateien löschen und diese Seite neu laden. Alte Links gelten dann nicht mehr.</p>
 <?php else: ?>
-<h1>Silvester-Spieleabend</h1><?php if ($fehler): ?><p role="alert"><?= htmlspecialchars($fehler) ?></p><?php endif ?>
-<p>Einmal einrichten, dann erscheinen die QR-Codes für das Master-Handy und für alle anderen. Danach sieht sie nur dieser Browser.</p>
-<form method="post"><button>Runde einrichten</button></form>
+<h1>Silvester-Spieleabend</h1>
+<p>Hier richtest du eine eigene Runde ein. Danach erscheinen zwei QR-Codes, einer für das Master-Handy und einer für alle anderen. Nur dieser Browser zeigt sie wieder an.</p>
+<p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
+<form method="post" action="start.php"><button>Runde einrichten</button></form>
 <?php endif ?>
 </main></body></html>

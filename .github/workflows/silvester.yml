@@ -24,6 +24,7 @@ jobs:
           U=https://musik.3dib.de
           for p in / /silvester/ /silvester/start.php /silvester/runde.inc.php; do
             curl -s -m 20 -o antwort -w "$p %{http_code} %{content_type}\n" "$U$p" || true
-            grep -oE '<title>[^<]*|Runde einrichten|Schon eingerichtet' antwort | sort -u || true
+            grep -oE '<title>[^<]*|Runde einrichten' antwort | sort -u || true
+            grep -m1 -oE "^\['[0-9.]+'" antwort || true
           done
           curl -s -m 20 -w ' %{http_code}\n' -H 'Content-Type: application/json' -d '{"do":"poll","r":"x"}' "$U/silvester/api.php" || true

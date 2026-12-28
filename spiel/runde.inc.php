@@ -1,10 +1,18 @@
 <?php
 // Gemeinsames für api.php und start.php. Alles liegt in daten/, eine Datenbank ist nicht nötig.
+// Jede Runde hat zwei eigene Dateien: <Kennung>-schluessel.php und <Kennung>-stand.php.
+// Die Kennung steht vorn in den Links. Die allererste Runde hat keine, ihre Links gelten weiter.
 const DATEN = __DIR__ . '/daten';
 const SCHUTZ = "<?php exit; ?>\n"; // Direkt aufgerufen liefern die Datendateien nichts.
 
-function schluessel(): ?array {
-    $t = @file_get_contents(DATEN . '/schluessel.php');
+function kennung($link): string {
+    return is_string($link) && preg_match('/^([0-9a-f]{8})-/', $link, $t) ? $t[1] : '';
+}
+function datei(string $id, string $was): string {
+    return DATEN . '/' . ($id === '' ? '' : $id . '-') . $was . '.php';
+}
+function schluessel(string $id = ''): ?array {
+    $t = @file_get_contents(datei($id, 'schluessel'));
     $j = $t === false ? null : json_decode(substr($t, strlen(SCHUTZ)), true);
     return isset($j['m'], $j['r']) ? $j : null;
 }

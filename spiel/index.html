@@ -19,7 +19,7 @@ button:active{transform:translateY(2px)}
 :focus-visible{outline:4px solid #fff;outline-offset:3px}
 h1:focus-visible{outline:none}
 button.a{background:var(--a)}button.b{background:var(--b)}button.go{background:var(--hot);color:#2b0413}
-button.line{background:none;color:var(--ink);border:2px solid #c98a9f}
+a.btn{display:inline-block;border-radius:14px;padding:18px 1.1rem;font-weight:700;text-decoration:none;background:var(--hot);color:#2b0413}button.line{background:none;color:var(--ink);border:2px solid #c98a9f}
 .wrap{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
 #hero{position:relative;background:linear-gradient(#35071f,#8a1f45 75%,#c04a58)}
 #hero svg{display:block;width:100%;height:max(210px,41.7vw)}
@@ -69,7 +69,7 @@ button.line{background:none;color:var(--ink);border:2px solid #c98a9f}
 .pic i{background:#8a1f45;box-shadow:inset 0 0 0 1px #ffd98a;transition:opacity .4s}.pic i:nth-child(even){background:#6d1838}.pic i.on{opacity:0}
 @media(prefers-reduced-motion:reduce){.pic i{transition:none}}
 .src{font-size:.8rem;overflow-wrap:anywhere}.src a{color:inherit}
-details{margin:24px 0 0}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
+details{margin:24px 0 0}.gate{margin-top:20px}.gate h2{margin-top:28px}.gate p{margin-top:10px}.ver{margin:0 0 24px;font-size:.8em}.ver ul{margin:0;padding-left:20px}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
 </style></head><body>
 <canvas id="sky" aria-hidden="true"></canvas><main id="app"></main>
 <script src="qrcode.js"></script><script>
@@ -707,9 +707,21 @@ video:"Such einen Sketch aus. Er öffnet sich bei YouTube oder in der ARD Mediat
 musik:"Such ein Lied aus, zum Mitsingen oder Tanzen. Es öffnet sich bei YouTube, auch auf den anderen Handys.",
 blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, dann verrät die App, was sie fürs neue Jahr bedeutet.",
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
-const CREDIT=`<details><summary>Quellen</summary><p>Einige Wissensfragen gehen auf die Sammlung <a href="https://github.com/amazon-science/mintaka" target="_blank" rel="noopener">Mintaka</a> von Amazon Science zurück, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Sie wurden umformuliert und mit neuen Antworten versehen.</p><p>Die Fotos von „Dalli Klick“ stammen von Wikimedia Commons und sind verkleinert. Urheber und Lizenz stehen beim aufgelösten Bild.</p></details>`;
+// Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Zu jeder Version gehört ein Git-Tag silvester-1.2.3.
+const STAND=[
+['1.6.0','28.12.2026','Mehrere getrennte Runden, Hilfe auf der Startseite, Versionsnummer'],
+['1.5.0','28.12.2026','Neues Spiel: Lieder raten'],
+['1.4.1','28.12.2026','Teekesselchen schwieriger'],
+['1.4.0','28.12.2026','Kartenzahl an jedem Menüpunkt'],
+['1.3.1','28.12.2026','Dalli Klick mit 55 Fotos, Antworten nachgeprüft'],
+['1.3.0','28.12.2026','Neue Spiele: Dalli Klick, Wortspiele, Schnell genannt'],
+['1.2.0','28.12.2026','Deutlich mehr und schwerere Karten'],
+['1.1.0','28.12.2026','Stufe knifflig, Fragen zum Jahr 2026'],
+['1.0.0','28.12.2026','Erste Fassung für mehrere Handys']
+];
+const CREDIT=`<details><summary>Quellen</summary><p>Einige Wissensfragen gehen auf die Sammlung <a href="https://github.com/amazon-science/mintaka" target="_blank" rel="noopener">Mintaka</a> von Amazon Science zurück, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Sie wurden umformuliert und mit neuen Antworten versehen.</p><p>Die Fotos von „Dalli Klick“ stammen von Wikimedia Commons und sind verkleinert. Urheber und Lizenz stehen beim aufgelösten Bild.</p></details><details class="ver"><summary>Version ${STAND[0][0]}</summary><ul>${STAND.map(([v,d,t])=>`<li><b>${v}</b> vom ${d}: ${t}</li>`).join('')}</ul></details>`;
 let tip='';
-const $=s=>document.querySelector(s),app=$('#app'),LINK=new URLSearchParams(location.hash.slice(1)),TOKEN=LINK.get('m'),ROUND_ID=LINK.get('r'),MASTER=!!TOKEN,KEY=MASTER?'silvester-master':'silvester-gast';
+const $=s=>document.querySelector(s),app=$('#app'),LINK=new URLSearchParams(location.hash.slice(1)),TOKEN=LINK.get('m'),ROUND_ID=LINK.get('r'),MASTER=!!TOKEN,RUNDE=(TOKEN||ROUND_ID||'').match(/^[0-9a-f]{8}-/)?.[0].slice(0,8)||'',KEY=(MASTER?'silvester-master':'silvester-gast')+(RUNDE&&'-'+RUNDE);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fresh=()=>({view:'home',i:{},open:false,h:1,guess:[],size:0,blei:null,who:'',p:0,r:0,min:0,uhr:false,seen:{},ind:{},last:[],cast:[],on:true,run:Date.now(),now:null,picks:null});
 let ANS={key:'',by:{}},joined=[],online=false;
@@ -873,13 +885,14 @@ if(G.view==='klick'&&old?.view==='klick'&&old.n===G.n&&!old.open&&!G.open&&old.c
 const moved=!old||old.view!==G.view||old.n!==G.n||old.open!==G.open;const f=$('#me');if(f){if(!f.value&&document.activeElement!==f)paint()}else if(moved){paint();scrollTo(0,0);if(!$('#ans'))app.querySelector('h1')?.focus({preventScroll:true})}else refresh()};
 const gotAnswers=a=>{ANS=a;const c=$('#came');if(c)c.textContent=came();else if(DECK[S.view]&&S.open)refresh()};
 const gotNames=a=>{joined=a;const n=S.who;merge();const l=$('.link');if(l)l.textContent=line();if(S.who!==n&&S.view==='home'&&document.activeElement?.id!=='who')refresh();else if(S.who!==n)push()};
-const wrong=()=>{app.innerHTML='<div class="wrap"><div class="card" style="margin-top:20px"><h1>Bitte den QR-Code scannen</h1><p>Dieser Link gehört zu keiner laufenden Runde.</p></div></div>'};
+const wrong=()=>{let alt='';try{alt=localStorage.getItem('silvester-zuletzt')||'';if(alt===location.hash){alt='';localStorage.removeItem('silvester-zuletzt')}}catch{}
+app.innerHTML=`<div class="wrap"><div class="card gate"><h1>${TOKEN||ROUND_ID?'Dieser Link gilt nicht mehr':'Silvester-Spieleabend'}</h1>${/^#[mr]=[0-9a-f-]+$/.test(alt)?`<p>Dieses Handy war schon in einer Runde.</p><p><a class="btn" href="${alt}">Zurück in die Runde</a></p>`:''}<h2>Mitspielen</h2><p>Scanne mit der Kamera den QR-Code, den dein Spielmacher zeigt.</p><h2>Selbst Spielmacher sein</h2><p>Richte eine eigene Runde für deine Gruppe ein. Sie ist von allen anderen getrennt.</p><p><a class="btn" href="start.php">Eigene Runde einrichten</a></p></div>${CREDIT}</div>`};
 // Alle zwei Sekunden nachfragen, aber nur Neues zeichnen. Nach Fehlern wird der Abstand größer.
 let timer,asking=false,fails=0,seenAt=null,seenA='',seenN='';
 let GUEST='',qrOpen=false;
 const guestQr=()=>{const q=qrcode(0,'M');q.addData(new URL('./',location.href).href+'#r='+GUEST);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
 const connect=async()=>{clearTimeout(timer);if(asking||document.hidden)return;asking=true;let wait=2000;
-try{const q=await post('poll',{name:S.me});if(q.status===403){wrong();clearInterval(ticker);return}if(!q.ok)throw 0;const d=await q.json(),back=!online;fails=0;up(true);
+try{const q=await post('poll',{name:S.me});if(q.status===403){wrong();clearInterval(ticker);return}if(!q.ok)throw 0;const d=await q.json(),back=!online;if(back)try{localStorage.setItem('silvester-zuletzt',location.hash)}catch{}fails=0;up(true);
 if(MASTER){if(back)push();if(d.r!==GUEST){GUEST=d.r;if(S.view==='home'&&document.activeElement?.id!=='who')refresh()}const a=JSON.stringify(d.answers),n=JSON.stringify(d.names);if(a!==seenA){seenA=a;gotAnswers(d.answers)}if(n!==seenN){seenN=n;gotNames(d.names)}}
 else if(d.at!==seenAt){seenAt=d.at;gotState(d)}}
 catch{if(++fails>1)up(false);wait=Math.min(10000,2000*fails)}finally{asking=false}

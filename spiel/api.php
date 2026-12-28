@@ -22,7 +22,8 @@ if (strlen($roh) > 20000) antwort(413, ['error' => 'Zu groß']);
 $j = json_decode($roh, true, 16);
 if (!is_array($j)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
-$s = schluessel();
+$id = kennung($j['m'] ?? $j['r'] ?? null);
+$s = schluessel($id);
 $master = passt($s['m'] ?? null, $j['m'] ?? null);
 if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
 $do = $j['do'] ?? '';
@@ -30,7 +31,7 @@ if (!in_array($do, ['poll', 'state', 'answer', 'info'], true)) antwort(400, ['er
 if (in_array($do, ['state', 'info'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
 if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
-$f = @fopen(DATEN . '/stand.php', 'c+');
+$f = @fopen(datei($id, 'stand'), 'c+');
 if (!$f || !flock($f, LOCK_EX)) antwort(500, ['error' => 'Ordner daten ist nicht beschreibbar']);
 $d = json_decode(substr((string)stream_get_contents($f), strlen(SCHUTZ)), true);
 $d = (is_array($d) ? $d : []) + ['state' => null, 'at' => 0, 'key' => '', 'by' => [], 'da' => [], 'master' => 0];
