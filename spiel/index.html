@@ -65,11 +65,16 @@ a.btn{display:inline-block;border-radius:14px;padding:18px 1.1rem;font-weight:70
 #sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .pic{position:relative;width:fit-content;max-width:100%;margin:auto;border-radius:12px;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .pic img{display:block;max-width:100%;max-height:62vh;width:auto;height:auto;pointer-events:none}
-.pic div{position:absolute;inset:0;display:grid;grid-template:repeat(5,1fr)/repeat(5,1fr)}
+.pic div{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr)}
 .pic i{background:#8a1f45;box-shadow:inset 0 0 0 1px #ffd98a;transition:opacity .4s}.pic i:nth-child(even){background:#6d1838}.pic i.on{opacity:0}
 @media(prefers-reduced-motion:reduce){.pic i{transition:none}}
 .src{font-size:.8rem;overflow-wrap:anywhere}.src a{color:inherit}
-details{margin:24px 0 0}.hang{display:grid;grid-template-columns:minmax(90px,200px) 1fr;gap:16px;align-items:center}.hang>div{display:grid;gap:12px;min-width:0}.galgen{width:100%;height:auto;fill:none;stroke:#8a1f45;stroke-width:6;stroke-linecap:round}
+details{margin:24px 0 0}.card button.line:disabled{opacity:.4;text-decoration:line-through}.bar [data-do=home],.bar [data-do=ende]{font-size:.9rem;padding:.5rem .8rem;min-height:56px}
+.leiter{display:flex;flex-wrap:wrap;gap:6px;font-size:.85rem;font-weight:700}.leiter span{border:2px solid #d9b9ae;border-radius:999px;padding:.15rem .6rem}.leiter .sicher{border-color:#8a1f45}.leiter .hab{background:#cdeccb}.leiter .jetzt{background:#8a1f45;border-color:#8a1f45;color:#fff}
+.mio{grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}.mio>*{border:3px solid #8a1f45;border-radius:14px;padding:.6rem 1rem;font-size:1.2rem;overflow-wrap:anywhere}.mio [aria-current]{background:var(--a);font-weight:700}.mio button:disabled:not(.ok):not(.nein),.mio .weg{opacity:.4}.mio .ok{background:#8a1f45;color:#fff;font-weight:700}.mio .nein{background:#f3d2c9;text-decoration:line-through}
+.bal{display:block;font-size:1rem;font-weight:700;margin-top:4px;background:linear-gradient(#ffd98a,#ffd98a) 0/var(--p) 100% no-repeat;border-radius:6px;padding:0 6px;color:#34071d}
+.brett{min-height:100vh;min-height:100dvh;background:var(--card);color:var(--dark);display:grid;grid-template-rows:1fr auto;gap:16px;padding:16px;text-align:center}.brett h1{align-self:center;font-family:inherit;font-weight:700;line-height:1.05;font-size:min(calc((100vw - 48px)/var(--n)*1.45),calc(62vh/var(--z)));overflow-wrap:normal}.brett button{min-height:64px}.brett button.line{color:var(--dark);border-color:#8a1f45}
+.hang{display:grid;grid-template-columns:minmax(90px,200px) 1fr;gap:16px;align-items:center}.hang>div{display:grid;gap:12px;min-width:0}.galgen{width:100%;height:auto;fill:none;stroke:#8a1f45;stroke-width:6;stroke-linecap:round}
 .wort{display:flex;gap:4px;font-weight:700;font-size:min(2.4rem,calc((100vw - 90px)/var(--n)*1.1))}.wort span{flex:1 1 0;max-width:1.4em;text-align:center;border-bottom:4px solid #8a1f45;line-height:1.25}.wort .neu{color:#8a1f45}
 @media(max-width:700px){.hang{grid-template-columns:1fr}.galgen{width:130px;margin:auto}}
 .abc{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px;outline:none}.abc button{min-height:52px;padding:0;background:#fff;border:2px solid #8a1f45;font-size:1.2rem}.abc .ja{background:#cdeccb;border-color:#2c6b2a}.abc .nein{opacity:.45;text-decoration:line-through}
@@ -590,6 +595,110 @@ const WORTE=[
 ["Teekesselchen: am Fahrrad und am Pferd. Welches Wort ist gemeint?","Bremse",""]
 ];
 const SCHNELL=["Hauptstädte in Europa","Vogelarten","Schauspieler, die James Bond spielten","Flüsse in Deutschland","Automarken, die es nicht mehr gibt","Dinge, die in eine Handtasche gehören","Bundeskanzler, auch die Kanzlerin","Lieder von Udo Jürgens","Käsesorten","Berge oder Gebirge","Tiere mit dem Buchstaben M","Berufe, die es kaum noch gibt","Opern","Blasinstrumente","Dinge, die man beim Arzt findet","Städte am Rhein","Märchen der Brüder Grimm","Fußballweltmeister, egal aus welchem Jahr","Getränke mit Alkohol","Fernsehmoderatoren von früher","Städte mit dem Buchstaben K","Gewürze","Bäume","Inseln im Mittelmeer","Tänze","Dinge, die rund sind","Komponisten","Werkzeuge","Wörter, die auf „-ung“ enden","Schriftsteller aus Deutschland","Edelsteine","Zirkusberufe","Süßigkeiten von früher","Länder in Südamerika","Filme mit Heinz Rühmann","Hunderassen","Dinge, die man an Silvester braucht","Brettspiele und Kartenspiele","Vornamen mit dem Buchstaben E","Bundesländer mit ihrer Hauptstadt","Ausreden fürs Zuspätkommen","Olympische Wintersportarten","Kuchen und Torten","Sprichwörter, in denen ein Tier vorkommt","Dinge, die Lärm machen","Länder, in denen man Spanisch spricht","Fische","Blumen, die im Frühling blühen","Fernsehserien aus den 70er und 80er Jahren","Teile an einem Fahrrad","Speisen mit Kartoffeln","Wörter mit doppeltem O","Berühmte Paare","Sternzeichen","Dinge, die man falten kann"];
+// Silvester-Million: acht Stufen, je Frage vier Antworten (die erste stimmt) und eine Anmerkung.
+const MIO=[
+[
+["Womit stößt man um Mitternacht an?",["Mit Sekt","Mit Hustensaft","Mit Spülwasser","Mit Salatöl"],""],
+["Welche Farbe hat eine reife Zitrone?",["Gelb","Blau","Lila","Schwarz"],""],
+["Wie geht es weiter: „Wer andern eine Grube gräbt …“?",["… fällt selbst hinein.","… braucht einen Bagger.","… hat Muskelkater.","… findet Kartoffeln."],""],
+["Welches Tier ruft „Kikeriki“?",["Der Hahn","Die Kuh","Der Karpfen","Das Kamel"],""],
+["Welcher Monat kommt nach dem Dezember?",["Der Januar","Der Juli","Der Mai","Der Oktober"],""],
+["Was braucht ein gewöhnliches Fahrrad nicht?",["Benzin","Räder","Pedale","Einen Lenker"],""],
+["Was macht man mit einem Korkenzieher?",["Flaschen öffnen","Haare föhnen","Schuhe putzen","Suppe umrühren"],""],
+["Welcher Vogel bringt der Sage nach die Babys?",["Der Storch","Der Spatz","Der Pinguin","Der Truthahn"],""],
+["Womit bläst man die Trompete?",["Mit dem Mund","Mit dem Ohr","Mit dem Ellenbogen","Mit einem Föhn"],""],
+["Was baut man im Winter aus drei großen Kugeln?",["Einen Schneemann","Eine Garage","Einen Kachelofen","Ein Fahrrad"],""]
+],
+[
+["Wie viele Minuten sind anderthalb Stunden?",["90","60","75","120"],""],
+["Welche Farbe entsteht aus Blau und Gelb?",["Grün","Orange","Violett","Braun"],""],
+["Wer verschlang Rotkäppchens Großmutter?",["Der Wolf","Der Fuchs","Der Bär","Der Drache"],""],
+["Wie heißt der kleine Hund von Obelix?",["Idefix","Struppi","Lassie","Rex"],"Er weint um jeden gefällten Baum."],
+["Welches Tier ist das größte der Erde?",["Der Blauwal","Der Elefant","Die Giraffe","Das Flusspferd"],""],
+["Woraus wird Marzipan gemacht?",["Aus Mandeln","Aus Erdnüssen","Aus Kokosnüssen","Aus Kastanien"],"Dazu kommt vor allem Zucker."],
+["Wer wohnt mit den sieben Zwergen unter einem Dach?",["Schneewittchen","Dornröschen","Aschenputtel","Rapunzel"],""],
+["Wie viele Monate haben mindestens 28 Tage?",["Alle zwölf","Einer","Vier","Sieben"],""],
+["In welcher Stadt steht der Eiffelturm?",["In Paris","In Brüssel","In Marseille","In Genf"],""],
+["Was misst ein Thermometer?",["Die Temperatur","Das Gewicht","Die Lautstärke","Den Luftdruck"],""]
+],
+[
+["Welcher Vogel legt seine Eier in fremde Nester?",["Der Kuckuck","Die Amsel","Der Specht","Die Schwalbe"],""],
+["In welchem Jahr fiel die Berliner Mauer?",["1989","1985","1987","1991"],""],
+["Wer komponierte „Die Zauberflöte“?",["Wolfgang Amadeus Mozart","Johann Strauss","Richard Wagner","Franz Schubert"],"Uraufgeführt wurde sie 1791 in Wien."],
+["Welcher Tanz steht im Dreivierteltakt?",["Der Walzer","Der Tango","Der Foxtrott","Die Samba"],""],
+["Welche Stadt ist die Hauptstadt von Portugal?",["Lissabon","Porto","Madrid","Faro"],""],
+["Wie nennt man ein junges Wildschwein mit Streifen?",["Frischling","Keiler","Bache","Welpe"],""],
+["Wie viele Ecken hat ein Würfel?",["Acht","Sechs","Zehn","Zwölf"],"Sechs Flächen, zwölf Kanten, acht Ecken."],
+["Welches Kraut gehört in das klassische Pesto aus Genua?",["Basilikum","Dill","Rosmarin","Lavendel"],""],
+["Welches Gas brauchen wir zum Atmen?",["Sauerstoff","Helium","Wasserstoff","Kohlendioxid"],""],
+["Wer schrieb „Max und Moritz“?",["Wilhelm Busch","Heinrich Hoffmann","Erich Kästner","Otfried Preußler"],""]
+],
+[
+["Welches Gebirge trennt Spanien und Frankreich?",["Die Pyrenäen","Die Karpaten","Die Vogesen","Der Apennin"],""],
+["Wer war der erste Bundespräsident?",["Theodor Heuss","Konrad Adenauer","Heinrich Lübke","Gustav Heinemann"],"Er war von 1949 bis 1959 im Amt."],
+["Woraus wird Sake gemacht?",["Aus Reis","Aus Hirse","Aus Mais","Aus Kartoffeln"],""],
+["Welcher Mangel löst Skorbut aus?",["Vitamin C","Vitamin A","Vitamin D","Eisen"],"Früher litten viele Seeleute daran."],
+["In welcher Stadt wurde Ludwig van Beethoven geboren?",["In Bonn","In Wien","In Salzburg","In Leipzig"],""],
+["Welcher Edelstein ist rot?",["Der Rubin","Der Saphir","Der Smaragd","Der Aquamarin"],""],
+["Wer schrieb „Die Blechtrommel“?",["Günter Grass","Heinrich Böll","Siegfried Lenz","Martin Walser"],"Der Roman erschien 1959."],
+["Vor welchen Tieren hat man bei einer Arachnophobie Angst?",["Vor Spinnen","Vor Schlangen","Vor Hunden","Vor Mäusen"],""],
+["Was ist ein Pumpernickel?",["Ein dunkles Brot","Ein alter Tanz","Ein Musikinstrument","Ein Kartenspiel"],"Es stammt aus Westfalen."],
+["Welches Land hat die Form eines Stiefels?",["Italien","Griechenland","Schweden","Polen"],""]
+],
+[
+["Wie heißt die Hauptstadt von Neuseeland?",["Wellington","Auckland","Christchurch","Hamilton"],"Auckland ist nur die größte Stadt."],
+["In welchem Jahr sank die „Titanic“?",["1912","1905","1919","1923"],""],
+["Wer schrieb „Effi Briest“?",["Theodor Fontane","Theodor Storm","Gottfried Keller","Thomas Mann"],""],
+["Woher kommt der Gouda?",["Aus den Niederlanden","Aus Dänemark","Aus der Schweiz","Aus Frankreich"],"Er ist nach der Stadt Gouda benannt."],
+["Aus welcher Blume gewinnt man Safran?",["Aus einem Krokus","Aus einer Tulpe","Aus einer Lilie","Aus einer Dahlie"],"Nur die roten Narben werden geerntet, von Hand."],
+["Wer führte bei „Die Vögel“ Regie?",["Alfred Hitchcock","Billy Wilder","Orson Welles","John Ford"],"Der Film kam 1963 ins Kino."],
+["Welcher Fluss fließt durch Rom?",["Der Tiber","Der Arno","Der Po","Die Etsch"],""],
+["Womit beschäftigt sich ein Ornithologe?",["Mit Vögeln","Mit Insekten","Mit Pilzen","Mit Höhlen"],""],
+["Welcher Komponist schrieb „Die vier Jahreszeiten“ als Violinkonzerte?",["Antonio Vivaldi","Arcangelo Corelli","Tomaso Albinoni","Joseph Haydn"],"Haydn schrieb ein Oratorium, das „Die Jahreszeiten“ heißt."],
+["Welches Land schenkte den USA die Freiheitsstatue?",["Frankreich","Großbritannien","Italien","Spanien"],"Eingeweiht wurde sie 1886 in New York."]
+],
+[
+["Welche Frau flog als erste ins All?",["Walentina Tereschkowa","Sally Ride","Swetlana Sawizkaja","Christa McAuliffe"],"Das war 1963, mit „Wostok 6“."],
+["Welche Stadt war vor Brasília die Hauptstadt Brasiliens?",["Rio de Janeiro","São Paulo","Salvador da Bahia","Recife"],"Brasília löste sie 1960 ab."],
+["Wer komponierte die Oper „Carmen“?",["Georges Bizet","Giuseppe Verdi","Giacomo Puccini","Charles Gounod"],""],
+["Wie heißt die Hauptstadt der Mongolei?",["Ulan Bator","Bischkek","Taschkent","Duschanbe"],""],
+["In welchem Land liegt Timbuktu?",["In Mali","In Marokko","In Ägypten","In Kenia"],""],
+["Wo entspringt die Elbe?",["Im Riesengebirge","Im Harz","Im Erzgebirge","Im Schwarzwald"],""],
+["Wie hieß Istanbul bis ins 20. Jahrhundert offiziell?",["Konstantinopel","Ankara","Smyrna","Antiochia"],"Der Name Istanbul gilt international seit 1930."],
+["Wer malte „Die Sternennacht“?",["Vincent van Gogh","Claude Monet","Paul Gauguin","Edvard Munch"],"Das Bild von 1889 hängt in New York."],
+["Welches Metall hat das Zeichen Fe?",["Eisen","Blei","Silber","Aluminium"],"Vom lateinischen Ferrum."],
+["Wie hieß der erste künstliche Satellit?",["Sputnik 1","Explorer 1","Telstar","Wostok 1"],"Er startete im Oktober 1957."]
+],
+[
+["Welches Land hat als einziges keine viereckige Flagge?",["Nepal","Bhutan","Sri Lanka","Laos"],"Sie besteht aus zwei übereinanderliegenden Wimpeln."],
+["Wo liegt die tiefste Stelle der Weltmeere?",["Im Marianengraben","Im Tongagraben","Im Puerto-Rico-Graben","Im Sundagraben"],"Fast elf Kilometer unter dem Meeresspiegel."],
+["In welchem Jahr bekamen die Schweizerinnen das Wahlrecht auf Bundesebene?",["1971","1919","1948","1984"],""],
+["Welcher römische Kaiser wollte der Überlieferung nach sein Pferd zum Konsul machen?",["Caligula","Nero","Trajan","Augustus"],"Das Pferd hieß Incitatus."],
+["Wie heißt der längste Tunnel der Welt für Eisenbahnen?",["Gotthard-Basistunnel","Eurotunnel","Seikan-Tunnel","Brennerbasistunnel"],"Er ist 57 Kilometer lang und seit 2016 in Betrieb."],
+["Wie viele Tasten hat ein normales Klavier?",["88","76","92","96"],"52 weiße und 36 schwarze."],
+["Welcher Mond ist der größte im Sonnensystem?",["Ganymed","Der Erdmond","Titan","Europa"],"Er kreist um den Jupiter und ist größer als der Merkur."],
+["Unter welchem Namen wurde Samuel Langhorne Clemens berühmt?",["Mark Twain","Jack London","Lewis Carroll","Charles Dickens"],"Er schrieb „Tom Sawyer“."],
+["Wer erhielt 1901 den ersten Nobelpreis für Physik?",["Wilhelm Conrad Röntgen","Albert Einstein","Max Planck","Marie Curie"],""],
+["Welches dieser Säugetiere legt Eier?",["Der Ameisenigel","Das Gürteltier","Das Faultier","Das Schuppentier"],"Das können sonst nur noch die Schnabeltiere."]
+],
+[
+["Wie heißt die Angst vor der Zahl 13?",["Triskaidekaphobie","Tetraphobie","Koulrophobie","Hippopotomonstrosesquippedaliophobie"],"Die Tetraphobie ist die Angst vor der Vier."],
+["Wer erfand 1876 den Viertaktmotor?",["Nicolaus Otto","Gottlieb Daimler","Rudolf Diesel","Felix Wankel"],""],
+["Wer schrieb die Musik zur österreichischen Kaiserhymne, heute die Melodie des Deutschlandlieds?",["Joseph Haydn","Franz Schubert","Ludwig van Beethoven","Michael Praetorius"],"Er schrieb sie 1797."],
+["Wie heißt die Königin der Unterwelt in der griechischen Sage?",["Persephone","Hera","Artemis","Demeter"],"Hades hatte sie entführt."],
+["Wer wurde 1960 die erste Ministerpräsidentin der Welt?",["Sirimavo Bandaranaike","Indira Gandhi","Golda Meir","Margaret Thatcher"],"Sie regierte Ceylon, das heutige Sri Lanka."],
+["Wer schrieb den Text zur „Zauberflöte“?",["Emanuel Schikaneder","Lorenzo Da Ponte","Johann Wolfgang von Goethe","Pietro Metastasio"],"Er spielte bei der Uraufführung selbst den Papageno."],
+["Welches Metall hat den höchsten Schmelzpunkt?",["Wolfram","Platin","Titan","Gold"],"Er liegt bei gut 3.400 Grad."],
+["Welches Land führte 1893 als erstes das Frauenwahlrecht ein?",["Neuseeland","Finnland","Schweden","Die USA"],""],
+["Wer bekam als erster Deutscher den Literaturnobelpreis?",["Theodor Mommsen","Gerhart Hauptmann","Thomas Mann","Hermann Hesse"],"Der Historiker bekam ihn 1902 für seine „Römische Geschichte“."],
+["Wie heißt die Hauptstadt von Burkina Faso?",["Ouagadougou","Bamako","Niamey","Lomé"],""]
+]
+];
+const STUFEN=Object.fromEntries(MIO.map((l,k)=>['m'+k,l])),BETRAG=[100,500,1000,5000,25000,100000,500000,1000000],SICHER=4;
+// Diese beiden stehen bis zur Auflösung nur auf dem Master-Handy.
+const SCHAR=["Zähne putzen","Auto fahren","Klavier spielen","Telefonieren","Angeln","Stricken","Eis schlecken","Heiße Suppe essen","Karten spielen","Fotografieren","Lippenstift auftragen","Rasieren","Haare föhnen","Baby wiegen","Bügeln","Zwiebeln schneiden","Teig kneten","Geige spielen","Rudern","Boxen","Tennis","Ski fahren","Motorrad fahren","Zeitung lesen","Brief schreiben","Knopf annähen","Schnarchen","Niesen","Trommeln","Orchester dirigieren","Affe","Huhn","Katze","Hase","Schlange","Fisch","Krokodil","Spaghetti essen","Sektflasche öffnen","Fenster putzen","Geld zählen","Luftballon aufblasen","Kerze ausblasen","Seilziehen","Hut aufsetzen","Popcorn im Kino","Kopfschmerzen","Schwimmen","Banane schälen","Würfeln"],SCHAR2=["Zahnarzt","Wahrsagerin","Zauberer","Marionette","Roboter","Astronaut","Vampir","Freiheitsstatue","Mona Lisa","Dornröschen","Pinocchio","Rapunzel","Froschkönig","Dinner for One","Titanic","King Kong","Eifersucht","Langeweile","Heimweh","Liebeskummer","Geiz","Ungeduld","Schadenfreude","Höhenangst","Seekrankheit","Steuererklärung","Fahrprüfung","Sicherheitskontrolle am Flughafen","Stromausfall","Autowaschanlage","Kontaktlinsen einsetzen","Mücke im Schlafzimmer","Radarfalle","Schiedsrichter","Uhrmacher","Chirurg","Imker","Discjockey","Sumoringer","Krawatte binden","Klebstoff an den Fingern","Faden einfädeln","Bergsteiger","Taucher","Zu enge Schuhe","Scharfer Senf","Heimlich naschen","Schlechtes Geschenk bekommen","Handy ohne Empfang","Kater am Neujahrsmorgen"];
+const BRETT=["Udo Jürgens","Thomas Gottschalk","Angela Merkel","Helmut Kohl","Elvis Presley","Marilyn Monroe","Boris Becker","Michael Schumacher","Heino","Nena","Otto Waalkes","Mutter Teresa","Napoleon","Kleopatra","Mozart","Rotkäppchen","Schneewittchen","Pinocchio","Micky Maus","Donald Duck","Biene Maja","Pippi Langstrumpf","Winnetou","Robin Hood","Tarzan","James Bond","Der Weihnachtsmann","Der Osterhase","Frau Holle","Asterix","Obelix","Graf Dracula","Superman","Heidi","Das Sandmännchen","Günther Jauch","Helene Fischer","Dieter Bohlen","Uwe Seeler","Heinz Erhardt","Inge Meysel","Rudi Carrell","Hans Rosenthal","Miss Sophie","Kaiserin Sissi","Goethe","Dieter Hallervorden","Hape Kerkeling","Der Froschkönig","Aschenputtel"],BRETT2=["Sherlock Holmes","Miss Marple","Rumpelstilzchen","Baron Münchhausen","Till Eulenspiegel","Don Quijote","Pablo Picasso","Vincent van Gogh","Leonardo da Vinci","Martin Luther","Karl Marx","Friedrich Schiller","Johann Sebastian Bach","Luciano Pavarotti","Maria Callas","Edith Piaf","Frank Sinatra","Louis Armstrong","Audrey Hepburn","Sophia Loren","Brigitte Bardot","Humphrey Bogart","Grace Kelly","John F. Kennedy","Konrad Adenauer","Michail Gorbatschow","Mahatma Gandhi","Nelson Mandela","Lady Diana","Neil Armstrong","Juri Gagarin","Muhammad Ali","Pelé","Rosi Mittermaier","Katarina Witt","Oberinspektor Derrick","Ekel Alfred","Klementine","Butler James","Kommissar Maigret","Alfred Hitchcock","Walt Disney","Coco Chanel","Agatha Christie","Wilhelm Busch","Marie Curie","Rübezahl","Klaus Störtebeker","König Ludwig II.","Caterina Valente"];
+const GEHEIM=/^(schar|brett)2?$/;
 // Hangman: Wort und Tipp. In der leichten Stufe steht der Tipp von Anfang an da.
 const HANG=[
 ["Rhabarber", "Wächst im Garten"],
@@ -820,7 +929,7 @@ const TOENE=[
 ["O Tannenbaum","",[62,326,67,489,67,163,67,652,69,652,71,489,71,163,71,978,71,326,69,326,71,326,72,652,66,652,69,652,67,652,0,326,74,326,74,326,71,326,76,978,74,326,74,326,72,326,72,978,72,326,72,326,69,326,74,978,72,326,72,326,71,326,71,652]]
 ];
 // Hier rät nur, wer an der Reihe ist. In einer Runde kommt jeder einmal dran.
-const SOLO={hang:HANG,hang2:HANG2,klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=25,ZIEL=5;
+const SOLO={schar:SCHAR,schar2:SCHAR2,brett:BRETT,brett2:BRETT2,hang:HANG,hang2:HANG2,klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=9,ZIEL=5;
 // Laufzeiten in Minuten, 0 = unbekannt
 const MEDIA={video:[
 ["Dinner for One", "Das Original vom NDR. ARD Mediathek", 18, "https://www.ardmediathek.de/video/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80NDM3XzIwMjAtMTItMzEtMTUtNTA"],
@@ -843,12 +952,15 @@ const MEDIA={video:[
 ["Die kleine Kneipe", "Peter Alexander. YouTube", 4, "https://www.youtube.com/watch?v=6lLpJJpGwfg"],
 ["Happy New Year", "ABBA. YouTube", 0, "https://www.youtube.com/watch?v=3Uo0JAUWijM"],
 ["An der schönen blauen Donau", "Der Walzer für kurz nach Mitternacht. YouTube", 0, "https://www.youtube.com/watch?v=NM4sWb6-5fY"]]};
-const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:12,hang:10,hang2:10,toene:10,worte:8,schnell:8};
-const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["hang","Hangman","Wort raten, Buchstabe für Buchstabe"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"],["hang2","Hangman, knifflig"]];
+const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:8,hang:10,hang2:10,mio:10,schar:10,schar2:10,brett:12,brett2:12,toene:10,worte:8,schnell:8};
+const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und gesuchte Personen mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["mio","Die Silvester-Million","Acht Fragen, vier Antworten, drei Joker"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["hang","Hangman","Wort raten, Buchstabe für Buchstabe"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["schar","Scharade","Begriffe ohne Worte darstellen"],["brett","Wer bin ich?","Alle sehen den Namen, nur du nicht"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"],["hang2","Hangman, knifflig"],["schar2","Scharade, knifflig"],["brett2","Wer bin ich?, knifflig"]];
 
 const HELP={
+mio:"Eine Person beantwortet acht Fragen, die immer schwerer werden, ohne Uhr. Du tippst an, was sie sagt. Drei Joker helfen: 50:50, Publikum mit Abstimmung auf den anderen Handys und Hilfe aus der Runde. Aufhören geht jederzeit. Nach vier richtigen Antworten sind 5.000 Taler und ein Punkt sicher.",
+schar:"Wer dran ist, stellt einen Begriff ohne Worte dar, das geht auch im Sitzen. Der Begriff steht verdeckt nur auf dem Master-Handy. Einen Punkt bekommen beide, wer darstellt und wer es errät. Es gibt eine leichte und eine knifflige Stufe, eine Uhr nur auf Wunsch.",
+brett:"Auch bekannt als „Brett vorm Kopf“. Wer dran ist, hält das Master-Handy an die Stirn, Bildschirm zu den anderen. Nach fünf Sekunden steht dort ein Name. Mit Fragen, auf die alle nur Ja oder Nein sagen, findet man heraus, wer man ist. Es gibt eine leichte und eine knifflige Stufe.",
 hang:"Auch als Galgenmännchen bekannt. Wer dran ist, nennt Buchstaben, du tippst sie an. Bei jedem falschen wächst die Zeichnung, nach zehn Fehlern ist Schluss. Wer das Wort vorher weiß, sagt es, und du löst auf. Es gibt eine leichte und eine knifflige Stufe, ohne Zeitdruck.",
-klick:"Wie früher bei Hans Rosenthal: Ein Bild liegt verdeckt unter 25 Feldern. Es rät nur, wer dran ist, und zwar ohne Zeitdruck. Du deckst auf Zuruf das nächste Feld auf. Stimmt die Lösung, gibt es einen Punkt.",
+klick:"Wie früher bei Hans Rosenthal: Ein Bild liegt verdeckt unter neun Feldern. Es rät nur, wer dran ist, und zwar ohne Zeitdruck. Du deckst auf Zuruf das nächste Feld auf. Stimmt die Lösung, gibt es einen Punkt.",
 toene:"Du spielst den Anfang einer bekannten Melodie vor. Es rät nur, wer dran ist. Reicht das nicht, gibt es zweimal einen längeren Ausschnitt. Der Ton kommt nur aus dem Master-Handy, also laut stellen. Dabei sind Volkslieder, Weihnachtslieder, Klassik und Tanzmusik.",
 worte:"Es rät nur, wer dran ist. Mal sind Buchstaben zu sortieren, mal hat ein Wort zwei Bedeutungen, mal fehlt das Wort in der Mitte. Auf Wunsch gibst du den Anfangsbuchstaben als Tipp.",
 schnell:"Wer dran ist, nennt fünf Begriffe zum Thema, und du zählst mit. Bei fünf gibt es einen Punkt. Die Uhr mit 30 Sekunden kannst du einschalten, wenn es flotter gehen soll.",
@@ -867,6 +979,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.10.0','28.12.2026','Neue Spiele: Die Silvester-Million, Scharade, Wer bin ich? Dazu „Abend beenden“ am Master, Dalli Klick mit neun statt 25 Feldern'],
 ['1.9.0','28.12.2026','Neues Spiel: Hangman. Jede Runde mischt alle Karten neu'],
 ['1.8.0','28.12.2026','Statistik: wann und wo gespielt wird'],
 ['1.7.0','28.12.2026','Links zum Mitspielen und für eigene Runden verschicken'],
@@ -918,19 +1031,19 @@ const person=(d=0)=>{const f=folk();return f.length?f[(S.p+d)%f.length]:''};
 const fullText=()=>document.fullscreenElement?'Vollbild beenden':'Vollbild';
 // Der Vorrat wird aus den Listen gezählt, damit die Zahlen immer stimmen.
 const zwei=g=>DECK[g+'2']||SOLO[g+'2'];
-const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
+const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI,mio:MIO.flat()}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',mio:'Fragen',schar:'Begriffe',schar2:'Begriffe',brett:'Namen',brett2:'Namen',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
 const info=g=>`${viele(g)}${zwei(g)?` leicht, ${zwei(g).length} knifflig`:''}<br>${SOLO[g]?'Pro Runde jeder einmal, ':DECK[g]?`Pro Runde ${ROUND[g]} Karten, `:''}${MIN[g]?`${SOLO[g]||DECK[g]?'':'Pro Runde '}etwa ${MIN[g]} Minuten`:''}`;
 const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':joined.length?`Verbunden: ${joined.join(', ')}`:'Noch kein anderes Handy verbunden.';
 const link=()=>`<p class="link${online?'':' off'}" role="status">${esc(line())}</p>`;
-const top=()=>`<div class="bar"><button data-do="home">Zurück zur Auswahl</button></div>${link()}`;
-const cardKey=()=>DECK[S.view]&&S.view!=='rede'&&(S.i[S.view]||0)<DECK[S.view].length?`${S.run}:${S.view}:${S.i[S.view]||0}`:'';
+const top=()=>`<div class="bar"><button data-do="home">Zurück zur Auswahl</button><button class="line" data-do="ende">Abend beenden</button></div>${link()}`;
+const cardKey=()=>S.view==='mio'?(S.mio?.frage?`${S.run}:mio:${S.mio.s}:${S.mio.n}`:''):DECK[S.view]&&S.view!=='rede'&&(S.i[S.view]||0)<DECK[S.view].length?`${S.run}:${S.view}:${S.i[S.view]||0}`:'';
 const given=n=>ANS.key===cardKey()&&Object.hasOwn(ANS.by,n)?ANS.by[n]:null;
 const norm=x=>String(x).toLowerCase().replace(/^(der|die|das|ein|eine|einen)\s+/,'').replace(/[^a-zäöüß0-9]/g,'');
 // Antworttext und ob er stimmt; ob ein Punkt vergeben wird, entscheidet am Ende der Spielmacher
 const judge=(c,a)=>Array.isArray(c[1])?{t:c[1][a]??a,ok:a==='0'}:{t:a,ok:norm(a)===norm(c[1])};
 // Jede Runde mischt jede Liste einmal selbst: S.i zählt die gespielten Karten, S.mix sagt, welche Karte an der Stelle liegt.
 // So kommt nichts doppelt, bis alles dran war. In schon laufenden Runden bleiben die gespielten Karten vorn liegen.
-const nr=(g=S.view,d=0)=>{const N=(DECK[g]||SOLO[g]||{wort:WORT}[g])?.length,i=S.i[g]||0;if(!N)return i;let P=(S.mix??={})[g];
+const nr=(g=S.view,d=0)=>{const N=(DECK[g]||SOLO[g]||{wort:WORT,...STUFEN}[g])?.length,i=S.i[g]||0;if(!N)return i;let P=(S.mix??={})[g];
 if(P?.length!==N){P=(P||Array.from({length:i},(_,k)=>k)).slice(0,i).filter(k=>k<N);const R=Array.from({length:N},(_,k)=>k).filter(k=>!P.includes(k));for(let k=R.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[R[k],R[j]]=[R[j],R[k]]}P=S.mix[g]=[...P,...R]}return P[i+d]??N};
 const vonVorn=g=>{S.i[g]=0;delete S.mix?.[g]};
 const card=()=>DECK[S.view][nr()];
@@ -941,7 +1054,7 @@ const award=()=>{const f=folk(),P=picks();return counts()?`<p><strong>Wer bekomm
 
 const lead=b=>`<svg id="lead" viewBox="0 0 400 300" role="img" aria-label="Gegossene Figur"><ellipse cx="200" cy="262" rx="130" ry="16" fill="#e6c9bd"/><path d="${b.d}" fill="#8d8a99"/><path d="${b.d}" fill="#c9c7d3" transform="translate(52 34) scale(.74)"/><path d="${b.d}" fill="#eceaf2" transform="translate(110 62) scale(.36)"/></svg>`;
 // Das Feld k liegt frei, wenn es unter den ersten h der verstreuten Reihenfolge ist.
-const frei=(n,h,k)=>(k*18+n*7)%FELDER<h;
+const frei=(n,h,k)=>(k*4+n*7)%FELDER<h;
 const pic=(n,h,o)=>{const c=KLICK[n];return`<div class="pic"><img src="bild/${c[0]}" width="${c[4]}" height="${c[5]}" draggable="false" alt="${o?c[1]:'Verdecktes Bild'}"><div>${Array.from({length:FELDER},(_,k)=>`<i class="${o||frei(n,h,k)?'on':''}"></i>`).join('')}</div></div>`};
 const uncover=(n,h)=>document.querySelectorAll('.pic i').forEach((e,k)=>e.classList.toggle('on',frei(n,h,k)));
 const preload=n=>{if(KLICK[n])new Image().src='bild/'+KLICK[n][0]};
@@ -961,11 +1074,32 @@ const TEILE=['M20 230H180','M50 230V20','M50 20H150','M50 60L90 20','M150 20V50'
 const galgen=n=>`<svg class="galgen" viewBox="0 0 200 240" role="img" aria-label="Zeichnung, ${n} von ${ENDE} Teilen">${TEILE.slice(0,n).map(d=>`<path d="${d}"/>`).join('')}</svg>`;
 const hangman=(c,b,o,h,leicht)=>{const W=[...gross(c[0])],F=falsch(c,b);return`<div class="hang">${galgen(F.length)}<div><p class="wort" style="--n:${W.length}" role="img" aria-label="${o?c[0]:`${W.length} Buchstaben: ${W.map(x=>b.includes(x)?x:'Lücke').join(', ')}`}">${W.map(x=>`<span class="${o&&!b.includes(x)?'neu':''}">${o||b.includes(x)?x:'&nbsp;'}</span>`).join('')}</p><p role="status">${F.length?`Falsch: ${F.join(', ')}. `:''}${o?'':F.length===ENDE-1?'Nur noch ein Fehler erlaubt!':`Noch ${ENDE-F.length} Fehler erlaubt.`}</p>${leicht||h>1||o?`<p class="sol">Tipp: ${c[1]}</p>`:''}</div></div>`};
 const hangTitel=(c,b,o)=>!o?'Welches Wort ist das?':fertig(c,b)?'Geschafft!':falsch(c,b).length>=ENDE?'Leider zu viele Fehler!':'Das gesuchte Wort';
+// Silvester-Million: s Stufe, n Frage, c richtige Antworten, w gewählte Antwort, weg gestrichene, jok verbrauchte Joker,
+// frage = Abstimmung läuft, v = Ergebnis der Abstimmung, ende = falsch, auf oder million.
+const taler=x=>x.toLocaleString('de-DE')+' Taler',gewinn=M=>M.ende==='falsch'?(M.c>=SICHER?BETRAG[SICHER-1]:0):M.c?BETRAG[M.c-1]:0;
+const folge=M=>[0,1,2,3].map(k=>(k*(M.n&1?3:1)+M.n*7+(M.n>>2)+M.s)%4);
+const mioKopf=(M,wer)=>`<p>Die Silvester-Million${wer}</p><p class="leiter" aria-label="Frage ${M.s+1} von 8 um ${taler(BETRAG[M.s])}">${BETRAG.map((b,k)=>`<span class="${k<M.c?'hab':k===M.s?'jetzt':''}${k===SICHER-1?' sicher':''}">${b.toLocaleString('de-DE')}</span>`).join('')}</p><p>Frage ${M.s+1} von 8, es geht um ${taler(BETRAG[M.s])}.</p>`;
+const mioListe=(M,o,tun)=>{const c=MIO[M.s][M.n],Z=M.v?.reduce((a,b)=>a+b,0)||0;return`<div class="opts mio">${folge(M).map((x,k)=>{const weg=M.weg.includes(x),i=`${'ABCD'[k]}: ${c[1][x]}${M.v&&!weg?` <span class="bal" style="--p:${Z?M.v[x]/Z*100:0}%">${M.v[x]} ${M.v[x]===1?'Stimme':'Stimmen'}</span>`:''}`,k2=o&&!x?'ok':o&&M.w===x?'nein':'';return tun?`<button data-do="${tun}" data-v="${x}" aria-pressed="${tun==='say'?A.sent===String(x):M.w===x}" class="${k2}" ${o||weg?'disabled':''}>${i}</button>`:`<div class="${k2}${weg?' weg':''}" ${M.w===x?'aria-current="true"':''}>${i}</div>`}).join('')}</div>`};
+const mioEnde=M=>M.ende==='million'?'Eine Million Taler!':M.ende==='auf'?`Aufgehört mit ${taler(gewinn(M))}`:M.ende==='falsch'?`Leider falsch. ${gewinn(M)?'Sicher sind '+taler(gewinn(M)):'Diesmal ohne Gewinn'}.`:'Richtig!';
+const mio=()=>{const M=S.mio,c=MIO[M.s][M.n],o=S.open,w=person(),b=x=>`<div class="wrap">${top()}<div class="card">${x}</div></div>`,J=(k,t)=>`<button class="line" data-do="joker" data-v="${k}" ${M.jok[k]?'disabled':''}>${t}</button>`;
+return b(mioKopf(M,w?`, ${esc(w)} spielt`:'')+`<h1 tabindex="-1">${c[0]}</h1>`+mioListe(M,o,'wahl')+(o?`<p class="sol"><strong>${mioEnde(M)}</strong>${c[2]}</p>${M.ende?`<button class="go" data-do="mioFertig">${counts()&&M.c>=SICHER?`Punkt für ${esc(w)} und weiter`:'Weiter'}</button>`:`<div class="row"><button class="go" data-do="mioNaechste">Nächste Frage um ${taler(BETRAG[M.s+1])}</button><button class="line" data-do="mioAuf">Aufhören mit ${taler(gewinn(M))}</button></div>`}`
+:M.frage?`<p class="sol">${joined.some(n=>n!==w)?'Die anderen stimmen auf ihren Handys ab.':'Kein anderes Handy ist verbunden. Lass per Handzeichen abstimmen.'}</p><p id="came" role="status">${esc(came())}</p><button class="go" id="mioz" data-do="mioStimmen">Abstimmung beenden</button>`
+:`${M.hilf?'<p class="sol">Such dir jemanden aus, der dir hilft. Nur diese Person darf etwas sagen.</p>':''}${M.w==null?`<p>Antippen, was ${w?esc(w):'die Person'} antwortet.</p>`:`<button class="go" id="mioz" data-do="mioPruefen">${'ABCD'[folge(M).indexOf(M.w)]} ist die Antwort: auflösen</button>`}<div class="row">${J('f','Joker 50:50')}${J('p','Joker Publikum')}${J('r','Joker Hilfe')}</div>${M.c?`<button class="line" data-do="mioAuf">Aufhören mit ${taler(gewinn(M))}</button>`:''}`))};
+const mioFrage=s=>{const g='m'+s;S.mio={...S.mio,s,n:nr(g),w:null,weg:[],frage:false,v:null,hilf:false};S.i[g]=(S.i[g]||0)+1;if(S.i[g]>=MIO[s].length)vonVorn(g)};
+const zeige=id=>{paint();(document.getElementById(id)||app.querySelector('h1'))?.focus({preventScroll:true})};
+const lang=w=>Math.max(...w.split(/[ -]/).map(x=>x.length));
 const tippe=c=>`Tipp: Das Wort beginnt mit ${c[1][0]}.`;
 const soloEnd=()=>counts()?`<div class="row"><button class="go" data-do="solo" data-v="1">Richtig, Punkt für ${esc(turn())}</button><button class="line" data-do="solo">Weiter ohne Punkt</button></div>`:'<button class="go" data-do="solo">Weiter</button>';
 const solo=()=>{const g=S.view,D=SOLO[g],n=nr(g),c=D[n],t=GAMES.find(x=>x[0]===g)[1],w=turn(),kopf=`<p>${t}, ${w?esc(w)+' ist dran':'reihum'}</p>`,b=x=>`<div class="wrap">${top()}<div class="card">${x}</div></div>`;
 if(!c)return b(`<h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button>`);
 if(g==='klick'){preload(nr(g,1));return b(kopf+`<h1 tabindex="-1">${S.open?c[1]:'Was ist auf dem Bild?'}</h1>${pic(n,S.h,S.open)}`+(S.open?`${c[2]?`<p class="sol">${c[2]}</p>`:''}${soloEnd()}${quelle(c)}`:`<div class="row">${S.h<FELDER?'<button class="go" data-do="tile">Nächstes Feld</button>':''}<button class="line" data-do="open">Auflösen</button></div>`))}
+if(g==='schar'||g==='schar2'){const zeit=T?.done?'<p class="time">Zeit ist um!</p>':T?'<p class="time" id="sec"></p>':'',F=folk().filter(n=>n!==w);
+if(S.open)return b(kopf+`<h1 class="word" tabindex="-1">${c}</h1>`+(counts()&&F.length?`<p><strong>Wer hat es erraten?</strong> Einen Punkt bekommt auch ${esc(w)}.</p><div class="row">${F.map((n,k)=>`<button class="${'ab'[k%2]}" data-do="schar" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><button class="line" data-do="solo">Niemand, weiter</button>`:'<button class="go" data-do="solo">Weiter</button>'));
+return b(kopf+(S.h>1?`<h1 class="word" tabindex="-1">${c}</h1><button class="line" data-do="deck">Begriff verdecken</button>`:`<h1 tabindex="-1">${w?esc(w)+' stellt':'Stell'} etwas dar, ohne zu sprechen</h1><p class="sol">Nur wer darstellt, darf den Begriff sehen. Die anderen schauen kurz weg.</p><button class="${S.h<0?'line':'go'}" data-do="deck">Begriff ${S.h<0?'noch einmal ':''}zeigen</button>`)+zeit+`<div class="row"><button class="${S.h<0?'go':'line'}" data-do="open">Erraten oder aufgeben: auflösen</button>${T?'':`<button class="line" data-do="skipc">Anderer Begriff</button><button class="line" data-do="uhr" aria-pressed="${S.uhr}">Uhr: ${S.uhr?'an, 90 Sekunden':'aus'}</button>`}</div>`)}
+if(g==='brett'||g==='brett2'){if(S.open)return b(kopf+`<h1 class="word" tabindex="-1">${c}</h1>${soloEnd()}`);
+if(!T)return b(kopf+`<h1 tabindex="-1">${w?esc(w)+' rät':'Wer rät?'}</h1><p class="sol">Halte dieses Handy gleich an die Stirn, mit dem Bildschirm zu den anderen, oder stell es so auf. Dann frag, wer du bist. Die anderen sagen nur Ja oder Nein.</p><button class="go" data-do="stirn">Los, Name kommt in 5 Sekunden</button>`);
+if(!T.done)return b(kopf+'<h1 tabindex="-1">Handy umdrehen!</h1><p class="time" id="sec"></p>');
+return`<div class="brett"><h1 tabindex="-1" style="--n:${lang(c)};--z:${c.split(' ').length}">${c}</h1><div class="row"><button class="go" data-do="open">Erraten oder aufgeben</button><button class="line" data-do="skipc">Kennt keiner: anderer Name</button></div></div>`}
 if(g==='hang'||g==='hang2'){const B=S.buch||'';return b(kopf+`<h1 tabindex="-1">${hangTitel(c,B,S.open)}</h1>`+hangman(c,B,S.open,S.h,g==='hang')+(S.open?falsch(c,B).length>=ENDE?'<button class="go" data-do="solo">Weiter</button>':soloEnd()
 :`<div class="abc" tabindex="-1" role="group" aria-label="Buchstaben">${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß'].map(x=>`<button data-do="bu" data-v="${x}" ${B.includes(x)?`disabled class="${gross(c[0]).includes(x)?'ja':'nein'}"`:''}>${x}</button>`).join('')}</div><div class="row">${g==='hang2'&&S.h<2?'<button class="line" data-do="hint">Tipp geben</button>':''}<button class="line" data-do="open">Wort genannt oder aufgeben: auflösen</button></div>`))}
 if(g==='toene')return b(kopf+`<h1 tabindex="-1">${S.open?c[0]:'Welches Lied ist das?'}</h1>`+(S.open?`${c[1]?`<p class="sol">${c[1]}</p>`:''}<button class="line" data-do="ton" data-v="3">Ganze Melodie spielen</button>${soloEnd()}`:`<div class="row"><button class="go" data-do="ton">Ausschnitt spielen</button>${S.h<3?'<button class="line" data-do="mehr">Längerer Ausschnitt</button>':''}<button class="line" data-do="open">Auflösen</button></div>`)+'<p id="laut" role="status">Der Ton kommt nur aus diesem Handy. Bitte laut stellen.</p>');
@@ -976,14 +1110,18 @@ if(S.uhr&&!T&&!S.open)return b(kopf+`<h1 tabindex="-1">Bereit?</h1><p class="sol
 if(S.open)return b(kopf+`<h1 tabindex="-1">Geschafft, alle fünf!</h1><p class="sol">${c}</p>${soloEnd()}`);
 if(T?.done)return b(kopf+`<h1 tabindex="-1">Zeit ist um!</h1><p class="sol">${c}: ${z} von ${ZIEL}</p>${soloEnd()}`);
 return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="sec"></p>':''}<p class="time">${z} von ${ZIEL}</p><div class="row"><button class="go" data-do="treffer">Gilt, mitzählen</button>${z?'<button class="line" data-do="weg">Eins zurück</button>':''}<button class="line" data-do="solo">Aufgeben, weiter</button></div>${T||z?'':`<div class="row"><button class="line" data-do="skipc">Anderes Thema</button>${uhr}</div>`}`)};
-const V={hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
+// S.schluss: 1 fragt nach, 2 heißt beendet. S.view bleibt dabei stehen, damit „Weiterspielen“ genau dort weitermacht.
+const sieg=w=>`<h1 tabindex="-1">Das war unser Abend!</h1>${w.length?`<p class="sol">${w.length>1?'Gemeinsam gewonnen haben':'Gewonnen hat'}</p><div id="win">${esc(und(w))}</div><p class="sol">Herzlichen Glückwunsch!</p>`:''}<p class="sol">Danke fürs Mitspielen. Kommt gut nach Hause und alles Gute im neuen Jahr!</p>`;
+const schluss=()=>S.schluss===1?`<div class="wrap"><div class="card gate"><h1 tabindex="-1">Abend wirklich beenden?</h1><p class="sol">Alle Handys zeigen dann ${counts()&&best().m?'den Gewinner und ':''}den Abschied. Weiterspielen geht danach trotzdem noch.</p><div class="row"><button class="go" data-do="endeJa">Ja, beenden</button><button class="line" data-do="weiter">Nein, weiterspielen</button></div></div></div>`
+:`<div class="wrap"><div id="mid">${sieg(counts()?best().w:[])}<div class="row"><button class="go" data-do="boom">Feuerwerk!</button><button data-do="weiter">Doch weiterspielen</button></div></div></div>`;
+const V={mio,schar:solo,schar2:solo,brett:solo,brett2:solo,hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht, ${viele(S.want)}</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig, ${viele(S.want+'2')}</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
 <div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}${GUEST?'<div class="row send"><button class="line" data-do="gast">Mitspieler per Link einladen</button><button class="line" data-do="freunde">Freunden eine eigene Runde schicken</button></div><p id="geteilt" role="status"></p>':''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${g==='uhr'?'':`<small>${info(g)}</small>`}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
 <label class="who" for="who">Wer spielt mit? Wer ein Handy hat, erscheint von selbst. Alle anderen hier eintragen, mit Komma getrennt<input id="who" autocomplete="off" placeholder="zum Beispiel Erna, Karl, Petra" value="${esc(S.who)}"></label>
 <p>${folk().length?'Gleiche Vornamen bitte unterscheiden, etwa Karl M. und Karl B.':S.on?'Für die Punktewertung braucht die App die Namen.':'Mit Namen sagt die App an, wer als Nächstes dran ist.'}</p>
 <div class="foot"><button class="line" data-do="on" aria-pressed="${S.on}">Punktewertung: ${S.on?'an':'aus'}</button>${counts()?`<button class="go" data-do="play" data-v="sieger">Gewinner zeigen</button>${S.last.length?`<button class="line" data-do="undo">Letzten Punkt zurücknehmen (${esc(und(S.last))})</button>`:''}`:''}</div>
-<div class="foot"><button class="line" data-do="size">Schrift: ${['groß','größer','riesig'][S.size]}</button>${ask?`<button class="go" data-do="reset">Ja, alles auf null</button><button class="line" data-do="noreset">Doch nicht</button>`:`<button class="line" data-do="ask">Neu anfangen</button>`}</div>${RUNDE?'':statistik()}${CREDIT}</div>`,
+<div class="foot"><button class="line" data-do="size">Schrift: ${['groß','größer','riesig'][S.size]}</button>${ask?`<button class="go" data-do="reset">Ja, alles auf null</button><button class="line" data-do="noreset">Doch nicht</button>`:`<button class="line" data-do="ask">Neu anfangen</button>`}<button class="line" data-do="ende">Abend beenden</button></div>${RUNDE?'':statistik()}${CREDIT}</div>`,
 card:()=>{const g=S.view,D=DECK[g],i=nr(g),t=GAMES.find(x=>x[0]===g)[1];
 if(i>=D.length)return`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button></div></div>`;
 const c=D[i];let b='';
@@ -1007,7 +1145,7 @@ pass:()=>`<div class="wrap"><div class="card" style="margin-top:20px"><h1 tabind
 sieger:()=>{const{m,w}=best();return`<div class="wrap">${top()}<div id="mid">${!S.open?`<h1 tabindex="-1">Wer hat gewonnen?</h1><p class="sol">Erst am Ende des Abends aufdecken!</p><button class="go" data-do="open">Gewinner aufdecken</button>`:w.length?`<h1 tabindex="-1">${w.length>1?'Gemeinsam gewonnen haben':'Gewonnen hat'}</h1><div id="win">${esc(und(w))}</div><p class="sol">${w.length>1?'mit je':'mit'} ${m} ${m===1?'Punkt':'Punkten'}. Herzlichen Glückwunsch!</p><button class="go" data-do="boom">Feuerwerk!</button>`:'<h1 tabindex="-1">Noch hat niemand einen Punkt</h1>'}</div></div>`},
 uhr:()=>{const p=party();return`<div class="wrap">${top()}<div id="mid">${p.now?`<h1 tabindex="-1">Prosit Neujahr!</h1><div id="big">${p.y}</div><p class="sol">Auf ein gesundes und fröhliches Jahr!</p>${counts()?'<button data-do="play" data-v="sieger">Gewinner zeigen</button>':''}`:`<h1 tabindex="-1">Bis ${p.y} sind es noch</h1><div id="big" role="timer"></div><p>In der letzten Minute öffnet sich diese Seite von selbst.</p>`}<button class="go" data-do="boom">${p.now?'Mehr Feuerwerk!':'Feuerwerk ausprobieren'}</button></div></div>`}
 };
-const paint=()=>{const v=S.view;if(MASTER)nr();document.documentElement.className='g'+S.size;app.innerHTML=MASTER?(DECK[v]?V.card:MEDIA[v]?V.media:V[v])():guest();save();if(MASTER)push();tick()};
+const paint=()=>{const v=S.view;if(MASTER)nr();document.documentElement.className='g'+S.size;app.innerHTML=MASTER?(S.schluss?schluss:DECK[v]?V.card:MEDIA[v]?V.media:V[v])():guest();save();if(MASTER)push();tick()};
 const show=()=>{paint();scrollTo(0,0);app.querySelector('h1')?.focus({preventScroll:true})};
 const go=v=>{still();stop=0;bits=[];S.view=v;S.open=false;S.h=1;S.buch='';S.guess=[];S.picks=null;S.now=null;T=null;ask=false;tip='';show()};
 const step=()=>{still();S.i[S.view]=(S.i[S.view]||0)+1;S.open=false;S.h=1;S.buch='';S.guess=[];S.picks=null},pass=()=>{S.min+=MIN[S.view]||0;go('pass')};
@@ -1016,7 +1154,7 @@ const blob=()=>{const n=9,P=Array.from({length:n},(_,k)=>{const w=k*2*Math.PI/n,
 
 // Der Master schickt den ganzen Stand; es zählt immer nur der neueste.
 let busy=false,dirty=false;
-const snap=()=>{const v=S.view,b=v==='sieger'&&S.open?best():null;return{view:v,key:cardKey(),n:nr(v),p:S.i[v]||0,nn:nr(v,1),open:S.open,h:S.h,buch:S.buch||'',blei:S.blei,who:folk(),cur:turn(),uhr:S.uhr,nxt:person(1),now:S.now,win:b,t:T?{left:Math.max(0,T.end-Date.now()),done:!!T.done,hit:T.hit}:null}};
+const snap=()=>{if(S.schluss===2)return{view:'ende',key:'',n:0,open:true,h:1,who:folk(),cur:'',win:{w:counts()?best().w:[]}};const v=S.view,b=v==='sieger'&&S.open?best():null;return{view:v,key:cardKey(),n:v==='mio'&&S.mio?S.mio.s*100+S.mio.n:GEHEIM.test(v)&&!S.open&&nr(v)<SOLO[v].length?-1:nr(v),p:S.i[v]||0,nn:GEHEIM.test(v)?-1:nr(v,1),mio:v==='mio'?S.mio:null,open:S.open,h:S.h,buch:S.buch||'',blei:S.blei,who:folk(),cur:turn(),uhr:S.uhr,nxt:person(1),now:S.now,win:b,t:T?{left:Math.max(0,T.end-Date.now()),done:!!T.done,hit:T.hit}:null}};
 const post=(what,o)=>fetch('api.php',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({do:what,...(MASTER?{m:TOKEN}:{r:ROUND_ID}),...o})});
 const push=async()=>{if(!MASTER)return;dirty=true;if(busy)return;busy=true;while(dirty){dirty=false;try{const q=await post('state',{state:snap()});if(q.status===403)break;if(!q.ok)throw 0}catch{dirty=true;await new Promise(f=>setTimeout(f,1000))}}busy=false};
 const refresh=()=>{const a=document.activeElement?.id;paint();const e=a&&document.getElementById(a);if(e){e.focus({preventScroll:true});e.setSelectionRange?.(e.value.length,e.value.length)}};
@@ -1030,6 +1168,7 @@ const bar=`<div class="bar"><strong>${esc(S.me)}</strong><button data-do="rename
 const box=x=>`<div class="wrap"><div class="card" style="margin-top:20px">${x}</div>${bar}</div>`,h=x=>`<h1 tabindex="-1">${x}</h1>`;
 if(!G)return box(h('Gleich geht es los')+'<p>Das Master-Handy ist noch nicht verbunden.</p>');
 const v=G.view,t=GAMES.find(x=>x[0]===v)?.[1];
+if(v==='ende')return`<div class="wrap"><div id="mid">${sieg(G.win.w)}</div>${bar}</div>`;
 if(v==='pass')return box(h(G.nxt?`Als Nächstes darf ${esc(G.nxt)} aussuchen`:'Gleich geht es weiter'));
 if(DECK[v]){const c=DECK[v][G.n];if(!c)return box(h(`${t}: alles gespielt!`));
 const q=Array.isArray(c[1]),o=G.open,a=v==='rede'?null:mine();let b='';
@@ -1039,6 +1178,9 @@ else if(a&&!o)b+=`<label>Deine ${v==='zahl'?`Schätzung (${c[1]})`:'Antwort'}<in
 if(a&&!o)b+=`<p id="note" role="status">${a.late?'Nicht angekommen. Bitte noch einmal senden.':a.sent!=null?`Gesendet${q?'':': '+esc(a.sent)}. Du kannst sie bis zur Auflösung ändern.`:''}</p>`;
 if(o)b+=`<p class="sol">${q?'':`<strong>${v==='zahl'?fmt(c[2])+' '+c[1]:c[1]}</strong>`}${v==='zahl'?'':c[2]||''}</p>${!q&&a.sent!=null?`<p>Deine Antwort: ${esc(a.sent)}</p>`:''}`;
 return box(`<p>${t}, Karte ${G.p+1} von ${DECK[v].length}</p>${h(c[0])}${b}`)}
+if(v==='mio'&&G.mio){const M=G.mio,c=MIO[M.s][M.n],me=G.cur&&G.cur===S.me,wahl=M.frage&&!me&&!G.open;if(wahl)mine();return box(mioKopf(M,me?', du spielst':G.cur?`, ${esc(G.cur)} spielt`:'')+h(c[0])+mioListe(M,G.open,wahl?'say':'')+(G.open?`<p class="sol"><strong>${mioEnde(M)}</strong>${c[2]}</p>`:wahl?`<p id="note" role="status">${A.late?'Nicht angekommen. Bitte noch einmal antippen.':A.sent!=null?'Danke, deine Stimme zählt. Du kannst sie noch ändern.':'<strong>Publikumsjoker:</strong> Welche Antwort stimmt? Tipp sie an.'}</p>`:`<p>${me?M.frage?'Das Publikum stimmt gerade ab.':'Sag dem Spielmacher deine Antwort.':M.hilf?'Nur wer um Hilfe gebeten wird, darf etwas sagen.':'Bitte nicht vorsagen!'}</p>`))}
+if(GEHEIM.test(v)&&G.n<0){const me=G.cur&&G.cur===S.me,wer=esc(G.cur||'Jemand'),z=G.t?.done?'<p class="time">Zeit ist um!</p>':G.t?'<p class="time" id="sec"></p>':'';return box(`<p>${t}, ${me?'du bist dran':wer+' ist dran'}</p>`+(v.startsWith('schar')?h(me?'Du stellst dar, ohne zu sprechen':`${wer} stellt etwas dar`)+z+`<p class="sol">${me?'Den Begriff zeigt dir das Master-Handy.':'Rate laut mit!'}</p>`:h(me?'Wer bist du?':`${wer} rät`)+`<p class="sol">${me?'Stell Fragen, auf die man mit Ja oder Nein antworten kann.':'Der Name steht auf dem Master-Handy. Antworte nur mit Ja oder Nein.'}</p>`))}
+if(GEHEIM.test(v)&&SOLO[v][G.n])return box(`<p>${t}, ${G.cur===S.me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p><p>${v.startsWith('schar')?'Gesucht war':'Der Name war'}</p><h1 class="word" tabindex="-1">${SOLO[v][G.n]}</h1>`);
 if(SOLO[v]){const c=SOLO[v][G.n],o=G.open,z=G.h-1,me=G.cur&&G.cur===S.me;if(!c)return box(h(`${t}: alles gespielt!`));
 const k=`<p>${t}, ${me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p>`,sag=me?'Sag dem Spielmacher deine Lösung.':'Bitte nicht vorsagen!';
 if(v==='klick'){preload(G.nn);return box(k+h(o?c[1]:'Was ist auf dem Bild?')+pic(G.n,G.h,o)+(o?`<p class="sol">${c[2]}</p>${quelle(c)}`:`<p class="sol">${sag}</p>`))}
@@ -1056,7 +1198,7 @@ return`<div id="hero">${hero()}<div class="t"><div class="wrap">${h('Silvester-S
 const answer=async a=>{const m=mine();m.val=a;const k=m.key;let ok=false;try{ok=(await post('answer',{name:S.me,key:k,a})).ok}catch{}if(A.key!==k)return;if(ok)A.sent=a;A.late=!ok;refresh()};
 const up=y=>{if(online!==y){online=y;if(MASTER){const l=$('.link');if(l){l.className='link'+(y?'':' off');l.textContent=line()}}else refresh()}};
 const gotState=({state,age})=>{const old=G;G=state;if(!G)return refresh();if(G.t)G.end=Date.now()+G.t.left-age;
-if(G.view==='sieger'&&G.open&&G.win?.w.length&&!(old?.view==='sieger'&&old.open))fire(9);else if(old&&old.view!==G.view){stop=0;bits=[]}
+if(/^(sieger|ende)$/.test(G.view)&&G.open&&G.win?.w.length&&!(old?.view===G.view&&old.open))fire(9);else if(old&&old.view!==G.view){stop=0;bits=[]}
 if(G.view==='klick'&&old?.view==='klick'&&old.n===G.n&&!old.open&&!G.open&&old.cur===G.cur&&$('.pic'))return uncover(G.n,G.h);
 const moved=!old||old.view!==G.view||old.n!==G.n||old.open!==G.open;const f=$('#me');if(f){if(!f.value&&document.activeElement!==f)paint()}else if(moved){paint();scrollTo(0,0);if(!$('#ans'))app.querySelector('h1')?.focus({preventScroll:true})}else refresh()};
 const gotAnswers=a=>{ANS=a;const c=$('#came');if(c)c.textContent=came();else if(DECK[S.view]&&S.open)refresh()};
@@ -1093,7 +1235,7 @@ const DO={iam(v){S.me=v;rename=false;save();connect();show()},
 join(){const v=$('#me').value.replace(/[,\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,20);if(!v){$('#me').focus();return}DO.iam(G?.who?.find(n=>n.toLowerCase()===v.toLowerCase())||v)},
 rename(){rename=true;show()},say(v){answer(v)},
 send(){const v=$('#ans').value.trim();if(!v||S&&G.view==='zahl'&&isNaN(num(v))){$('#note').textContent=G.view==='zahl'?'Bitte eine Zahl eintragen.':'Bitte erst etwas eintragen.';return}answer(v)},
-home:()=>go('home'),play(v){if(zwei(v)){S.want=v;go('stufe')}else DO.level(v)},level(v){S.r=0;S.blei=null;go(v)},next,pass,skipc(){step();show()},mine(){S.p++;go('home')},
+home:()=>go('home'),play(v){if(zwei(v)){S.want=v;go('stufe')}else DO.level(v)},level(v){S.r=0;S.blei=null;if(v==='mio'){S.mio={c:0,jok:{},ende:null};mioFrage(0)}go(v)},next,pass,skipc(){T=null;step();show()},mine(){S.p++;go('home')},
 watch(v){const[,,m,u]=MEDIA[S.view][v];if(!S.seen[u]){S.seen[u]=1;S.min+=m}S.now=+v;push();setTimeout(paint)},
 again(){vonVorn(S.view);show()},
 
@@ -1102,6 +1244,19 @@ give(){const P=picks();if(P.length)score(P);next()},
 tile(){S.h++;uncover(nr(),S.h);save();push();if(S.h>=FELDER)paint()},
 ton(v){const c=TOENE[nr()];$('#laut').textContent='Die Melodie läuft.';spiele(ausschnitt(c[2],+v||S.h),()=>{const l=$('#laut');if(l)l.textContent='Noch einmal? Einfach wieder antippen.'})},
 bu(x){const c=SOLO[S.view][nr()];if(S.open||S.buch.includes(x))return;S.buch+=x;if(fertig(c,S.buch)||falsch(c,S.buch).length>=ENDE)return DO.open();paint();$('.abc').focus({preventScroll:true})},
+ende(){still();S.schluss=1;show()},
+endeJa(){S.schluss=2;T=null;show();if(counts()&&best().m)fire(9)},
+weiter(){S.schluss=0;stop=0;bits=[];show()},
+wahl(k){S.mio.w=+k;zeige('mioz')},
+mioPruefen(){const M=S.mio;if(M.w===0){if(++M.c===8)M.ende='million'}else M.ende='falsch';S.open=true;show();if(M.ende==='million')fire(9)},
+mioNaechste(){mioFrage(S.mio.s+1);S.open=false;show()},
+mioAuf(){S.mio.ende='auf';S.open=true;show()},
+mioFertig(){if(counts()&&S.mio.c>=SICHER)score([person()]);pass()},
+joker(k){const M=S.mio;M.jok[k]=1;if(k==='f'){const x=1+Math.floor(Math.random()*3);M.weg=[1,2,3].filter(y=>y!==x);if(M.weg.includes(M.w))M.w=null}if(k==='p'){M.frage=true;M.v=null}if(k==='r')M.hilf=true;zeige('mioz')},
+mioStimmen(){const M=S.mio,v=[0,0,0,0];if(ANS.key===cardKey())for(const[n,a]of Object.entries(ANS.by))if(n!==person()&&/^[0-3]$/.test(a)&&!M.weg.includes(+a))v[a]++;M.v=v.some(Boolean)?v:null;M.frage=false;zeige('mioz')},
+deck(){S.h=S.h>1?-1:2;if(S.h<0&&S.uhr&&!T)T={end:Date.now()+90000,hit:0};show()},
+schar(n){score([turn(),n]);DO.solo()},
+stirn(){T={end:Date.now()+5000,hit:0};wach();show()},
 mehr(){S.h++;paint();DO.ton()},
 solo(v){if(v&&counts())score([turn()]);T=null;step();++S.r>=(folk().length||ZIEL)?pass():show()},
 treffer(){if(++S.h>ZIEL)S.open=true;S.open?(T=null,show()):(paint(),$('[data-do=treffer]').focus({preventScroll:true}))},
@@ -1112,7 +1267,7 @@ best(){if(S.on){const f=folk(),w=near(f.map((_,k)=>S.guess[k]),ZAHL[nr()][2]);if
 full(){const no=()=>{const b=$('#full');if(b)b.outerHTML='<p>Vollbild ist auf diesem Gerät gesperrt.</p>'};try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(no)}catch{no()}},
 undo(){S.last.forEach(n=>{S.ind[K(n)]=Math.max(0,own(n)-1)});S.last=[];paint();$('[data-do=on]').focus()},
 on(){S.on=!S.on;paint();$('[data-do=on]').focus()},
-open(){if(S.view==='zahl')folk().forEach((n,k)=>{const a=given(n);if(a!=null&&!isNaN(num(a)))S.guess[k]=a});if(S.view==='zahl'&&S.guess.some(g=>g?.trim()&&isNaN(num(g)))){$('#hint').textContent='Bitte nur Zahlen eintragen.';return}if(S.view==='sieger'&&best().w.length)fire(9);still();S.open=true;show()},
+open(){if(GEHEIM.test(S.view))T=null;if(S.view==='zahl')folk().forEach((n,k)=>{const a=given(n);if(a!=null&&!isNaN(num(a)))S.guess[k]=a});if(S.view==='zahl'&&S.guess.some(g=>g?.trim()&&isNaN(num(g)))){$('#hint').textContent='Bitte nur Zahlen eintragen.';return}if(S.view==='sieger'&&best().w.length)fire(9);still();S.open=true;show()},
 async stat(){if(STAT){STAT=null;refresh();$('[data-do=stat]').focus({preventScroll:true});return}try{await ladeStat()}catch{$('[data-do=stat]').textContent='Statistik gerade nicht erreichbar. Noch einmal versuchen';return}if(S.view==='home'){refresh();$('#stath').focus()}},
 gast(){einladen.gast(BASIS,GUEST,$('#geteilt'))},
 freunde(){einladen.freunde(BASIS,$('#geteilt'))},
@@ -1128,6 +1283,8 @@ wend(){wortWeiter();T=null;++S.r>=ROUND.wort?pass():show()},
 pour(){let R=BLEI.map((_,k)=>k).filter(k=>!S.cast.includes(k));if(!R.length){S.cast=[];R=BLEI.map((_,k)=>k).filter(k=>k!==S.blei?.k)}const k=R[Math.floor(Math.random()*R.length)];S.cast.push(k);S.blei={k,d:blob()};S.open=false;show()},
 boom(){fire(9)}};
 
+// Das Handy darf an der Stirn nicht dunkel werden.
+const wach=()=>{navigator.wakeLock?.request('screen').catch(()=>{})};
 let AC=null;
 const bell=(t=0,f=330)=>{if(!AC)return;[1,2,2.4,3].forEach((m,k)=>{const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+t;o.frequency.value=f*m;g.gain.setValueAtTime(.16/(k+1),s);g.gain.exponentialRampToValueAtTime(.0001,s+2.4);o.connect(g).connect(AC.destination);o.start(s);o.stop(s+2.5)})};
 document.addEventListener('click',e=>{try{AC??=new AudioContext();AC.resume()}catch{}const b=e.target.closest('[data-do]');if(b)DO[b.dataset.do](b.dataset.v)});
@@ -1152,13 +1309,15 @@ const tick=()=>{const p=party();
 if(!MASTER){if(p.now&&!was){was=true;fire(60);if($('#me')===null)refresh()}
 if($('#until'))$('#until').textContent=until();if(G?.view==='uhr'&&!p.now&&$('#big')){const z=n=>String(n).padStart(2,'0');$('#big').textContent=p.left<=60?p.left:`${z(Math.floor(p.left/3600))}:${z(Math.floor(p.left/60)%60)}:${z(p.left%60)}`}
 if(G?.t&&$('#sec'))$('#sec').textContent=Math.max(0,Math.ceil((G.end-Date.now())/1000))+' Sekunden';return}
+// Nach dem Beenden bleibt der Abschied stehen; eine offene Nachfrage weicht nur dem Countdown.
+if(S.schluss){if(S.schluss===2||p.now===was&&(p.now||p.left>60||jumped))return;S.schluss=0}
 if(p.now&&!was){was=true;S.view='uhr';T=null;show();fire(60);for(let k=0;k<12;k++)bell(k*2);return}
 if(!p.now&&p.left<=60&&!jumped){jumped=true;if(S.view!=='uhr')return go('uhr')}
 if(S.view==='uhr'&&!p.now){const z=n=>String(n).padStart(2,'0'),h=Math.floor(p.left/3600);$('#big').textContent=p.left<=60?p.left:`${z(h)}:${z(Math.floor(p.left/60)%60)}:${z(p.left%60)}`}
 if(S.view==='home'){$('#until').textContent=until();const d=new Date();$('#hh').setAttribute('transform',`rotate(${d.getHours()%12*30+d.getMinutes()/2} 860 270)`);$('#mh').setAttribute('transform',`rotate(${d.getMinutes()*6} 860 270)`)}
-if(T&&!T.done){const s=Math.ceil((T.end-Date.now())/1000);if(s<=0){T.done=true;bell(0,440);show()}else $('#sec').textContent=s+' Sekunden'}};
+if(T&&!T.done){const s=Math.ceil((T.end-Date.now())/1000);if(s<=0){T.done=true;bell(0,440);show()}else if($('#sec'))$('#sec').textContent=s+' Sekunden'}};
 
-const start=d=>{let o={};try{o=JSON.parse(localStorage.getItem(KEY))||{}}catch{}S={...fresh(),...o,...d?.S};if(d?.T)T=d.T;if(!DECK[S.view]&&!MEDIA[S.view]&&!V[S.view]||/^(card|media)$/.test(S.view))S.view='home';if(!TOKEN&&!ROUND_ID)return wrong();paint();ticker=setInterval(tick,250);connect()};
+const start=d=>{let o={};try{o=JSON.parse(localStorage.getItem(KEY))||{}}catch{}S={...fresh(),...o,...d?.S};if(d?.T)T=d.T;if(!DECK[S.view]&&!MEDIA[S.view]&&!V[S.view]||/^(card|media)$/.test(S.view)||S.view==='mio'&&!S.mio)S.view='home';if(!TOKEN&&!ROUND_ID)return wrong();paint();ticker=setInterval(tick,250);connect()};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'){if(e.target.id==='me')DO.join();if(e.target.id==='ans')DO.send()}});
 start();
 }
