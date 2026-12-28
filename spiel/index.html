@@ -69,10 +69,11 @@ a.btn{display:inline-block;border-radius:14px;padding:18px 1.1rem;font-weight:70
 .pic i{background:#8a1f45;box-shadow:inset 0 0 0 1px #ffd98a;transition:opacity .4s}.pic i:nth-child(even){background:#6d1838}.pic i.on{opacity:0}
 @media(prefers-reduced-motion:reduce){.pic i{transition:none}}
 .src{font-size:.8rem;overflow-wrap:anywhere}.src a{color:inherit}
-details{margin:24px 0 0}.card button.line:disabled{opacity:.4;text-decoration:line-through}.bar [data-do=home],.bar [data-do=ende]{font-size:.9rem;padding:.5rem .8rem;min-height:56px}
+details{margin:24px 0 0}.card button.line:disabled{opacity:.4;text-decoration:line-through}.bar [data-do=home],.bar [data-do=ende]{font-size:.84rem;padding:.5rem .55rem;min-height:56px}
 .leiter{display:flex;flex-wrap:wrap;gap:6px;font-size:.85rem;font-weight:700}.leiter span{border:2px solid #d9b9ae;border-radius:999px;padding:.15rem .6rem}.leiter .sicher{border-color:#8a1f45}.leiter .hab{background:#cdeccb}.leiter .jetzt{background:#8a1f45;border-color:#8a1f45;color:#fff}
 .mio{grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}.mio>*{border:3px solid #8a1f45;border-radius:14px;padding:.6rem 1rem;font-size:1.2rem;overflow-wrap:anywhere}.mio [aria-current]{background:var(--a);font-weight:700}.mio button:disabled:not(.ok):not(.nein),.mio .weg{opacity:.4}.mio .ok{background:#8a1f45;color:#fff;font-weight:700}.mio .nein{background:#f3d2c9;text-decoration:line-through}
 .bal{display:block;font-size:1rem;font-weight:700;margin-top:4px;background:linear-gradient(#ffd98a,#ffd98a) 0/var(--p) 100% no-repeat;border-radius:6px;padding:0 6px;color:#34071d}
+.verb{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}.verb li{background:#f3d2c9;border-radius:10px;padding:.3rem .8rem;font-weight:700;font-size:1.2rem}
 .brett{min-height:100vh;min-height:100dvh;background:var(--card);color:var(--dark);display:grid;grid-template-rows:1fr auto;gap:16px;padding:16px;text-align:center}.brett h1{align-self:center;font-family:inherit;font-weight:700;line-height:1.05;font-size:min(calc((100vw - 48px)/var(--n)*1.45),calc(62vh/var(--z)));overflow-wrap:normal}.brett button{min-height:64px}.brett button.line{color:var(--dark);border-color:#8a1f45}
 .hang{display:grid;grid-template-columns:minmax(90px,200px) 1fr;gap:16px;align-items:center}.hang>div{display:grid;gap:12px;min-width:0}.galgen{width:100%;height:auto;fill:none;stroke:#8a1f45;stroke-width:6;stroke-linecap:round}
 .wort{display:flex;gap:4px;font-weight:700;font-size:min(2.4rem,calc((100vw - 90px)/var(--n)*1.1))}.wort span{flex:1 1 0;max-width:1.4em;text-align:center;border-bottom:4px solid #8a1f45;line-height:1.25}.wort .neu{color:#8a1f45}
@@ -695,10 +696,93 @@ const MIO=[
 ]
 ];
 const STUFEN=Object.fromEntries(MIO.map((l,k)=>['m'+k,l])),BETRAG=[100,500,1000,5000,25000,100000,500000,1000000],SICHER=4;
-// Diese beiden stehen bis zur Auflösung nur auf dem Master-Handy.
+// Diese drei stehen bis zur Auflösung nur auf dem Master-Handy.
 const SCHAR=["Zähne putzen","Auto fahren","Klavier spielen","Telefonieren","Angeln","Stricken","Eis schlecken","Heiße Suppe essen","Karten spielen","Fotografieren","Lippenstift auftragen","Rasieren","Haare föhnen","Baby wiegen","Bügeln","Zwiebeln schneiden","Teig kneten","Geige spielen","Rudern","Boxen","Tennis","Ski fahren","Motorrad fahren","Zeitung lesen","Brief schreiben","Knopf annähen","Schnarchen","Niesen","Trommeln","Orchester dirigieren","Affe","Huhn","Katze","Hase","Schlange","Fisch","Krokodil","Spaghetti essen","Sektflasche öffnen","Fenster putzen","Geld zählen","Luftballon aufblasen","Kerze ausblasen","Seilziehen","Hut aufsetzen","Popcorn im Kino","Kopfschmerzen","Schwimmen","Banane schälen","Würfeln"],SCHAR2=["Zahnarzt","Wahrsagerin","Zauberer","Marionette","Roboter","Astronaut","Vampir","Freiheitsstatue","Mona Lisa","Dornröschen","Pinocchio","Rapunzel","Froschkönig","Dinner for One","Titanic","King Kong","Eifersucht","Langeweile","Heimweh","Liebeskummer","Geiz","Ungeduld","Schadenfreude","Höhenangst","Seekrankheit","Steuererklärung","Fahrprüfung","Sicherheitskontrolle am Flughafen","Stromausfall","Autowaschanlage","Kontaktlinsen einsetzen","Mücke im Schlafzimmer","Radarfalle","Schiedsrichter","Uhrmacher","Chirurg","Imker","Discjockey","Sumoringer","Krawatte binden","Klebstoff an den Fingern","Faden einfädeln","Bergsteiger","Taucher","Zu enge Schuhe","Scharfer Senf","Heimlich naschen","Schlechtes Geschenk bekommen","Handy ohne Empfang","Kater am Neujahrsmorgen"];
 const BRETT=["Udo Jürgens","Thomas Gottschalk","Angela Merkel","Helmut Kohl","Elvis Presley","Marilyn Monroe","Boris Becker","Michael Schumacher","Heino","Nena","Otto Waalkes","Mutter Teresa","Napoleon","Kleopatra","Mozart","Rotkäppchen","Schneewittchen","Pinocchio","Micky Maus","Donald Duck","Biene Maja","Pippi Langstrumpf","Winnetou","Robin Hood","Tarzan","James Bond","Der Weihnachtsmann","Der Osterhase","Frau Holle","Asterix","Obelix","Graf Dracula","Superman","Heidi","Das Sandmännchen","Günther Jauch","Helene Fischer","Dieter Bohlen","Uwe Seeler","Heinz Erhardt","Inge Meysel","Rudi Carrell","Hans Rosenthal","Miss Sophie","Kaiserin Sissi","Goethe","Dieter Hallervorden","Hape Kerkeling","Der Froschkönig","Aschenputtel"],BRETT2=["Sherlock Holmes","Miss Marple","Rumpelstilzchen","Baron Münchhausen","Till Eulenspiegel","Don Quijote","Pablo Picasso","Vincent van Gogh","Leonardo da Vinci","Martin Luther","Karl Marx","Friedrich Schiller","Johann Sebastian Bach","Luciano Pavarotti","Maria Callas","Edith Piaf","Frank Sinatra","Louis Armstrong","Audrey Hepburn","Sophia Loren","Brigitte Bardot","Humphrey Bogart","Grace Kelly","John F. Kennedy","Konrad Adenauer","Michail Gorbatschow","Mahatma Gandhi","Nelson Mandela","Lady Diana","Neil Armstrong","Juri Gagarin","Muhammad Ali","Pelé","Rosi Mittermaier","Katarina Witt","Oberinspektor Derrick","Ekel Alfred","Klementine","Butler James","Kommissar Maigret","Alfred Hitchcock","Walt Disney","Coco Chanel","Agatha Christie","Wilhelm Busch","Marie Curie","Rübezahl","Klaus Störtebeker","König Ludwig II.","Caterina Valente"];
-const GEHEIM=/^(schar|brett)2?$/;
+const VERB=[
+["Weihnachtsbaum",["Tanne","Kugel","Lametta","Dezember","schmücken"]],
+["Regenschirm",["nass","Wetter","aufspannen","Tropfen","Griff"]],
+["Kaffee",["Bohne","Tasse","schwarz","trinken","Koffein"]],
+["Hochzeit",["Braut","Ring","Kirche","Ja","heiraten"]],
+["Fahrrad",["Rad","treten","Pedale","Sattel","Lenker"]],
+["Bäcker",["Brot","Brötchen","Ofen","Mehl","morgens"]],
+["Friseur",["Haare","schneiden","Schere","Salon","Locken"]],
+["Sauna",["schwitzen","heiß","Aufguss","Handtuch","Finnland"]],
+["Fußball",["Tor","Ball","elf","Stadion","Spieler"]],
+["Zahnarzt",["bohren","Mund","Praxis","Karies","Schmerzen"]],
+["Strand",["Sand","Meer","Urlaub","baden","Sonne"]],
+["Schneemann",["Karotte","Winter","Kugel","kalt","bauen"]],
+["Geburtstag",["Kuchen","Kerzen","Alter","feiern","Geschenk"]],
+["Kühlschrank",["kalt","Küche","Lebensmittel","Tür","Strom"]],
+["Brille",["sehen","Augen","Nase","Gläser","Optiker"]],
+["Feuerwehr",["löschen","rot","Brand","Schlauch","Sirene"]],
+["Spargel",["Gemüse","weiß","stechen","Mai","Stange"]],
+["Märchen",["Es war einmal","Grimm","Hexe","Kinder","erzählen"]],
+["Taxi",["Fahrer","gelb","Auto","bestellen","Bahnhof"]],
+["Oma",["Opa","Mutter","Enkel","alt","Familie"]],
+["Krankenhaus",["Arzt","Operation","Bett","Patient","Schwester"]],
+["Koffer",["packen","Reise","Urlaub","Griff","Rollen"]],
+["Pizza",["Italien","Käse","Teig","Tomate","rund"]],
+["Schule",["Lehrer","lernen","Kinder","Klasse","Ferien"]],
+["Polizei",["Verbrecher","Uniform","Blaulicht","110","Streife"]],
+["Wecker",["klingeln","morgens","aufstehen","Uhr","Bett"]],
+["Zoo",["Tiere","Käfig","Löwe","Eintritt","Affe"]],
+["Schokolade",["süß","Kakao","Tafel","braun","naschen"]],
+["Gardine",["Fenster","Vorhang","Stoff","Stange","Wohnzimmer"]],
+["Kartoffel",["Pommes","schälen","Acker","Knolle","Salat"]],
+["Tanzkurs",["Walzer","Schritte","Partner","Musik","lernen"]],
+["Staubsauger",["Teppich","Schmutz","Beutel","putzen","Kabel"]],
+["Postbote",["Brief","Paket","Hund","gelb","Briefkasten"]],
+["Briefmarke",["kleben","Porto","sammeln","Post","Umschlag"]],
+["Bier",["Hopfen","Schaum","trinken","Oktoberfest","Glas"]],
+["Lotto",["sechs","Zahlen","gewinnen","Schein","Kugeln"]],
+["Nikolaus",["Stiefel","Dezember","Bart","Rute","Sack"]],
+["Balkon",["Wohnung","Blumen","draußen","Geländer","sitzen"]],
+["Schwimmbad",["Wasser","Becken","Badehose","Chlor","Bahnen"]],
+["Lagerfeuer",["Holz","Flammen","Gitarre","Stockbrot","Zelt"]]
+],VERB2=[
+["Steuerberater",["Finanzamt","Erklärung","Geld","Formular","absetzen"]],
+["Heimweh",["Zuhause","vermissen","weg","Sehnsucht","traurig"]],
+["Trinkgeld",["Kellner","Restaurant","Rechnung","Prozent","geben"]],
+["Flitterwochen",["Hochzeit","Reise","Paar","heiraten","romantisch"]],
+["Rolltreppe",["Kaufhaus","Stufen","fahren","oben","stehen"]],
+["Generationenkonflikt",["Alter","jung","Eltern","streiten","Kinder"]],
+["Probezeit",["Arbeit","kündigen","sechs Monate","Vertrag","neu"]],
+["Mitternachtssuppe",["Silvester","essen","zwölf","heiß","Party"]],
+["Selbstbedienung",["Kellner","holen","Tablett","Restaurant","nehmen"]],
+["Zivilcourage",["Mut","helfen","eingreifen","Bürger","einmischen"]],
+["Schnäppchen",["billig","Angebot","Preis","sparen","kaufen"]],
+["Führerschein",["Auto","Prüfung","Fahrschule","Flensburg","Klasse"]],
+["Wartezimmer",["Arzt","sitzen","Zeitschriften","Praxis","Patient"]],
+["Horoskop",["Sterne","Zukunft","Zeichen","Zeitung","Astrologie"]],
+["Dialekt",["Sprache","Bayern","sprechen","Region","Mundart"]],
+["Treuepunkte",["Kasse","sammeln","Karte","Supermarkt","Rabatt"]],
+["Schwarzfahrer",["Fahrkarte","Kontrolleur","Bus","Bahn","Strafe"]],
+["Nachbarschaftsstreit",["Zaun","Lärm","Garten","wohnen","Anwalt"]],
+["Kompromiss",["Einigung","Mitte","beide","nachgeben","Streit"]],
+["Umleitung",["Straße","Baustelle","Schild","gesperrt","fahren"]],
+["Rentner",["Arbeit","alt","Ruhestand","65","Zeit"]],
+["Diät",["abnehmen","essen","Gewicht","Kalorien","dick"]],
+["Gerücht",["erzählen","wahr","hören","Leute","Klatsch"]],
+["Ehrenamt",["Verein","freiwillig","Geld","helfen","unbezahlt"]],
+["Trauzeuge",["Hochzeit","Standesamt","Ring","Freund","Bräutigam"]],
+["Pünktlichkeit",["Uhr","Zeit","spät","Deutsche","Termin"]],
+["Klimaanlage",["kühl","heiß","Luft","Sommer","Büro"]],
+["Wirtschaftswunder",["fünfziger","Erhard","Aufschwung","Krieg","Wohlstand"]],
+["Nachtisch",["Pudding","süß","essen","Eis","Hauptgericht"]],
+["Fundbüro",["verloren","abgeben","suchen","Regenschirm","Amt"]],
+["Souvenir",["Urlaub","mitbringen","Andenken","kaufen","Erinnerung"]],
+["Applaus",["klatschen","Hände","Theater","Beifall","Bühne"]],
+["Untermieter",["Wohnung","Zimmer","Miete","wohnen","Vertrag"]],
+["Mittagsschlaf",["müde","Sofa","Bett","essen","ausruhen"]],
+["Gastfreundschaft",["Besuch","einladen","willkommen","Fremde","bewirten"]],
+["Zeitreise",["Vergangenheit","Zukunft","Maschine","Film","zurück"]],
+["Wasserschaden",["Rohr","Versicherung","nass","Keller","Handwerker"]],
+["Aberglaube",["schwarze Katze","13","Glück","Pech","Leiter"]],
+["Altersweisheit",["klug","Erfahrung","Jahre","jung","wissen"]],
+["Ampelmännchen",["rot","grün","Straße","Fußgänger","DDR"]]
+];
+const GEHEIM=/^(schar|brett|verb)2?$/;
 // Hangman: Wort und Tipp. In der leichten Stufe steht der Tipp von Anfang an da.
 const HANG=[
 ["Rhabarber", "Wächst im Garten"],
@@ -929,7 +1013,7 @@ const TOENE=[
 ["O Tannenbaum","",[62,326,67,489,67,163,67,652,69,652,71,489,71,163,71,978,71,326,69,326,71,326,72,652,66,652,69,652,67,652,0,326,74,326,74,326,71,326,76,978,74,326,74,326,72,326,72,978,72,326,72,326,69,326,74,978,72,326,72,326,71,326,71,652]]
 ];
 // Hier rät nur, wer an der Reihe ist. In einer Runde kommt jeder einmal dran.
-const SOLO={schar:SCHAR,schar2:SCHAR2,brett:BRETT,brett2:BRETT2,hang:HANG,hang2:HANG2,klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=9,ZIEL=5;
+const SOLO={verb:VERB,verb2:VERB2,schar:SCHAR,schar2:SCHAR2,brett:BRETT,brett2:BRETT2,hang:HANG,hang2:HANG2,klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=9,ZIEL=5;
 // Laufzeiten in Minuten, 0 = unbekannt
 const MEDIA={video:[
 ["Dinner for One", "Das Original vom NDR. ARD Mediathek", 18, "https://www.ardmediathek.de/video/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80NDM3XzIwMjAtMTItMzEtMTUtNTA"],
@@ -952,10 +1036,11 @@ const MEDIA={video:[
 ["Die kleine Kneipe", "Peter Alexander. YouTube", 4, "https://www.youtube.com/watch?v=6lLpJJpGwfg"],
 ["Happy New Year", "ABBA. YouTube", 0, "https://www.youtube.com/watch?v=3Uo0JAUWijM"],
 ["An der schönen blauen Donau", "Der Walzer für kurz nach Mitternacht. YouTube", 0, "https://www.youtube.com/watch?v=NM4sWb6-5fY"]]};
-const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:8,hang:10,hang2:10,mio:10,schar:10,schar2:10,brett:12,brett2:12,toene:10,worte:8,schnell:8};
-const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und gesuchte Personen mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["mio","Die Silvester-Million","Acht Fragen, vier Antworten, drei Joker"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["hang","Hangman","Wort raten, Buchstabe für Buchstabe"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["schar","Scharade","Begriffe ohne Worte darstellen"],["brett","Wer bin ich?","Alle sehen den Namen, nur du nicht"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"],["hang2","Hangman, knifflig"],["schar2","Scharade, knifflig"],["brett2","Wer bin ich?, knifflig"]];
+const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:8,hang:10,hang2:10,mio:10,schar:10,schar2:10,verb:10,verb2:10,brett:12,brett2:12,toene:10,worte:8,schnell:8};
+const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und gesuchte Personen mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["mio","Die Silvester-Million","Acht Fragen, vier Antworten, drei Joker"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["hang","Hangman","Wort raten, Buchstabe für Buchstabe"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["verb","Verbotene Wörter","Erklären, aber fünf Wörter sind tabu"],["schar","Scharade","Begriffe ohne Worte darstellen"],["brett","Wer bin ich?","Alle sehen den Namen, nur du nicht"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"],["hang2","Hangman, knifflig"],["schar2","Scharade, knifflig"],["verb2","Verbotene Wörter, knifflig"],["brett2","Wer bin ich?, knifflig"]];
 
 const HELP={
+verb:"Wer dran ist, erklärt einen Begriff, darf ihn aber nicht nennen und auch keines der fünf verbotenen Wörter darunter. Die Karte steht nur auf dem Master-Handy. Eine Person daneben schaut mit drauf und passt auf. Einen Punkt bekommen beide, wer erklärt und wer es errät. Rutscht ein verbotenes Wort heraus, gibt es keinen. Leicht oder knifflig, Uhr nur auf Wunsch.",
 mio:"Eine Person beantwortet acht Fragen, die immer schwerer werden, ohne Uhr. Du tippst an, was sie sagt. Drei Joker helfen: 50:50, Publikum mit Abstimmung auf den anderen Handys und Hilfe aus der Runde. Aufhören geht jederzeit. Nach vier richtigen Antworten sind 5.000 Taler und ein Punkt sicher.",
 schar:"Wer dran ist, stellt einen Begriff ohne Worte dar, das geht auch im Sitzen. Der Begriff steht verdeckt nur auf dem Master-Handy. Einen Punkt bekommen beide, wer darstellt und wer es errät. Es gibt eine leichte und eine knifflige Stufe, eine Uhr nur auf Wunsch.",
 brett:"Auch bekannt als „Brett vorm Kopf“. Wer dran ist, hält das Master-Handy an die Stirn, Bildschirm zu den anderen. Nach fünf Sekunden steht dort ein Name. Mit Fragen, auf die alle nur Ja oder Nein sagen, findet man heraus, wer man ist. Es gibt eine leichte und eine knifflige Stufe.",
@@ -979,6 +1064,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.11.0','28.12.2026','Neues Spiel: Verbotene Wörter'],
 ['1.10.0','28.12.2026','Neue Spiele: Die Silvester-Million, Scharade, Wer bin ich? Dazu „Abend beenden“ am Master, Dalli Klick mit neun statt 25 Feldern'],
 ['1.9.0','28.12.2026','Neues Spiel: Hangman. Jede Runde mischt alle Karten neu'],
 ['1.8.0','28.12.2026','Statistik: wann und wo gespielt wird'],
@@ -1031,7 +1117,7 @@ const person=(d=0)=>{const f=folk();return f.length?f[(S.p+d)%f.length]:''};
 const fullText=()=>document.fullscreenElement?'Vollbild beenden':'Vollbild';
 // Der Vorrat wird aus den Listen gezählt, damit die Zahlen immer stimmen.
 const zwei=g=>DECK[g+'2']||SOLO[g+'2'];
-const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI,mio:MIO.flat()}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',mio:'Fragen',schar:'Begriffe',schar2:'Begriffe',brett:'Namen',brett2:'Namen',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
+const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI,mio:MIO.flat()}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',mio:'Fragen',verb:'Karten',schar:'Begriffe',schar2:'Begriffe',brett:'Namen',brett2:'Namen',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
 const info=g=>`${viele(g)}${zwei(g)?` leicht, ${zwei(g).length} knifflig`:''}<br>${SOLO[g]?'Pro Runde jeder einmal, ':DECK[g]?`Pro Runde ${ROUND[g]} Karten, `:''}${MIN[g]?`${SOLO[g]||DECK[g]?'':'Pro Runde '}etwa ${MIN[g]} Minuten`:''}`;
 const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':joined.length?`Verbunden: ${joined.join(', ')}`:'Noch kein anderes Handy verbunden.';
 const link=()=>`<p class="link${online?'':' off'}" role="status">${esc(line())}</p>`;
@@ -1087,6 +1173,7 @@ return b(mioKopf(M,w?`, ${esc(w)} spielt`:'')+`<h1 tabindex="-1">${c[0]}</h1>`+m
 :`${M.hilf?'<p class="sol">Such dir jemanden aus, der dir hilft. Nur diese Person darf etwas sagen.</p>':''}${M.w==null?`<p>Antippen, was ${w?esc(w):'die Person'} antwortet.</p>`:`<button class="go" id="mioz" data-do="mioPruefen">${'ABCD'[folge(M).indexOf(M.w)]} ist die Antwort: auflösen</button>`}<div class="row">${J('f','Joker 50:50')}${J('p','Joker Publikum')}${J('r','Joker Hilfe')}</div>${M.c?`<button class="line" data-do="mioAuf">Aufhören mit ${taler(gewinn(M))}</button>`:''}`))};
 const mioFrage=s=>{const g='m'+s;S.mio={...S.mio,s,n:nr(g),w:null,weg:[],frage:false,v:null,hilf:false};S.i[g]=(S.i[g]||0)+1;if(S.i[g]>=MIO[s].length)vonVorn(g)};
 const zeige=id=>{paint();(document.getElementById(id)||app.querySelector('h1'))?.focus({preventScroll:true})};
+const verboten=c=>`<div><p><strong>Verboten:</strong></p><ul class="verb">${c[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
 const lang=w=>Math.max(...w.split(/[ -]/).map(x=>x.length));
 const tippe=c=>`Tipp: Das Wort beginnt mit ${c[1][0]}.`;
 const soloEnd=()=>counts()?`<div class="row"><button class="go" data-do="solo" data-v="1">Richtig, Punkt für ${esc(turn())}</button><button class="line" data-do="solo">Weiter ohne Punkt</button></div>`:'<button class="go" data-do="solo">Weiter</button>';
@@ -1096,6 +1183,10 @@ if(g==='klick'){preload(nr(g,1));return b(kopf+`<h1 tabindex="-1">${S.open?c[1]:
 if(g==='schar'||g==='schar2'){const zeit=T?.done?'<p class="time">Zeit ist um!</p>':T?'<p class="time" id="sec"></p>':'',F=folk().filter(n=>n!==w);
 if(S.open)return b(kopf+`<h1 class="word" tabindex="-1">${c}</h1>`+(counts()&&F.length?`<p><strong>Wer hat es erraten?</strong> Einen Punkt bekommt auch ${esc(w)}.</p><div class="row">${F.map((n,k)=>`<button class="${'ab'[k%2]}" data-do="schar" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><button class="line" data-do="solo">Niemand, weiter</button>`:'<button class="go" data-do="solo">Weiter</button>'));
 return b(kopf+(S.h>1?`<h1 class="word" tabindex="-1">${c}</h1><button class="line" data-do="deck">Begriff verdecken</button>`:`<h1 tabindex="-1">${w?esc(w)+' stellt':'Stell'} etwas dar, ohne zu sprechen</h1><p class="sol">Nur wer darstellt, darf den Begriff sehen. Die anderen schauen kurz weg.</p><button class="${S.h<0?'line':'go'}" data-do="deck">Begriff ${S.h<0?'noch einmal ':''}zeigen</button>`)+zeit+`<div class="row"><button class="${S.h<0?'go':'line'}" data-do="open">Erraten oder aufgeben: auflösen</button>${T?'':`<button class="line" data-do="skipc">Anderer Begriff</button><button class="line" data-do="uhr" aria-pressed="${S.uhr}">Uhr: ${S.uhr?'an, 90 Sekunden':'aus'}</button>`}</div>`)}
+if(g==='verb'||g==='verb2'){const F=folk().filter(n=>n!==w),karte=`<h1 class="word" tabindex="-1">${c[0]}</h1>${verboten(c)}`;
+if(S.open)return b(kopf+karte+(S.h>2?'<p class="sol">Ein verbotenes Wort ist gefallen, diesmal gibt es keinen Punkt.</p><button class="go" data-do="solo">Weiter</button>':counts()&&F.length?`<p><strong>Wer hat es erraten?</strong> Einen Punkt bekommt auch ${esc(w)}.</p><div class="row">${F.map((n,k)=>`<button class="${'ab'[k%2]}" data-do="schar" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><button class="line" data-do="solo">Niemand, weiter</button>`:'<button class="go" data-do="solo">Weiter</button>'));
+if(S.h<2)return b(kopf+`<h1 tabindex="-1">${w?esc(w)+' erklärt':'Wer erklärt?'}</h1><p class="sol">Nur wer erklärt und eine Person zum Aufpassen dürfen auf dieses Handy schauen.</p><div class="row"><button class="go" data-do="karte">Karte zeigen</button><button class="line" data-do="uhr" aria-pressed="${S.uhr}">Uhr: ${S.uhr?'an, 90 Sekunden':'aus'}</button></div>`);
+return b(kopf+(T?.done?'<p class="time">Zeit ist um!</p>':T?'<p class="time" id="sec"></p>':'')+karte+`<div class="row"><button class="go" data-do="open">Erraten oder aufgeben: auflösen</button><button class="line" data-do="verplappert">Verbotenes Wort gesagt</button><button class="line" data-do="skipc">Andere Karte</button></div>`)}
 if(g==='brett'||g==='brett2'){if(S.open)return b(kopf+`<h1 class="word" tabindex="-1">${c}</h1>${soloEnd()}`);
 if(!T)return b(kopf+`<h1 tabindex="-1">${w?esc(w)+' rät':'Wer rät?'}</h1><p class="sol">Halte dieses Handy gleich an die Stirn, mit dem Bildschirm zu den anderen, oder stell es so auf. Dann frag, wer du bist. Die anderen sagen nur Ja oder Nein.</p><button class="go" data-do="stirn">Los, Name kommt in 5 Sekunden</button>`);
 if(!T.done)return b(kopf+'<h1 tabindex="-1">Handy umdrehen!</h1><p class="time" id="sec"></p>');
@@ -1114,7 +1205,7 @@ return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="
 const sieg=w=>`<h1 tabindex="-1">Das war unser Abend!</h1>${w.length?`<p class="sol">${w.length>1?'Gemeinsam gewonnen haben':'Gewonnen hat'}</p><div id="win">${esc(und(w))}</div><p class="sol">Herzlichen Glückwunsch!</p>`:''}<p class="sol">Danke fürs Mitspielen. Kommt gut nach Hause und alles Gute im neuen Jahr!</p>`;
 const schluss=()=>S.schluss===1?`<div class="wrap"><div class="card gate"><h1 tabindex="-1">Abend wirklich beenden?</h1><p class="sol">Alle Handys zeigen dann ${counts()&&best().m?'den Gewinner und ':''}den Abschied. Weiterspielen geht danach trotzdem noch.</p><div class="row"><button class="go" data-do="endeJa">Ja, beenden</button><button class="line" data-do="weiter">Nein, weiterspielen</button></div></div></div>`
 :`<div class="wrap"><div id="mid">${sieg(counts()?best().w:[])}<div class="row"><button class="go" data-do="boom">Feuerwerk!</button><button data-do="weiter">Doch weiterspielen</button></div></div></div>`;
-const V={mio,schar:solo,schar2:solo,brett:solo,brett2:solo,hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
+const V={mio,verb:solo,verb2:solo,schar:solo,schar2:solo,brett:solo,brett2:solo,hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht, ${viele(S.want)}</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig, ${viele(S.want+'2')}</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
 <div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}${GUEST?'<div class="row send"><button class="line" data-do="gast">Mitspieler per Link einladen</button><button class="line" data-do="freunde">Freunden eine eigene Runde schicken</button></div><p id="geteilt" role="status"></p>':''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${g==='uhr'?'':`<small>${info(g)}</small>`}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
@@ -1179,8 +1270,8 @@ if(a&&!o)b+=`<p id="note" role="status">${a.late?'Nicht angekommen. Bitte noch e
 if(o)b+=`<p class="sol">${q?'':`<strong>${v==='zahl'?fmt(c[2])+' '+c[1]:c[1]}</strong>`}${v==='zahl'?'':c[2]||''}</p>${!q&&a.sent!=null?`<p>Deine Antwort: ${esc(a.sent)}</p>`:''}`;
 return box(`<p>${t}, Karte ${G.p+1} von ${DECK[v].length}</p>${h(c[0])}${b}`)}
 if(v==='mio'&&G.mio){const M=G.mio,c=MIO[M.s][M.n],me=G.cur&&G.cur===S.me,wahl=M.frage&&!me&&!G.open;if(wahl)mine();return box(mioKopf(M,me?', du spielst':G.cur?`, ${esc(G.cur)} spielt`:'')+h(c[0])+mioListe(M,G.open,wahl?'say':'')+(G.open?`<p class="sol"><strong>${mioEnde(M)}</strong>${c[2]}</p>`:wahl?`<p id="note" role="status">${A.late?'Nicht angekommen. Bitte noch einmal antippen.':A.sent!=null?'Danke, deine Stimme zählt. Du kannst sie noch ändern.':'<strong>Publikumsjoker:</strong> Welche Antwort stimmt? Tipp sie an.'}</p>`:`<p>${me?M.frage?'Das Publikum stimmt gerade ab.':'Sag dem Spielmacher deine Antwort.':M.hilf?'Nur wer um Hilfe gebeten wird, darf etwas sagen.':'Bitte nicht vorsagen!'}</p>`))}
-if(GEHEIM.test(v)&&G.n<0){const me=G.cur&&G.cur===S.me,wer=esc(G.cur||'Jemand'),z=G.t?.done?'<p class="time">Zeit ist um!</p>':G.t?'<p class="time" id="sec"></p>':'';return box(`<p>${t}, ${me?'du bist dran':wer+' ist dran'}</p>`+(v.startsWith('schar')?h(me?'Du stellst dar, ohne zu sprechen':`${wer} stellt etwas dar`)+z+`<p class="sol">${me?'Den Begriff zeigt dir das Master-Handy.':'Rate laut mit!'}</p>`:h(me?'Wer bist du?':`${wer} rät`)+`<p class="sol">${me?'Stell Fragen, auf die man mit Ja oder Nein antworten kann.':'Der Name steht auf dem Master-Handy. Antworte nur mit Ja oder Nein.'}</p>`))}
-if(GEHEIM.test(v)&&SOLO[v][G.n])return box(`<p>${t}, ${G.cur===S.me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p><p>${v.startsWith('schar')?'Gesucht war':'Der Name war'}</p><h1 class="word" tabindex="-1">${SOLO[v][G.n]}</h1>`);
+if(GEHEIM.test(v)&&G.n<0){const me=G.cur&&G.cur===S.me,wer=esc(G.cur||'Jemand'),z=G.t?.done?'<p class="time">Zeit ist um!</p>':G.t?'<p class="time" id="sec"></p>':'';return box(`<p>${t}, ${me?'du bist dran':wer+' ist dran'}</p>`+(v.startsWith('verb')?h(me?'Du erklärst':`${wer} erklärt`)+z+`<p class="sol">${me?'Die Karte mit den verbotenen Wörtern zeigt dir das Master-Handy.':'Rate laut mit!'}</p>`:v.startsWith('schar')?h(me?'Du stellst dar, ohne zu sprechen':`${wer} stellt etwas dar`)+z+`<p class="sol">${me?'Den Begriff zeigt dir das Master-Handy.':'Rate laut mit!'}</p>`:h(me?'Wer bist du?':`${wer} rät`)+`<p class="sol">${me?'Stell Fragen, auf die man mit Ja oder Nein antworten kann.':'Der Name steht auf dem Master-Handy. Antworte nur mit Ja oder Nein.'}</p>`))}
+if(GEHEIM.test(v)&&SOLO[v][G.n])return box(`<p>${t}, ${G.cur===S.me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p><p>${v.startsWith('brett')?'Der Name war':'Gesucht war'}</p><h1 class="word" tabindex="-1">${v.startsWith('verb')?SOLO[v][G.n][0]:SOLO[v][G.n]}</h1>${v.startsWith('verb')?verboten(SOLO[v][G.n]):''}`);
 if(SOLO[v]){const c=SOLO[v][G.n],o=G.open,z=G.h-1,me=G.cur&&G.cur===S.me;if(!c)return box(h(`${t}: alles gespielt!`));
 const k=`<p>${t}, ${me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p>`,sag=me?'Sag dem Spielmacher deine Lösung.':'Bitte nicht vorsagen!';
 if(v==='klick'){preload(G.nn);return box(k+h(o?c[1]:'Was ist auf dem Bild?')+pic(G.n,G.h,o)+(o?`<p class="sol">${c[2]}</p>${quelle(c)}`:`<p class="sol">${sag}</p>`))}
@@ -1256,6 +1347,8 @@ joker(k){const M=S.mio;M.jok[k]=1;if(k==='f'){const x=1+Math.floor(Math.random()
 mioStimmen(){const M=S.mio,v=[0,0,0,0];if(ANS.key===cardKey())for(const[n,a]of Object.entries(ANS.by))if(n!==person()&&/^[0-3]$/.test(a)&&!M.weg.includes(+a))v[a]++;M.v=v.some(Boolean)?v:null;M.frage=false;zeige('mioz')},
 deck(){S.h=S.h>1?-1:2;if(S.h<0&&S.uhr&&!T)T={end:Date.now()+90000,hit:0};show()},
 schar(n){score([turn(),n]);DO.solo()},
+karte(){S.h=2;if(S.uhr)T={end:Date.now()+90000,hit:0};show()},
+verplappert(){S.h=3;DO.open()},
 stirn(){T={end:Date.now()+5000,hit:0};wach();show()},
 mehr(){S.h++;paint();DO.ton()},
 solo(v){if(v&&counts())score([turn()]);T=null;step();++S.r>=(folk().length||ZIEL)?pass():show()},

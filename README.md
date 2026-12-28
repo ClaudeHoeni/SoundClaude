@@ -23,3 +23,5 @@ Liegt unter https://musik.3dib.de/silvester/. Unabhängig von SoundClaude, diese
 | 1.2.0 | 685fac1 |
 | 1.1.0 | e077d3a |
 | 1.0.0 | 1d1588f |
+| 1.9.0 | 19eacfa |
+| 1.10.0 | 4039006 |
