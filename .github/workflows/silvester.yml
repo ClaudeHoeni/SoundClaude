@@ -27,3 +27,10 @@ jobs:
             grep -oE '<title>[^<]*|Runde einrichten|Schon eingerichtet' antwort | sort -u || true
           done
           curl -s -m 20 -w ' %{http_code}\n' -H 'Content-Type: application/json' -d '{"do":"poll","r":"x"}' "$U/silvester/api.php" || true
+      - name: Probe
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_DIR }}
+        run: python3 probe.py
