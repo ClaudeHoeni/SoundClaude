@@ -14,6 +14,24 @@ function sauber($s, int $n): string {
     $s = trim((string)preg_replace('/[\x00-\x1f\x7f,\s]+/u', ' ', $s));
     return preg_match('/^.{0,' . $n . '}/u', $s, $t) ? trim($t[0]) : '';
 }
+// Für die Statistik: Ein Abend beginnt mit dem ersten Spiel und endet, wenn drei Stunden nichts passiert.
+function mitzaehlen(array &$d, $alt, int $handys): void {
+    $spiele = ['quiz', 'wissen', 'raten', 'jahr', 'klick', 'toene', 'worte', 'schnell', 'spruch', 'lied', 'zahl', 'rede', 'wort', 'blei', 'video', 'musik', 'uhr'];
+    $sicht = fn($x) => is_string($x['view'] ?? null) ? rtrim($x['view'], '2') : '';
+    $v = $sicht($d['state']);
+    $neu = in_array($v, $spiele, true) && $v !== $sicht($alt);
+    $a = $d['abende'] ?? [];
+    $n = count($a) - 1;
+    if ($n < 0 || time() - $a[$n][1] > 3 * 3600) {
+        if (!$neu || $n >= 99) return;
+        $a[++$n] = [time(), time(), 0, []];
+        $d['ort'] ??= ort(); // einmal pro Runde
+    }
+    $a[$n][1] = time();
+    $a[$n][2] = max($a[$n][2], $handys);
+    if ($neu) $a[$n][3][$v] = ($a[$n][3][$v] ?? 0) + 1;
+    $d['abende'] = $a;
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') antwort(405, ['error' => 'Nur POST']);
 if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) antwort(415, ['error' => 'JSON erwartet']);
@@ -27,9 +45,18 @@ $s = schluessel($id);
 $master = passt($s['m'] ?? null, $j['m'] ?? null);
 if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
 $do = $j['do'] ?? '';
-if (!in_array($do, ['poll', 'state', 'answer', 'info'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
-if (in_array($do, ['state', 'info'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
+if (!in_array($do, ['poll', 'state', 'answer', 'info', 'statistik'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if (in_array($do, ['state', 'info', 'statistik'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
 if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
+
+if ($do === 'statistik') {
+    // Alle Runden sieht nur der Spielmacher der allerersten Runde, die gehört dem Betreiber.
+    if ($id !== '') antwort(403, ['error' => 'Nur für den Betreiber']);
+    $alle = [zahlen('') + ['eigen' => true]];
+    foreach (glob(DATEN . '/????????-schluessel.php') ?: [] as $x) $alle[] = zahlen(substr(basename($x), 0, 8));
+    foreach (array_slice(@file(DATEN . '/archiv.php', FILE_IGNORE_NEW_LINES) ?: [], 1) as $x) if (is_array($x = json_decode($x, true))) $alle[] = $x;
+    antwort(200, ['runden' => $alle]);
+}
 
 $f = @fopen(datei($id, 'stand'), 'c+');
 if (!$f || !flock($f, LOCK_EX)) antwort(500, ['error' => 'Ordner daten ist nicht beschreibbar']);
@@ -50,7 +77,9 @@ if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
 $namen = array_column(array_values($da), 0);
 
 if ($do === 'state') {
+    $alt = $d['state'];
     $d['state'] = $j['state'];
+    mitzaehlen($d, $alt, count($da));
     $d['at'] = max($jetzt, $d['at'] + 1);
     $key = $j['state']['key'] ?? '';
     if (is_string($key) && $key !== '' && $key !== $d['key']) { $d['key'] = $key; $d['by'] = []; }

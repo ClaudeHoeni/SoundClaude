@@ -69,7 +69,7 @@ a.btn{display:inline-block;border-radius:14px;padding:18px 1.1rem;font-weight:70
 .pic i{background:#8a1f45;box-shadow:inset 0 0 0 1px #ffd98a;transition:opacity .4s}.pic i:nth-child(even){background:#6d1838}.pic i.on{opacity:0}
 @media(prefers-reduced-motion:reduce){.pic i{transition:none}}
 .src{font-size:.8rem;overflow-wrap:anywhere}.src a{color:inherit}
-details{margin:24px 0 0}.send{margin-top:12px}#geteilt:not(:empty){margin-top:10px}#geteilt input{display:block;width:100%;margin-top:8px}.gate{margin-top:20px}.gate h2{margin-top:28px}.gate p{margin-top:10px}.ver{margin:0 0 24px;font-size:.8em}.ver ul{margin:0;padding-left:20px}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
+details{margin:24px 0 0}.stat{gap:12px;margin-top:20px}.stat h3{margin:12px 0 0}.stat ul{margin:0;padding-left:22px;display:grid;gap:8px}.send{margin-top:12px}#geteilt:not(:empty){margin-top:10px}#geteilt input{display:block;width:100%;margin-top:8px}.gate{margin-top:20px}.gate h2{margin-top:28px}.gate p{margin-top:10px}.ver{margin:0 0 24px;font-size:.8em}.ver ul{margin:0;padding-left:20px}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
 </style></head><body>
 <canvas id="sky" aria-hidden="true"></canvas><main id="app"></main>
 <script src="qrcode.js"></script><script src="teilen.js"></script><script>
@@ -709,6 +709,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.8.0','28.12.2026','Statistik: wann und wo gespielt wird'],
 ['1.7.0','28.12.2026','Links zum Mitspielen und für eigene Runden verschicken'],
 ['1.6.0','28.12.2026','Mehrere getrennte Runden, Hilfe auf der Startseite, Versionsnummer'],
 ['1.5.0','28.12.2026','Neues Spiel: Lieder raten'],
@@ -809,7 +810,7 @@ home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex=
 <label class="who" for="who">Wer spielt mit? Wer ein Handy hat, erscheint von selbst. Alle anderen hier eintragen, mit Komma getrennt<input id="who" autocomplete="off" placeholder="zum Beispiel Erna, Karl, Petra" value="${esc(S.who)}"></label>
 <p>${folk().length?'Gleiche Vornamen bitte unterscheiden, etwa Karl M. und Karl B.':S.on?'Für die Punktewertung braucht die App die Namen.':'Mit Namen sagt die App an, wer als Nächstes dran ist.'}</p>
 <div class="foot"><button class="line" data-do="on" aria-pressed="${S.on}">Punktewertung: ${S.on?'an':'aus'}</button>${counts()?`<button class="go" data-do="play" data-v="sieger">Gewinner zeigen</button>${S.last.length?`<button class="line" data-do="undo">Letzten Punkt zurücknehmen (${esc(und(S.last))})</button>`:''}`:''}</div>
-<div class="foot"><button class="line" data-do="size">Schrift: ${['groß','größer','riesig'][S.size]}</button>${ask?`<button class="go" data-do="reset">Ja, alles auf null</button><button class="line" data-do="noreset">Doch nicht</button>`:`<button class="line" data-do="ask">Neu anfangen</button>`}</div>${CREDIT}</div>`,
+<div class="foot"><button class="line" data-do="size">Schrift: ${['groß','größer','riesig'][S.size]}</button>${ask?`<button class="go" data-do="reset">Ja, alles auf null</button><button class="line" data-do="noreset">Doch nicht</button>`:`<button class="line" data-do="ask">Neu anfangen</button>`}</div>${RUNDE?'':statistik()}${CREDIT}</div>`,
 card:()=>{const g=S.view,D=DECK[g],i=S.i[g]||0,t=GAMES.find(x=>x[0]===g)[1];
 if(i>=D.length)return`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button></div></div>`;
 const c=D[i];let b='';
@@ -891,6 +892,17 @@ app.innerHTML=`<div class="wrap"><div class="card gate"><h1>${TOKEN||ROUND_ID?'D
 // Alle zwei Sekunden nachfragen, aber nur Neues zeichnen. Nach Fehlern wird der Abstand größer.
 let timer,asking=false,fails=0,seenAt=null,seenA='',seenN='';
 let GUEST='',qrOpen=false;
+// Nur auf dem Master-Handy der allerersten Runde. Der Server prüft das ebenfalls.
+let STAT=null;
+const statistik=()=>{if(!STAT)return'<div class="foot"><button class="line" data-do="stat" aria-expanded="false">Statistik: wann und wo gespielt wird</button></div>';
+const R=STAT.runden,tag=t=>new Date(t*1000).toLocaleString('de-DE',{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric'}),uhr=t=>new Date(t*1000).toLocaleString('de-DE',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit'}),zahl=(n,a,b)=>n+' '+(n===1?a:b),dauer=s=>{const m=Math.max(1,Math.round(s/60));return m<60?zahl(m,'Minute','Minuten'):`${Math.floor(m/60)} Std. ${m%60} Min.`},wo=r=>r.ort?esc(r.ort):'Ort unbekannt',titel=k=>GAMES.find(g=>g[0]===k)?.[1]||k;
+const A=R.flatMap(r=>r.abende.map(a=>({r,a}))).sort((x,y)=>y.a[0]-x.a[0]),orte={},spiele={};for(const{r,a}of A){const o=orte[wo(r)]??=[0,0];o[0]++;o[1]+=a[1]-a[0];for(const[k,n]of Object.entries(a[3]))spiele[k]=(spiele[k]||0)+n}
+const liste=x=>`<ul>${x.join('')}</ul>`,rest=R.filter(r=>!r.abende.length);
+return`<section class="card stat"><h2 tabindex="-1" id="stath">Statistik</h2><p>${zahl(R.length,'Runde','Runden')} eingerichtet, ${zahl(A.length,'Spielabend','Spielabende')}, zusammen ${A.length?dauer(A.reduce((s,x)=>s+x.a[1]-x.a[0],0)):'0 Minuten'}.</p>
+${A.length?`<h3>Wo</h3>${liste(Object.entries(orte).sort((a,b)=>b[1][0]-a[1][0]).map(([o,[n,s]])=>`<li><b>${o}</b>: ${zahl(n,'Abend','Abende')}, ${dauer(s)}</li>`))}<h3>Wann</h3>${liste(A.map(({r,a})=>`<li><b>${tag(a[0])}, ${uhr(a[0])} bis ${uhr(a[1])} Uhr</b><br>${wo(r)}${r.eigen?' (deine Runde)':''}, ${a[2]?zahl(a[2],'Handy','Handys')+' dabei':'nur das Master-Handy'}</li>`))}<h3>Beliebte Spiele</h3>${liste(Object.entries(spiele).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<li>${titel(k)}: ${n}-mal</li>`))}`:'<p>Noch hat niemand gespielt, seit die Statistik zählt.</p>'}
+${rest.length?`<h3>Eingerichtet, noch nicht gespielt</h3>${liste(rest.map(r=>`<li>${tag(r.seit)}${r.eigen?' (deine Runde)':''}</li>`))}`:''}
+<p class="src">Orte sind ungefähr, bei mobilen Daten oft falsch. <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>, Namen von <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a>, beide CC BY 4.0.</p><button class="line" data-do="stat">Statistik schließen</button></section>`};
+const ladeStat=async()=>{const q=await post('statistik',{});if(!q.ok)throw 0;STAT=await q.json()};
 const BASIS=new URL('./',location.href).href;
 const guestQr=()=>{const q=qrcode(0,'M');q.addData(BASIS+'#r='+GUEST);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
 const connect=async()=>{clearTimeout(timer);if(asking||document.hidden)return;asking=true;let wait=2000;
@@ -925,6 +937,7 @@ full(){const no=()=>{const b=$('#full');if(b)b.outerHTML='<p>Vollbild ist auf di
 undo(){S.last.forEach(n=>{S.ind[K(n)]=Math.max(0,own(n)-1)});S.last=[];paint();$('[data-do=on]').focus()},
 on(){S.on=!S.on;paint();$('[data-do=on]').focus()},
 open(){if(S.view==='zahl')folk().forEach((n,k)=>{const a=given(n);if(a!=null&&!isNaN(num(a)))S.guess[k]=a});if(S.view==='zahl'&&S.guess.some(g=>g?.trim()&&isNaN(num(g)))){$('#hint').textContent='Bitte nur Zahlen eintragen.';return}if(S.view==='sieger'&&best().w.length)fire(9);still();S.open=true;show()},
+async stat(){if(STAT){STAT=null;refresh();$('[data-do=stat]').focus({preventScroll:true});return}try{await ladeStat()}catch{$('[data-do=stat]').textContent='Statistik gerade nicht erreichbar. Noch einmal versuchen';return}if(S.view==='home'){refresh();$('#stath').focus()}},
 gast(){einladen.gast(BASIS,GUEST,$('#geteilt'))},
 freunde(){einladen.freunde(BASIS,$('#geteilt'))},
 qr(){qrOpen=!qrOpen;paint();$('[data-do=qr]').focus({preventScroll:true})},

@@ -6,6 +6,8 @@ Liegt unter https://musik.3dib.de/silvester/. Unabhängig von SoundClaude, diese
 - **Runden:** Jede Gruppe richtet unter `start.php` ihre eigene Runde ein. Höchstens 200, nach 14 Tagen ohne Nutzung wird eine Runde beim nächsten Einrichten gelöscht.
 - **Version:** Nummer und Änderungsliste stehen in `spiel/index.html` (`STAND`). Zu jeder Version gehört ein Commit, siehe Tabelle. Neue Version: `STAND` ergänzen, pushen, Zeile hier nachtragen.
 - **Zurück zu einem früheren Stand:** `git checkout 4be094b -- spiel`, committen, pushen. Vor 1.6.0 kennt das Spiel nur die allererste Runde, Links weiterer Runden ruhen dann.
+- **Statistik:** Sichtbar nur auf dem Master-Handy der allerersten Runde. Der ungefähre Ort wird einmal pro Runde beim ersten Spiel in `spiel/orte/` nachgeschlagen, die IP-Adresse wird nicht gespeichert.
+- **Ortsdaten:** `spiel/orte/` ist aus [IP Geolocation by DB-IP](https://db-ip.com) (City Lite, Juni 2026) gekürzt und ins Deutsche übertragen, Schreibweisen aus [GeoNames](https://www.geonames.org). Beide [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de).
 - **Entfernen:** in `modus.txt` das Wort `hochladen` durch `entfernen` ersetzen und speichern. Der Ordner `silvester` verschwindet vom Webspace, danach kann der Zweig gelöscht werden.
 
 | Version | Commit |
