@@ -63,6 +63,12 @@ button.line{background:none;color:var(--ink);border:2px solid #c98a9f}
 #big{font:400 clamp(3.2rem,17vw,11rem)/1 Limelight,Georgia,serif;font-variant-numeric:tabular-nums}
 #win{font:400 clamp(2.4rem,11vw,6rem)/1.1 Limelight,Georgia,serif;overflow-wrap:anywhere}
 #sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.pic{position:relative;width:fit-content;max-width:100%;margin:auto;border-radius:12px;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pic img{display:block;max-width:100%;max-height:62vh;width:auto;height:auto;pointer-events:none}
+.pic div{position:absolute;inset:0;display:grid;grid-template:repeat(5,1fr)/repeat(5,1fr)}
+.pic i{background:#8a1f45;box-shadow:inset 0 0 0 1px #ffd98a;transition:opacity .4s}.pic i:nth-child(even){background:#6d1838}.pic i.on{opacity:0}
+@media(prefers-reduced-motion:reduce){.pic i{transition:none}}
+.src{font-size:.8rem;overflow-wrap:anywhere}.src a{color:inherit}
 details{margin:24px 0 0}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
 </style></head><body>
 <canvas id="sky" aria-hidden="true"></canvas><main id="app"></main>
@@ -419,6 +425,119 @@ const REDE=["Was war dein erstes eigenes Fahrzeug, und wohin ging die erste gro�
 const BLEI=[["Ein Schiff","Eine schöne Reise wartet. Koffer schon mal lüften."],["Ein Herz","Jemand am Tisch hat dich lieber, als er zugibt."],["Ein Fisch","Du bekommst eine gute Einladung zum Essen."],["Eine Glocke","Eine frohe Nachricht kommt per Post oder Telefon."],["Ein Pantoffel","Das Jahr wird gemütlich. Und du hast es verdient."],["Ein Hut","Du wirst überraschend um Rat gefragt."],["Ein Stern","Ein lang gehegter Wunsch rückt näher."],["Ein Vogel","Besuch kommt von weit her. Kuchen bereithalten!"],["Ein Schlüssel","Du findest wieder, was du lange gesucht hast."],["Eine Torte","Im neuen Jahr gibt es öfter etwas zu feiern."],["Ein Baum","Du bleibst standfest, und deine Pläne wachsen."],["Eine Brille","Du siehst etwas, das alle anderen übersehen."],["Ein Tanzschuh","Du wirst zum Tanz aufgefordert. Vielleicht noch heute."],["Eine Wolke","Kurz bedeckt, dann lange heiter."],["Ein Schwein","Mehr Glück geht gar nicht. Kauf ruhig ein Los."],["Ein Schirm","Du kommst gut geschützt durchs ganze Jahr."],
 ["Eine Katze","Du landest auf den Füßen, egal was kommt."],["Ein Boot","Du ruderst nicht allein. Such dir schon mal den Steuermann aus."],["Ein Apfel","Ein gesundes Jahr. Der Arzt wird dich vermissen."],["Eine Krone","Du bekommst das letzte Wort. Mindestens einmal."],["Ein Koffer","Eine Fahrt ins Blaue steht an."],["Eine Blume","Etwas, das du gepflanzt hast, blüht auf."],["Ein Anker","Du kommst zur Ruhe und bleibst, wo es schön ist."],["Eine Trompete","Man wird von dir hören, im besten Sinn."],["Ein Brief","Jemand von früher meldet sich."],["Ein Berg","Es geht erst hinauf, dann kommt die gute Aussicht."],["Eine Leiter","Schritt für Schritt nach oben. Oder du hängst endlich die Lampe auf."],["Ein Kochtopf","Du wirst bekocht. Sag bloß nichts gegen das Salz."],["Eine Geige","Musik liegt in der Luft, und du gibst den Ton an."],["Ein Elefant","Dein Gedächtnis bleibt prächtig. Die anderen sollten sich vorsehen."],["Ein Kleeblatt","Vier Blätter, vier Jahreszeiten voll Glück."],["Eine Schnecke","Du lässt es langsam angehen und kommst trotzdem an."]];
 const DECK={quiz:QUIZ,quiz2:QUIZ2,wissen:WISSEN,wissen2:WISSEN2,raten:RATEN,raten2:RATEN2,jahr:JAHR,spruch:SPRUCH,lied:LIED,zahl:ZAHL,rede:REDE};
+// Bilderraten: Datei, Lösung, Anmerkung, Quelle, Breite, Höhe. Die Dateinamen verraten nichts.
+const KLICK=[
+["01.jpg","Schloss Neuschwanstein","König Ludwig II. ließ es bauen und wohnte nur wenige Monate darin.","Bild: Thomas Wolf, www.foto-tw.de, <a href=\"https://creativecommons.org/licenses/by-sa/3.0/de/deed.en\" target=\"_blank\" rel=\"noopener\">CC BY-SA 3.0 de</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Schloss_Neuschwanstein_2013.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",900,672],
+["02.jpg","Zwei Papageien","Es sind Hellrote Aras. „Papagei“ genügt.","Bild: Matthew Romack, <a href=\"https://creativecommons.org/licenses/by/2.0\" target=\"_blank\" rel=\"noopener\">CC BY 2.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Ara_macao_-_two_at_Lowry_Park_Zoo.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",666,900],
+["03.jpg","Die Freiheitsstatue","Ein Geschenk aus Frankreich.","Bild: Elcobbola, gemeinfrei, <a href=\"https://commons.wikimedia.org/wiki/File:Statue_of_Liberty_7.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",652,900],
+["04.jpg","Die Elbphilharmonie in Hamburg","Eröffnet im Januar 2017.","Bild: Hackercatxxy, <a href=\"https://creativecommons.org/licenses/by-sa/4.0\" target=\"_blank\" rel=\"noopener\">CC BY-SA 4.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Elbphilharmonie,_Hamburg.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",900,675],
+["05.jpg","Willy Brandt","Bundeskanzler von 1969 bis 1974.","Bild: Bundesarchiv, B 145 Bild-F057884-0009 / Engelbert Reineke, <a href=\"https://creativecommons.org/licenses/by-sa/3.0/de/deed.en\" target=\"_blank\" rel=\"noopener\">CC BY-SA 3.0 de</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Bundesarchiv_B_145_Bild-F057884-0009,_Willy_Brandt.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",552,776],
+["06.jpg","Das Kolosseum in Rom","Rund 50.000 Zuschauer passten hinein.","Bild: FeaturedPics, <a href=\"https://creativecommons.org/licenses/by-sa/4.0\" target=\"_blank\" rel=\"noopener\">CC BY-SA 4.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Colosseo_2020.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",900,631],
+["07.jpg","Das Taj Mahal","Ein Grabmal für die Lieblingsfrau eines Großmoguls, in Agra in Indien.","Bild: Yann; edited by Jim Carter, <a href=\"https://creativecommons.org/licenses/by-sa/4.0\" target=\"_blank\" rel=\"noopener\">CC BY-SA 4.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Taj_Mahal_(Edited).jpeg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",900,592],
+["08.jpg","Der Schiefe Turm von Pisa","Er ist der Glockenturm des Doms.","Bild: Saffron Blaze, <a href=\"https://creativecommons.org/licenses/by-sa/3.0\" target=\"_blank\" rel=\"noopener\">CC BY-SA 3.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:The_Leaning_Tower_of_Pisa_SB.jpeg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",591,900],
+["09.jpg","Das Mädchen mit dem Perlenohrring","Von Jan Vermeer.","Bild: Johannes Vermeer, gemeinfrei, <a href=\"https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",760,900],
+["10.jpg","Angela Merkel","Bundeskanzlerin von 2005 bis 2021.","Bild: Raimond Spekking, <a href=\"https://creativecommons.org/licenses/by-sa/4.0\" target=\"_blank\" rel=\"noopener\">CC BY-SA 4.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Angela_Merkel_2019_cropped.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",644,900],
+["11.jpg","Ein Marienkäfer","Mit sieben Punkten bringt er Glück.","Bild: Dominik Stodulski Graphic Processing: User:MathKnight, <a href=\"https://creativecommons.org/licenses/by-sa/3.0\" target=\"_blank\" rel=\"noopener\">CC BY-SA 3.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:7-Spotted-Ladybug-Coccinella-septempunctata-sq1.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",900,900],
+["12.jpg","Big Ben in London","Genau genommen heißt so nur die große Glocke darin.","Bild: Diliff, <a href=\"https://creativecommons.org/licenses/by/2.5\" target=\"_blank\" rel=\"noopener\">CC BY 2.5</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Clock_Tower_-_Palace_of_Westminster,_London_-_May_2007.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",451,900],
+["13.jpg","Das Brandenburger Tor","Seit 1791 steht es in Berlin.","Bild: Thomas Wolf, www.foto-tw.de, <a href=\"https://creativecommons.org/licenses/by-sa/3.0\" target=\"_blank\" rel=\"noopener\">CC BY-SA 3.0</a>, <a href=\"https://commons.wikimedia.org/wiki/File:Brandenburger_Tor_abends.jpg\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>",900,600]
+];
+// Frage, Lösung, Anmerkung, groß angezeigte Vorlage
+const WORTE=[
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Tür","Haustür und Türgriff.","Haus … Griff"],
+["Teekesselchen: Einmal bringt man sein Geld hin, einmal ruht man sich im Park aus. Welches Wort ist gemeint?","Bank",""],
+["Buchstabensalat: Welches Wort steckt darin?","Feuerwerk","","R W K E E E U R F"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Schirm","Regenschirm und Schirmständer.","Regen … Ständer"],
+["Teekesselchen: Einmal wohnte früher der König, einmal hängt es an der Tür. Welches Wort ist gemeint?","Schloss",""],
+["Buchstabensalat: Welches Wort steckt darin?","Konfetti","","O N K T I E F T"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Ball","Schneeball und Ballspiel.","Schnee … Spiel"],
+["Teekesselchen: Einmal wächst sie am Baum, einmal leuchtet sie an der Decke. Welches Wort ist gemeint?","Birne",""],
+["Buchstabensalat: Welches Wort steckt darin?","Kalender","","R E L A E K N D"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Kuchen","Apfelkuchen und Kuchenstück.","Apfel … Stück"],
+["Teekesselchen: Einmal schießt man ihn ins Tor, einmal tanzt man dort im Abendkleid. Welches Wort ist gemeint?","Ball",""],
+["Buchstabensalat: Welches Wort steckt darin?","Mitternacht","","T M T A N T E H C R I"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Schuh","Handschuh und Schuhmacher.","Hand … Macher"],
+["Teekesselchen: Einmal kräht er auf dem Mist, einmal tropft er in der Küche. Welches Wort ist gemeint?","Hahn",""],
+["Buchstabensalat: Welches Wort steckt darin?","Rakete","","T E R E A K"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Wagen","Kinderwagen und Wagenrad.","Kinder … Rad"],
+["Teekesselchen: Einmal braucht ihn der Vogel, einmal spielt der Pianist darauf. Welches Wort ist gemeint?","Flügel",""],
+["Buchstabensalat: Welches Wort steckt darin?","Walzer","","Z R E L A W"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Bahn","Autobahn und Bahnhof.","Auto … Hof"],
+["Teekesselchen: Einmal steht sie im Wald, einmal sitzen die Zähne darin. Welches Wort ist gemeint?","Kiefer",""],
+["Buchstabensalat: Welches Wort steckt darin?","Kutsche","","C T S E K H U"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Ball","Fußball und Ballsaal.","Fuß … Saal"],
+["Teekesselchen: Einmal fällt es im Herbst vom Baum, einmal schreibt man darauf. Welches Wort ist gemeint?","Blatt",""],
+["Buchstabensalat: Welches Wort steckt darin?","Klavier","","L V E K R A I"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Glas","Weinglas und Glasauge.","Wein … Auge"],
+["Teekesselchen: Einmal steckt man ihn in die Vase, einmal rennt er durch Afrika. Welches Wort ist gemeint?","Strauß",""],
+["Buchstabensalat: Welches Wort steckt darin?","Trompete","","O T E T P E R M"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Hut","Strohhut und Hutschachtel.","Stroh … Schachtel"],
+["Teekesselchen: Einmal schlägt man ihn in die Wand, einmal lackiert man ihn. Welches Wort ist gemeint?","Nagel",""],
+["Buchstabensalat: Welches Wort steckt darin?","Bahnhof","","A N F B O H H"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Spiegel","Rückspiegel und Spiegelei.","Rück … Ei"],
+["Teekesselchen: Einmal hat jeder von uns eine, einmal dreht man sie auf die Schraube. Welches Wort ist gemeint?","Mutter",""],
+["Buchstabensalat: Welches Wort steckt darin?","Gardine","","E A I D N G R"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","See","Nordsee und Seestern.","Nord … Stern"],
+["Teekesselchen: Einmal knipst man ihn an, einmal steht der Kunde davor. Welches Wort ist gemeint?","Schalter",""],
+["Buchstabensalat: Welches Wort steckt darin?","Kompass","","P S A K S M O"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Fisch","Goldfisch und Fischsuppe.","Gold … Suppe"],
+["Teekesselchen: Einmal steigt man hinauf, einmal führt er die Abteilung. Welches Wort ist gemeint?","Leiter",""],
+["Buchstabensalat: Welches Wort steckt darin?","Schaukel","","E K A S H C L U"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Turm","Kirchturm und Turmuhr.","Kirch … Uhr"],
+["Teekesselchen: Einmal liegt sie auf dem Bett, einmal hängt die Lampe daran. Welches Wort ist gemeint?","Decke",""],
+["Buchstabensalat: Welches Wort steckt darin?","Zitrone","","R Z T O E N I"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Stift","Bleistift und Stifthalter.","Blei … Halter"],
+["Teekesselchen: Einmal trägt sie der Vogel, einmal steckt sie in der Matratze. Welches Wort ist gemeint?","Feder",""],
+["Buchstabensalat: Welches Wort steckt darin?","Pelikan","","E A N L K P I"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Schiff","Luftschiff und Schifffahrt.","Luft … Fahrt"],
+["Teekesselchen: Einmal trägt sie die Königin, einmal setzt sie der Zahnarzt ein. Welches Wort ist gemeint?","Krone",""],
+["Buchstabensalat: Welches Wort steckt darin?","Laterne","","T A R N E E L"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Haus","Rathaus und Hausherr.","Rat … Herr"],
+["Teekesselchen: Einmal führt sie über den Fluss, einmal sitzt sie im Gebiss. Welches Wort ist gemeint?","Brücke",""],
+["Buchstabensalat: Welches Wort steckt darin?","Gewitter","","W E T E R G I T"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Uhr","Wanduhr und Uhrmacher.","Wand … Macher"],
+["Teekesselchen: Einmal kommt es auf den Teller, einmal spricht es ein Urteil. Welches Wort ist gemeint?","Gericht",""],
+["Buchstabensalat: Welches Wort steckt darin?","Pantoffel","","A T P O E L F F N"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Salat","Kartoffelsalat und Salatschüssel.","Kartoffel … Schüssel"],
+["Teekesselchen: Einmal spielt man es mit 18 Löchern, einmal ist es eine Bucht im Meer. Welches Wort ist gemeint?","Golf",""],
+["Buchstabensalat: Welches Wort steckt darin?","Krokodil","","O D I L K K R O"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Haus","Schneckenhaus und Hausboot.","Schnecken … Boot"],
+["Teekesselchen: Einmal liegt er morgens auf der Wiese, einmal ziehen zwei Mannschaften daran. Welches Wort ist gemeint?","Tau",""],
+["Buchstabensalat: Welches Wort steckt darin?","Schatten","","N T A C S T H E"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Zahn","Löwenzahn und Zahnarzt.","Löwen … Arzt"],
+["Teekesselchen: Einmal pflügt er das Feld, einmal steht er beim Schach ganz vorn. Welches Wort ist gemeint?","Bauer",""],
+["Buchstabensalat: Welches Wort steckt darin?","Bibliothek","","T K O L B E I I B H"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Nest","Vogelnest und Nestbau.","Vogel … Bau"],
+["Teekesselchen: Einmal streift er durch die Nacht, einmal brummt er nach der Feier im Schädel. Welches Wort ist gemeint?","Kater",""],
+["Buchstabensalat: Welches Wort steckt darin?","Himbeere","","M R H E B E E I"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Buch","Bilderbuch und Buchladen.","Bilder … Laden"],
+["Teekesselchen: Einmal trägt ihn der Zauberer, einmal bewegt sich der Kolben darin. Welches Wort ist gemeint?","Zylinder",""],
+["Buchstabensalat: Welches Wort steckt darin?","Parfüm","","Ü F M R A P"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Stiefel","Gummistiefel und Stiefelputzer.","Gummi … Putzer"],
+["Teekesselchen: Einmal reiten Kinder darauf, einmal hängt es in die Stirn. Welches Wort ist gemeint?","Pony",""],
+["Buchstabensalat: Welches Wort steckt darin?","Dirigent","","I N D E T I G R"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Ring","Ohrring und Ringfinger.","Ohr … Finger"],
+["Teekesselchen: Einmal steht er im Ring, einmal geht er an der Leine. Welches Wort ist gemeint?","Boxer",""],
+["Buchstabensalat: Welches Wort steckt darin?","Kapitän","","I N T A Ä K P"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Licht","Kerzenlicht und Lichtschalter.","Kerzen … Schalter"],
+["Teekesselchen: Einmal formt ihn der Töpfer, einmal hört man ihn. Welches Wort ist gemeint?","Ton",""],
+["Buchstabensalat: Welches Wort steckt darin?","Traktor","","K T R O A R T"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Tisch","Schreibtisch und Tischbein.","Schreib … Bein"],
+["Teekesselchen: Einmal schwimmt sie in der Suppe, einmal sitzt sie in der Kamera. Welches Wort ist gemeint?","Linse",""],
+["Buchstabensalat: Welches Wort steckt darin?","Schokolade","","O L O C S H E D K A"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Löffel","Teelöffel und Löffelstiel.","Tee … Stiel"],
+["Teekesselchen: Einmal klebt man es auf die Wunde, einmal fahren Autos darüber. Welches Wort ist gemeint?","Pflaster",""],
+["Buchstabensalat: Welches Wort steckt darin?","Schmetterling","","E C M I E T S T G H R N L"],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Wurst","Bratwurst und Wursthaut.","Brat … Haut"],
+["Teekesselchen: Einmal liegt er im Flur, einmal zieht er beim Schach schräg. Welches Wort ist gemeint?","Läufer",""],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Mond","Halbmond und Mondschein.","Halb … Schein"],
+["Teekesselchen: Einmal schreibt sie der Komponist, einmal fürchtet sie der Schüler. Welches Wort ist gemeint?","Note",""],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Blumen","Schnittblumen und Blumenstrauß.","Schnitt … Strauß"],
+["Teekesselchen: Einmal isst man sie im Sommer, einmal trug sie Charlie Chaplin. Welches Wort ist gemeint?","Melone",""],
+["Welches Wort passt in die Mitte und macht aus beiden Seiten ein neues Wort?","Kissen","Kopfkissen und Kissenschlacht.","Kopf … Schlacht"]
+];
+const SCHNELL=["Hauptstädte in Europa","Vogelarten","Schauspieler, die James Bond spielten","Flüsse in Deutschland","Automarken, die es nicht mehr gibt","Dinge, die in eine Handtasche gehören","Bundeskanzler, auch die Kanzlerin","Lieder von Udo Jürgens","Käsesorten","Berge oder Gebirge","Tiere mit dem Buchstaben M","Berufe, die es kaum noch gibt","Opern","Blasinstrumente","Dinge, die man beim Arzt findet","Städte am Rhein","Märchen der Brüder Grimm","Fußballweltmeister, egal aus welchem Jahr","Getränke mit Alkohol","Fernsehmoderatoren von früher","Städte mit dem Buchstaben K","Gewürze","Bäume","Inseln im Mittelmeer","Tänze","Dinge, die rund sind","Komponisten","Werkzeuge","Wörter, die auf „-ung“ enden","Schriftsteller aus Deutschland","Edelsteine","Zirkusberufe","Süßigkeiten von früher","Länder in Südamerika","Filme mit Heinz Rühmann","Hunderassen","Dinge, die man an Silvester braucht","Brettspiele und Kartenspiele","Vornamen mit dem Buchstaben E","Bundesländer mit ihrer Hauptstadt","Ausreden fürs Zuspätkommen","Olympische Wintersportarten","Kuchen und Torten","Sprichwörter, in denen ein Tier vorkommt","Dinge, die Lärm machen","Länder, in denen man Spanisch spricht","Fische","Blumen, die im Frühling blühen","Fernsehserien aus den 70er und 80er Jahren","Teile an einem Fahrrad","Speisen mit Kartoffeln","Wörter mit doppeltem O","Berühmte Paare","Sternzeichen","Dinge, die man falten kann"];
+// Hier rät nur, wer an der Reihe ist. In einer Runde kommt jeder einmal dran.
+const SOLO={klick:KLICK,worte:WORTE,schnell:SCHNELL},FELDER=25,ZIEL=5;
 // Laufzeiten in Minuten, 0 = unbekannt
 const MEDIA={video:[
 ["Dinner for One", "Das Original vom NDR. ARD Mediathek", 18, "https://www.ardmediathek.de/video/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80NDM3XzIwMjAtMTItMzEtMTUtNTA"],
@@ -441,10 +560,13 @@ const MEDIA={video:[
 ["Die kleine Kneipe", "Peter Alexander. YouTube", 4, "https://www.youtube.com/watch?v=6lLpJJpGwfg"],
 ["Happy New Year", "ABBA. YouTube", 0, "https://www.youtube.com/watch?v=3Uo0JAUWijM"],
 ["An der schönen blauen Donau", "Der Walzer für kurz nach Mitternacht. YouTube", 0, "https://www.youtube.com/watch?v=NM4sWb6-5fY"]]};
-const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10};
-const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"]];
+const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:12,worte:8,schnell:8};
+const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"]];
 
 const HELP={
+klick:"Wie früher bei Hans Rosenthal: Ein Bild liegt verdeckt unter 25 Feldern. Es rät nur, wer dran ist, und zwar ohne Zeitdruck. Du deckst auf Zuruf das nächste Feld auf. Stimmt die Lösung, gibt es einen Punkt.",
+worte:"Es rät nur, wer dran ist. Mal sind Buchstaben zu sortieren, mal hat ein Wort zwei Bedeutungen, mal fehlt das Wort in der Mitte. Auf Wunsch gibst du den Anfangsbuchstaben als Tipp.",
+schnell:"Wer dran ist, nennt fünf Begriffe zum Thema, und du zählst mit. Bei fünf gibt es einen Punkt. Die Uhr mit 30 Sekunden kannst du einschalten, wenn es flotter gehen soll.",
 quiz:"Lies die Frage und die drei Antworten vor. Alle raten laut mit. Wer ein Handy hat, tippt die Antwort dort. Nach dem Auflösen vergibst du die Punkte. Es gibt eine leichte und eine knifflige Stufe.",
 wissen:"Wie beim Quiz, nur mit Allgemeinwissen statt Erinnerungen: Frage und drei Antworten vorlesen und auflösen. Es gibt eine leichte und eine knifflige Stufe.",
 raten:"Bei „Wer bin ich?“ deckst du bis zu drei Hinweise nacheinander auf. Dazwischen kommen kurze Rätsel. Wer es zuerst weiß, bekommt den Punkt. Es gibt eine leichte und eine knifflige Stufe.",
@@ -458,11 +580,11 @@ video:"Such einen Sketch aus. Er öffnet sich bei YouTube oder in der ARD Mediat
 musik:"Such ein Lied aus, zum Mitsingen oder Tanzen. Es öffnet sich bei YouTube, auch auf den anderen Handys.",
 blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, dann verrät die App, was sie fürs neue Jahr bedeutet.",
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
-const CREDIT=`<details><summary>Quellen</summary><p>Einige Wissensfragen gehen auf die Sammlung <a href="https://github.com/amazon-science/mintaka" target="_blank" rel="noopener">Mintaka</a> von Amazon Science zurück, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Sie wurden umformuliert und mit neuen Antworten versehen.</p></details>`;
+const CREDIT=`<details><summary>Quellen</summary><p>Einige Wissensfragen gehen auf die Sammlung <a href="https://github.com/amazon-science/mintaka" target="_blank" rel="noopener">Mintaka</a> von Amazon Science zurück, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Sie wurden umformuliert und mit neuen Antworten versehen.</p><p>Die Fotos von „Dalli Klick“ stammen von Wikimedia Commons und sind verkleinert. Urheber und Lizenz stehen beim aufgelösten Bild.</p></details>`;
 let tip='';
 const $=s=>document.querySelector(s),app=$('#app'),LINK=new URLSearchParams(location.hash.slice(1)),TOKEN=LINK.get('m'),ROUND_ID=LINK.get('r'),MASTER=!!TOKEN,KEY=MASTER?'silvester-master':'silvester-gast';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const fresh=()=>({view:'home',i:{},open:false,h:1,guess:[],size:0,blei:null,who:'',p:0,r:0,min:0,seen:{},ind:{},last:[],cast:[],on:true,run:Date.now(),now:null,picks:null});
+const fresh=()=>({view:'home',i:{},open:false,h:1,guess:[],size:0,blei:null,who:'',p:0,r:0,min:0,uhr:false,seen:{},ind:{},last:[],cast:[],on:true,run:Date.now(),now:null,picks:null});
 let ANS={key:'',by:{}},joined=[],online=false;
 let S=fresh(),T=null,jumped=false,ask=false;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
@@ -494,7 +616,7 @@ const best=()=>{const f=folk(),m=Math.max(0,...f.map(own));return{m,w:m?f.filter
 const und=N=>N.length>1?N.slice(0,-1).join(', ')+' und '+N.at(-1):N[0];
 const person=(d=0)=>{const f=folk();return f.length?f[(S.p+d)%f.length]:''};
 const fullText=()=>document.fullscreenElement?'Vollbild beenden':'Vollbild';
-const info=g=>`${ROUND[g]&&DECK[g]?ROUND[g]+' Karten, ':''}etwa ${MIN[g]} Minuten`;
+const info=g=>`${SOLO[g]?'Jeder einmal, ':''}${ROUND[g]&&DECK[g]?ROUND[g]+' Karten, ':''}etwa ${MIN[g]} Minuten`;
 const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':joined.length?`Verbunden: ${joined.join(', ')}`:'Noch kein anderes Handy verbunden.';
 const link=()=>`<p class="link${online?'':' off'}" role="status">${esc(line())}</p>`;
 const top=()=>`<div class="bar"><button data-do="home">Zurück zur Auswahl</button></div>${link()}`;
@@ -510,7 +632,26 @@ const award=()=>{const f=folk(),P=picks();return counts()?`<p><strong>Wer bekomm
 :`${f.filter(n=>given(n)!=null).map(n=>`<p>${esc(n)}: ${esc(judge(card(),given(n)).t)}</p>`).join('')}<button class="go" data-do="next">Nächste Karte</button>`};
 
 const lead=b=>`<svg id="lead" viewBox="0 0 400 300" role="img" aria-label="Gegossene Figur"><ellipse cx="200" cy="262" rx="130" ry="16" fill="#e6c9bd"/><path d="${b.d}" fill="#8d8a99"/><path d="${b.d}" fill="#c9c7d3" transform="translate(52 34) scale(.74)"/><path d="${b.d}" fill="#eceaf2" transform="translate(110 62) scale(.36)"/></svg>`;
-const V={
+// Das Feld k liegt frei, wenn es unter den ersten h der verstreuten Reihenfolge ist.
+const frei=(n,h,k)=>(k*18+n*7)%FELDER<h;
+const pic=(n,h,o)=>{const c=KLICK[n];return`<div class="pic"><img src="bild/${c[0]}" width="${c[4]}" height="${c[5]}" draggable="false" alt="${o?c[1]:'Verdecktes Bild'}"><div>${Array.from({length:FELDER},(_,k)=>`<i class="${o||frei(n,h,k)?'on':''}"></i>`).join('')}</div></div>`};
+const uncover=(n,h)=>document.querySelectorAll('.pic i').forEach((e,k)=>e.classList.toggle('on',frei(n,h,k)));
+const preload=n=>{if(KLICK[n])new Image().src='bild/'+KLICK[n][0]};
+const quelle=c=>`<p class="src">${c[3]}</p>`;
+const turn=()=>SOLO[S.view]?person(S.r):person();
+const tippe=c=>`Tipp: Das Wort beginnt mit ${c[1][0]}.`;
+const soloEnd=()=>counts()?`<div class="row"><button class="go" data-do="solo" data-v="1">Richtig, Punkt für ${esc(turn())}</button><button class="line" data-do="solo">Weiter ohne Punkt</button></div>`:'<button class="go" data-do="solo">Weiter</button>';
+const solo=()=>{const g=S.view,D=SOLO[g],n=S.i[g]||0,c=D[n],t=GAMES.find(x=>x[0]===g)[1],w=turn(),kopf=`<p>${t}, ${w?esc(w)+' ist dran':'reihum'}</p>`,b=x=>`<div class="wrap">${top()}<div class="card">${x}</div></div>`;
+if(!c)return b(`<h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button>`);
+if(g==='klick'){preload(n+1);return b(kopf+`<h1 tabindex="-1">${S.open?c[1]:'Was ist auf dem Bild?'}</h1>${pic(n,S.h,S.open)}`+(S.open?`${c[2]?`<p class="sol">${c[2]}</p>`:''}${soloEnd()}${quelle(c)}`:`<div class="row">${S.h<FELDER?'<button class="go" data-do="tile">Nächstes Feld</button>':''}<button class="line" data-do="open">Auflösen</button></div>`))}
+if(g==='worte')return b(kopf+`<h1 tabindex="-1">${c[0]}</h1>${c[3]?`<p class="word">${c[3]}</p>`:''}`+(S.open?`<p class="sol"><strong>${c[1]}</strong>${c[2]}</p>${soloEnd()}`:`${S.h>1?`<p class="sol">${tippe(c)}</p>`:''}<div class="row"><button class="go" data-do="open">Auflösen</button>${S.h>1?'':'<button class="line" data-do="hint">Tipp geben</button>'}</div>`));
+// Bei „Schnell genannt“ zählt S.h die Treffer, beginnend bei 1.
+const z=S.h-1,uhr=`<button class="line" data-do="uhr" aria-pressed="${S.uhr}">Uhr: ${S.uhr?'an, 30 Sekunden':'aus'}</button>`;
+if(S.uhr&&!T&&!S.open)return b(kopf+`<h1 tabindex="-1">Bereit?</h1><p class="sol">Gleich erscheint ein Thema. Nenne fünf Begriffe dazu.</p><div class="row"><button class="go" data-do="los">Los, 30 Sekunden</button>${uhr}</div>`);
+if(S.open)return b(kopf+`<h1 tabindex="-1">Geschafft, alle fünf!</h1><p class="sol">${c}</p>${soloEnd()}`);
+if(T?.done)return b(kopf+`<h1 tabindex="-1">Zeit ist um!</h1><p class="sol">${c}: ${z} von ${ZIEL}</p>${soloEnd()}`);
+return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="sec"></p>':''}<p class="time">${z} von ${ZIEL}</p><div class="row"><button class="go" data-do="treffer">Gilt, mitzählen</button>${z?'<button class="line" data-do="weg">Eins zurück</button>':''}<button class="line" data-do="solo">Aufgeben, weiter</button></div>${T||z?'':`<div class="row"><button class="line" data-do="skipc">Anderes Thema</button>${uhr}</div>`}`)};
+const V={klick:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
 <div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${MIN[g]?`<small>${info(g)}${DECK[g+'2']?', zwei Stufen':''}</small>`:''}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
@@ -550,7 +691,7 @@ const blob=()=>{const n=9,P=Array.from({length:n},(_,k)=>{const w=k*2*Math.PI/n,
 
 // Der Master schickt den ganzen Stand; es zählt immer nur der neueste.
 let busy=false,dirty=false;
-const snap=()=>{const v=S.view,b=v==='sieger'&&S.open?best():null;return{view:v,key:cardKey(),n:S.i[v]||0,open:S.open,h:S.h,blei:S.blei,who:folk(),cur:person(),nxt:person(1),now:S.now,win:b,t:T?{left:Math.max(0,T.end-Date.now()),done:!!T.done,hit:T.hit}:null}};
+const snap=()=>{const v=S.view,b=v==='sieger'&&S.open?best():null;return{view:v,key:cardKey(),n:S.i[v]||0,open:S.open,h:S.h,blei:S.blei,who:folk(),cur:turn(),uhr:S.uhr,nxt:person(1),now:S.now,win:b,t:T?{left:Math.max(0,T.end-Date.now()),done:!!T.done,hit:T.hit}:null}};
 const post=(what,o)=>fetch('api.php',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({do:what,...(MASTER?{m:TOKEN}:{r:ROUND_ID}),...o})});
 const push=async()=>{if(!MASTER)return;dirty=true;if(busy)return;busy=true;while(dirty){dirty=false;try{const q=await post('state',{state:snap()});if(q.status===403)break;if(!q.ok)throw 0}catch{dirty=true;await new Promise(f=>setTimeout(f,1000))}}busy=false};
 const refresh=()=>{const a=document.activeElement?.id;paint();const e=a&&document.getElementById(a);if(e){e.focus({preventScroll:true});e.setSelectionRange?.(e.value.length,e.value.length)}};
@@ -573,6 +714,12 @@ else if(a&&!o)b+=`<label>Deine ${v==='zahl'?`Schätzung (${c[1]})`:'Antwort'}<in
 if(a&&!o)b+=`<p id="note" role="status">${a.late?'Nicht angekommen. Bitte noch einmal senden.':a.sent!=null?`Gesendet${q?'':': '+esc(a.sent)}. Du kannst sie bis zur Auflösung ändern.`:''}</p>`;
 if(o)b+=`<p class="sol">${q?'':`<strong>${v==='zahl'?fmt(c[2])+' '+c[1]:c[1]}</strong>`}${v==='zahl'?'':c[2]||''}</p>${!q&&a.sent!=null?`<p>Deine Antwort: ${esc(a.sent)}</p>`:''}`;
 return box(`<p>${t}, Karte ${G.n+1} von ${DECK[v].length}</p>${h(c[0])}${b}`)}
+if(SOLO[v]){const c=SOLO[v][G.n],o=G.open,z=G.h-1,me=G.cur&&G.cur===S.me;if(!c)return box(h(`${t}: alles gespielt!`));
+const k=`<p>${t}, ${me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p>`,sag=me?'Sag dem Spielmacher deine Lösung.':'Bitte nicht vorsagen!';
+if(v==='klick'){preload(G.n+1);return box(k+h(o?c[1]:'Was ist auf dem Bild?')+pic(G.n,G.h,o)+(o?`<p class="sol">${c[2]}</p>${quelle(c)}`:`<p class="sol">${sag}</p>`))}
+if(v==='worte')return box(k+h(c[0])+(c[3]?`<p class="word">${c[3]}</p>`:'')+`<p class="sol">${o?`<strong>${c[1]}</strong>${c[2]}`:G.h>1?tippe(c):sag}</p>`);
+if(G.uhr&&!G.t&&!o)return box(k+h('Gleich kommt ein Thema')+'<p class="sol">Fünf Begriffe in 30 Sekunden.</p>');
+return box(k+h(o?'Geschafft, alle fünf!':G.t?.done?'Zeit ist um!':`Nenne fünf: ${c}`)+(o||G.t?.done?`<p class="sol">${c}</p>`:G.t?'<p class="time" id="sec"></p>':'')+`<p class="time">${z} von ${ZIEL}</p>`)}
 if(MEDIA[v]){const m=MEDIA[v][G.now];return box(m?`${h(m[0])}<p class="sol">${m[1]}${m[2]?`, etwa ${m[2]} Minuten`:''}</p><a class="watch" href="${m[3]}" target="_blank" rel="noopener">Auf diesem Handy ansehen</a><p>Schaut ihr gemeinsam auf einem Gerät, brauchst du hier nichts zu tun.</p>`:h(`${G.cur?esc(G.cur)+' sucht':'Gerade wird'} ${v==='video'?'einen Sketch':'ein Lied'} ${G.cur?'aus':'ausgesucht'}`))}
 if(v==='wort'){const me=G.cur===S.me;return box(!G.t?h(me?'Du erklärst gleich':`${esc(G.cur||'Jemand')} erklärt gleich`)+`<p class="sol">${me?'Beschreibe den Begriff, ohne ihn zu nennen.':'Rate laut mit!'}</p>`:G.t.done?h('Zeit ist um!')+`<p class="sol">${G.t.hit} ${G.t.hit===1?'Begriff':'Begriffe'} erraten.</p>`:`<p class="time" id="sec"></p>${me?`<h1 class="word" tabindex="-1">${WORT[G.n%WORT.length]}</h1><p class="sol">Erklären, ohne das Wort zu nennen.</p>`:h(`${esc(G.cur||'Jemand')} erklärt`)+'<p class="sol">Rate laut mit!</p>'}`)}
 if(v==='blei'){const x=G.blei;return box(!x?h('Gleich wird gegossen'):lead(x)+h(G.open?BLEI[x.k][0]+'!':'Was siehst du darin?')+`<p class="sol">${G.open?BLEI[x.k][1]:'Laut raten!'}</p>`)}
@@ -583,6 +730,7 @@ const answer=async a=>{const m=mine();m.val=a;const k=m.key;let ok=false;try{ok=
 const up=y=>{if(online!==y){online=y;if(MASTER){const l=$('.link');if(l){l.className='link'+(y?'':' off');l.textContent=line()}}else refresh()}};
 const gotState=({state,age})=>{const old=G;G=state;if(!G)return refresh();if(G.t)G.end=Date.now()+G.t.left-age;
 if(G.view==='sieger'&&G.open&&G.win?.w.length&&!(old?.view==='sieger'&&old.open))fire(9);else if(old&&old.view!==G.view){stop=0;bits=[]}
+if(G.view==='klick'&&old?.view==='klick'&&old.n===G.n&&!old.open&&!G.open&&old.cur===G.cur&&$('.pic'))return uncover(G.n,G.h);
 const moved=!old||old.view!==G.view||old.n!==G.n||old.open!==G.open;const f=$('#me');if(f){if(!f.value&&document.activeElement!==f)paint()}else if(moved){paint();scrollTo(0,0);if(!$('#ans'))app.querySelector('h1')?.focus({preventScroll:true})}else refresh()};
 const gotAnswers=a=>{ANS=a;const c=$('#came');if(c)c.textContent=came();else if(DECK[S.view]&&S.open)refresh()};
 const gotNames=a=>{joined=a;const n=S.who;merge();const l=$('.link');if(l)l.textContent=line();if(S.who!==n&&S.view==='home'&&document.activeElement?.id!=='who')refresh();else if(S.who!==n)push()};
@@ -610,13 +758,19 @@ again(){S.i[S.view]=0;show()},
 
 pick(v){const n=folk()[v],P=picks();S.picks=P.includes(n)?P.filter(x=>x!==n):[...P,n];paint();$(`[data-do=pick][data-v="${v}"]`).focus()},
 give(){const P=picks();if(P.length)score(P);next()},
+tile(){S.h++;uncover(S.i.klick||0,S.h);save();push();if(S.h>=FELDER)paint()},
+solo(v){if(v&&counts())score([turn()]);T=null;step();++S.r>=(folk().length||ZIEL)?pass():show()},
+treffer(){if(++S.h>ZIEL)S.open=true;S.open?(T=null,show()):(paint(),$('[data-do=treffer]').focus({preventScroll:true}))},
+weg(){S.h--;paint();$('[data-do=treffer]').focus({preventScroll:true})},
+los(){T={end:Date.now()+30000,hit:0};show()},
+uhr(){S.uhr=!S.uhr;paint();$('[data-do=uhr]').focus({preventScroll:true})},
 best(){if(S.on){const f=folk(),w=near(f.map((_,k)=>S.guess[k]),ZAHL[S.i.zahl||0][2]);if(w.length)score(w.map(k=>f[k]))}next()},
 full(){const no=()=>{const b=$('#full');if(b)b.outerHTML='<p>Vollbild ist auf diesem Gerät gesperrt.</p>'};try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(no)}catch{no()}},
 undo(){S.last.forEach(n=>{S.ind[K(n)]=Math.max(0,own(n)-1)});S.last=[];paint();$('[data-do=on]').focus()},
 on(){S.on=!S.on;paint();$('[data-do=on]').focus()},
 open(){if(S.view==='zahl')folk().forEach((n,k)=>{const a=given(n);if(a!=null&&!isNaN(num(a)))S.guess[k]=a});if(S.view==='zahl'&&S.guess.some(g=>g?.trim()&&isNaN(num(g)))){$('#hint').textContent='Bitte nur Zahlen eintragen.';return}if(S.view==='sieger'&&best().w.length)fire(9);S.open=true;show()},
 qr(){qrOpen=!qrOpen;paint();$('[data-do=qr]').focus({preventScroll:true})},
-hint(){S.h++;paint();app.querySelector('.hints li:last-child').scrollIntoView({block:'nearest'})},
+hint(){S.h++;paint();app.querySelector('.hints li:last-child')?.scrollIntoView({block:'nearest'})},
 tip(v){tip=tip===v?'':v;paint();$(`[data-do=tip][data-v=${v}]`).focus({preventScroll:true})},
 size(){S.size=(S.size+1)%3;paint();$('[data-do=size]').focus()},
 ask(){ask=true;paint();$('[data-do=noreset]').focus()},noreset(){ask=false;paint();$('[data-do=ask]').focus()},
@@ -655,7 +809,7 @@ if(p.now&&!was){was=true;S.view='uhr';T=null;show();fire(60);for(let k=0;k<12;k+
 if(!p.now&&p.left<=60&&!jumped){jumped=true;if(S.view!=='uhr')return go('uhr')}
 if(S.view==='uhr'&&!p.now){const z=n=>String(n).padStart(2,'0'),h=Math.floor(p.left/3600);$('#big').textContent=p.left<=60?p.left:`${z(h)}:${z(Math.floor(p.left/60)%60)}:${z(p.left%60)}`}
 if(S.view==='home'){$('#until').textContent=until();const d=new Date();$('#hh').setAttribute('transform',`rotate(${d.getHours()%12*30+d.getMinutes()/2} 860 270)`);$('#mh').setAttribute('transform',`rotate(${d.getMinutes()*6} 860 270)`)}
-if(S.view==='wort'&&T&&!T.done){const s=Math.ceil((T.end-Date.now())/1000);if(s<=0){T.done=true;bell(0,440);show()}else $('#sec').textContent=s+' Sekunden'}};
+if(T&&!T.done){const s=Math.ceil((T.end-Date.now())/1000);if(s<=0){T.done=true;bell(0,440);show()}else $('#sec').textContent=s+' Sekunden'}};
 
 const start=d=>{let o={};try{o=JSON.parse(localStorage.getItem(KEY))||{}}catch{}S={...fresh(),...o,...d?.S};if(d?.T)T=d.T;if(!DECK[S.view]&&!MEDIA[S.view]&&!V[S.view]||/^(card|media)$/.test(S.view))S.view='home';if(!TOKEN&&!ROUND_ID)return wrong();paint();ticker=setInterval(tick,250);connect()};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'){if(e.target.id==='me')DO.join();if(e.target.id==='ans')DO.send()}});
