@@ -586,8 +586,84 @@ const WORTE=[
 ["Teekesselchen: am Fahrrad und am Pferd. Welches Wort ist gemeint?","Bremse",""]
 ];
 const SCHNELL=["Hauptstädte in Europa","Vogelarten","Schauspieler, die James Bond spielten","Flüsse in Deutschland","Automarken, die es nicht mehr gibt","Dinge, die in eine Handtasche gehören","Bundeskanzler, auch die Kanzlerin","Lieder von Udo Jürgens","Käsesorten","Berge oder Gebirge","Tiere mit dem Buchstaben M","Berufe, die es kaum noch gibt","Opern","Blasinstrumente","Dinge, die man beim Arzt findet","Städte am Rhein","Märchen der Brüder Grimm","Fußballweltmeister, egal aus welchem Jahr","Getränke mit Alkohol","Fernsehmoderatoren von früher","Städte mit dem Buchstaben K","Gewürze","Bäume","Inseln im Mittelmeer","Tänze","Dinge, die rund sind","Komponisten","Werkzeuge","Wörter, die auf „-ung“ enden","Schriftsteller aus Deutschland","Edelsteine","Zirkusberufe","Süßigkeiten von früher","Länder in Südamerika","Filme mit Heinz Rühmann","Hunderassen","Dinge, die man an Silvester braucht","Brettspiele und Kartenspiele","Vornamen mit dem Buchstaben E","Bundesländer mit ihrer Hauptstadt","Ausreden fürs Zuspätkommen","Olympische Wintersportarten","Kuchen und Torten","Sprichwörter, in denen ein Tier vorkommt","Dinge, die Lärm machen","Länder, in denen man Spanisch spricht","Fische","Blumen, die im Frühling blühen","Fernsehserien aus den 70er und 80er Jahren","Teile an einem Fahrrad","Speisen mit Kartoffeln","Wörter mit doppeltem O","Berühmte Paare","Sternzeichen","Dinge, die man falten kann"];
+// Melodien, deren Komponisten seit über 70 Jahren tot sind: Titel, Anmerkung, dann abwechselnd MIDI-Ton (0 = Pause) und Dauer in ms.
+const TOENE=[
+["An der schönen blauen Donau","Von Johann Strauss, Sohn.",[60,375,60,375,64,375,67,375,67,750,79,375,79,750,76,375,76,750,60,375,60,375,64,375,67,375,67,750,79,375,79,750,77,375,77,750,59,375,59,375,62,375,69,375,69,750,81,375,81,750,77,375,77,750]],
+["La donna è mobile","Aus „Rigoletto“ von Giuseppe Verdi. „Ach, wie so trügerisch“ gilt auch.",[76,435,76,435,76,435,79,326,77,109,74,870,74,435,74,435,74,435,77,326,76,109,72,870,76,435,74,435,72,435,72,326,71,109,71,870,74,435,72,435,69,435,69,326,67,109,67,870]],
+["Eine kleine Nachtmusik","Von Wolfgang Amadeus Mozart.",[72,441,0,221,67,221,72,441,0,221,67,221,72,221,67,221,72,221,76,221,79,441,0,441,77,441,0,221,74,221,77,441,0,221,74,221,77,221,74,221,71,221,74,221,67,441]],
+["Schneewalzer","Von Thomas Koschat aus Kärnten.",[64,706,67,353,64,706,67,353,64,1412,62,353,64,353,65,706,67,353,65,706,67,353,65,1412,67,353,69,353,71,706,77,353,71,706,77,353,71,1412,69,353,71,353,72,706,76,353,72,706,69,353,67,1059]],
+["Treulich geführt","Der Brautchor aus Wagners „Lohengrin“. „Hochzeitsmarsch“ gilt auch.",[67,789,72,1184,72,395,72,789,0,789,67,789,74,1184,71,395,72,789,0,789,67,789,72,1184,77,395,77,1579]],
+["Ich weiß nicht, was soll es bedeuten","„Die Loreley“ gilt auch.",[67,455,67,682,69,227,67,455,72,455,71,455,69,455,67,1364,65,909,65,455,64,909,64,455,62,455,60,455,62,455,64,1818,0,455,67,455,67,682,69,227,67,455,72,455,71,455,69,455,67,1364,65,909,65,455,64,909,64,455,67,455,65,455,62,455,60,1818]],
+["Es waren zwei Königskinder","",[62,714,71,714,71,357,71,357,71,714,69,714,69,1071,67,357,67,714,62,714,72,714,72,357,72,357,72,357,71,357,74,357,71,357,69,1429,0,714,62,714,74,714,74,357,76,357,74,357,72,357,72,357,72,357,71,1429,74,357,72,357,71,357,69,357,67,714,67,357,67,357,71,357,69,357,69,714,67,1429]],
+["Muss i denn zum Städtele hinaus","",[65,156,67,156,69,312,69,156,72,156,70,312,70,156,74,156,72,312,72,156,70,156,69,625,72,312,72,156,70,156,69,312,69,156,72,156,70,312,70,312,67,312,72,312,69,625]],
+["Auf in den Kampf, Torero","Aus „Carmen“ von Georges Bizet.",[67,536,69,402,67,134,64,536,64,536,64,402,62,134,64,402,65,134,64,1071,65,536,62,402,67,134,64,1071,60,536,57,402,62,134,55,1071]],
+["Der Mai ist gekommen","",[65,278,67,278,69,556,69,833,70,278,74,556,72,833,69,278,72,417,70,139,70,556,72,556,69,1111,65,278,67,278,69,556,69,833,70,278,74,556,72,833,69,278,72,417,70,139,70,556,72,556,69,1111]],
+["Die Gedanken sind frei","",[67,250,67,250,72,750,74,250,76,250,72,250,67,1000,64,500,67,500,65,500,62,500,65,500,64,500,67,500,72,750,74,250,76,250,72,250,67,1000,64,500,67,500,65,500,62,500,62,500,60,500]],
+["Sah ein Knab’ ein Röslein stehn","„Heidenröslein“ von Goethe gilt auch.",[66,714,66,357,69,536,67,179,66,357,64,714,64,357,64,1071,66,714,66,357,67,357,69,357,71,357,71,1071,69,714,0,357,69,714,67,357,66,714,66,357,66,714,64,357,62,1071]],
+["Schwanensee","Von Peter Tschaikowsky.",[76,1304,69,326,71,326,72,326,74,326,76,978,72,326,76,978,72,326,76,978,69,326,72,326,69,326,65,326,72,326,69,1957]],
+["Kein schöner Land in dieser Zeit","",[64,326,64,326,64,326,69,652,73,652,71,326,69,326,71,652,0,326,64,326,64,326,64,326,69,652,73,652,71,326,69,326,71,652,0,326,73,326,69,326,71,326,73,326,76,326,74,326,73,326,71,326,69,326,71,326,74,326,73,652,71,652,69,1304,68,652,69,652]],
+["Lasst uns froh und munter sein","",[71,517,71,517,71,259,72,259,71,259,69,259,67,1034,62,1034,69,517,69,517,69,259,71,259,69,259,67,259,66,1034,62,1034,67,776,64,259,67,776,64,259,69,259,66,259,69,259,66,259,71,1034]],
+["When the Saints Go Marching In","",[60,316,64,316,65,316,67,1263,0,316,60,316,64,316,65,316,67,1263,0,316,60,316,64,316,65,316,67,632,64,632,60,632,64,632,62,1895,64,316,62,316,60,947,60,316,64,632,67,632,67,316,65,947,0,316,64,316,65,316,67,632,64,632,60,632,62,632,60,1263]],
+["Ungarischer Tanz","Nummer 5 von Johannes Brahms.",[64,865,69,288,72,865,69,288,68,865,69,144,71,144,69,1154,65,865,67,144,69,144,64,1154,62,144,60,144,60,144,59,144,59,433,64,144,57,1154]],
+["Kommt ein Vogel geflogen","",[64,250,65,250,67,500,64,500,64,500,64,500,62,500,62,250,64,250,65,500,62,500,62,250,69,250,67,1000,64,250,65,250,67,500,64,500,64,500,64,500,62,500,62,250,64,250,65,500,59,500,59,500,60,1000]],
+["O du lieber Augustin","",[72,600,74,200,72,200,70,200,69,400,65,400,65,400,67,400,60,400,60,400,69,400,65,400,65,400,72,600,74,200,72,200,70,200,69,400,65,400,65,400,67,400,60,400,60,400,65,1200]],
+["Der Kuckuck und der Esel","",[72,500,69,500,72,500,69,500,72,500,70,500,70,500,0,500,70,500,67,500,70,500,67,500,70,500,69,1000,0,500,72,250,70,250,69,500,69,500,69,500,69,500,70,500,70,500,0,500,70,250,69,250,67,500,67,500,67,500,67,500,69,1000]],
+["Für Elise","Von Ludwig van Beethoven.",[76,417,75,417,76,417,75,417,76,417,71,417,74,417,72,417,69,833,0,417,60,417,64,417,69,417,71,833,0,417,64,417,68,417,71,417,72,833,0,417,64,417,76,417,75,417,76,417,75,417,76,417,71,417,74,417,72,417,69,833,0,417,60,417,64,417,69,417,71,833,0,417,64,417,72,417,71,417,69,1250]],
+["Radetzkymarsch","Von Johann Strauss, Vater.",[64,259,63,259,64,259,0,259,64,259,63,259,64,259,0,259,64,259,63,259,64,259,0,259,62,259,0,259,60,259,0,259,64,259,63,259,64,259,0,259,64,259,63,259,64,259,0,259,64,259,63,259,64,259,0,259,69,259,0,259,67,259,0,259]],
+["Alle meine Entchen","",[60,250,62,250,64,250,65,250,67,500,67,500,69,250,69,250,69,250,69,250,67,1000,69,250,69,250,69,250,69,250,67,1000,65,250,65,250,65,250,65,250,64,500,64,500,62,250,62,250,62,250,62,250,60,1000]],
+["Die Moldau","Von Bedřich Smetana.",[59,268,64,536,66,268,67,536,69,268,71,536,71,268,71,804,72,804,72,804,71,804,71,536,71,268,69,804,69,536,69,268,67,536,69,268,67,536,67,268,66,804,66,536,66,268,64,1339]],
+["Stille Nacht","Zum ersten Mal gesungen 1818 in Oberndorf bei Salzburg.",[67,1364,69,455,67,909,64,2727,67,1364,69,455,67,909,64,2727,74,1818,74,909,71,2727,72,1818,72,909,67,2727]],
+["Zum Geburtstag viel Glück","„Happy Birthday“ natürlich auch.",[62,375,62,125,64,500,62,500,67,500,66,1000,62,375,62,125,64,500,62,500,69,500,67,1000,62,375,62,125,74,500,71,500,67,500,66,500,64,500,72,375,72,125,71,500,67,500,69,500,67,1000]],
+["Schlaf, Kindlein, schlaf","",[69,682,67,341,67,341,65,682,0,341,60,341,69,341,69,341,67,341,67,341,65,682,0,341,65,341,70,341,70,341,67,341,67,341,72,341,72,341,69,341,69,341,70,341,70,341,67,341,67,341,72,341,72,341,69,682,70,682,67,341,67,341,65,1364]],
+["Morgenstimmung","Aus „Peer Gynt“ von Edvard Grieg.",[67,395,64,395,62,395,60,395,62,395,64,395,67,395,64,395,62,395,60,395,62,395,64,395,67,395,64,395,67,395,69,395,64,395,69,395,67,395,64,395,62,395,60,1184]],
+["Kling, Glöckchen, klingelingeling","",[72,714,69,357,70,357,72,179,74,179,72,179,70,179,69,357,67,357,67,714,69,357,70,357,72,357,67,357,69,714,67,357,67,357,67,357,69,357,70,357,67,357,69,714,67,357,67,357,67,357,69,357,70,357,67,357,69,714]],
+["O du fröhliche","",[67,1304,69,1304,67,978,65,326,64,652,65,652,67,1304,69,1304,67,978,65,326,64,652,65,652,67,1304,67,1304,69,1304,71,652,72,652,71,1304,69,1304,67,2609]],
+["Ännchen von Tharau","",[67,900,69,300,67,600,67,600,72,600,72,600,74,900,76,300,74,600,72,1200,0,600,71,600,71,600,71,600,74,900,72,300,71,600,69,900,71,300,69,600,67,1200]],
+["Süßer die Glocken nie klingen","",[69,489,69,163,69,326,69,326,67,326,69,326,72,978,67,978,67,489,67,163,67,326,67,326,65,326,67,326,69,1304,0,652,72,489,70,163,69,326,69,326,67,326,65,326,77,978,74,978,72,489,74,163,72,326,72,326,70,326,67,326,65,978]],
+["Freude, schöner Götterfunken","Aus Beethovens Neunter Sinfonie.",[64,476,64,476,65,476,67,476,67,476,65,476,64,476,62,476,60,476,60,476,62,476,64,476,64,714,62,238,62,952,64,476,64,476,65,476,67,476,67,476,65,476,64,476,62,476,60,476,60,476,62,476,64,476,62,714,60,238,60,952]],
+["Hochzeitsmarsch","Von Felix Mendelssohn Bartholdy.",[60,167,60,167,60,167,60,1500,60,167,60,167,60,167,60,1500,60,167,60,167,60,167,64,500,64,167,64,167,64,167,64,500,64,167,64,167,64,167,67,500,67,167,67,167,67,167,67,500,0,500,72,750,71,250,65,500,69,500,67,750,65,250,62,1000]],
+["Santa Lucia","",[67,500,67,750,72,250,72,250,71,250,71,1000,65,500,65,750,69,250,69,250,67,250,67,1000,64,500,69,500,67,500,67,250,66,250,65,1000,65,500,64,500,62,500,69,500,67,1000]],
+["Winter ade","",[71,500,71,500,69,500,67,1500,71,500,71,500,69,500,67,1500,71,500,72,500,74,500,74,500,72,125,71,125,72,500,69,500,71,500,72,500,72,500,71,125,69,125,71,500]],
+["Beethovens Fünfte","Die „Schicksalssinfonie“.",[0,238,67,238,67,238,67,238,63,1429,0,476,65,238,65,238,65,238,62,1429,0,238,67,238,67,238,67,238,63,238,68,238,68,238,68,238,67,238,75,238,75,238,75,238,72,952]],
+["Herbei, o ihr Gläubigen","„Adeste fideles“ gilt auch.",[72,556,72,1111,67,556,72,556,74,1111,67,1111,76,556,74,556,76,556,77,556,76,1111,74,556,72,556,72,1111]],
+["Horch, was kommt von draußen rein","",[60,259,62,259,64,259,65,259,67,259,69,259,67,517,65,259,62,259,71,388,69,129,67,259,64,259,72,517,60,259,62,259,64,259,65,259,67,259,69,259,67,517,65,259,62,259,71,259,74,259,72,517]],
+["Am Brunnen vor dem Tore","Der Text ist von Wilhelm Müller, die Musik geht auf Schubert zurück.",[72,375,72,1125,69,375,69,375,69,375,69,750,65,750,0,375,65,375,67,1125,69,375,70,375,67,375,69,1500,0,375,72,375,72,1125,69,375,69,375,69,375,69,750,65,750,0,375,65,375,67,1125,69,375,72,375,70,375,67,375,65,1500]],
+["Oh! Susanna","",[60,158,62,158,64,316,67,316,67,474,69,158,67,316,64,316,60,474,62,158,64,316,64,316,62,316,60,316,62,947,60,158,62,158,64,316,67,316,67,474,69,158,67,316,64,316,60,474,62,158,64,316,64,316,62,316,62,316,60,947]],
+["Nehmt Abschied, Brüder","„Auld Lang Syne“ gilt auch. In vielen Ländern singt man es um Mitternacht.",[60,600,65,900,65,300,65,600,69,600,67,900,65,300,67,600,69,600,65,900,65,300,69,600,72,600,74,1800,74,600,72,900,69,300,69,600,65,600,67,900,65,300,67,600,69,600,65,900,62,300,62,600,60,600,65,1800]],
+["Der Walkürenritt","Von Richard Wagner.",[64,341,69,511,64,170,69,341,72,1023,69,1023,72,511,69,170,72,341,76,1023,72,1023,76,511,72,170,76,341,79,1023,67,1023,72,511,67,170,72,341,76,2045]],
+["Es ist ein Ros entsprungen","",[72,1304,72,652,72,652,74,652,72,652,72,1304,69,1304,70,1304,69,1304,67,652,65,1304,64,652,65,2609]],
+["Das Wandern ist des Müllers Lust","",[65,288,70,433,65,144,62,288,63,288,65,433,67,144,65,288,70,288,74,433,72,144,70,288,72,288,74,433,75,144,74,288,70,288,74,577,72,577,70,577]],
+["Der Mond ist aufgegangen","",[67,789,69,789,67,789,72,789,71,789,69,1579,67,789,71,789,71,789,71,789,76,789,74,789,72,1579,71,789,71,789,71,789,71,789,72,789,71,789,69,1579,0,789,67,789,69,789,67,789,72,789,71,789,69,1579,67,789]],
+["Marseillaise","Die Nationalhymne Frankreichs.",[62,134,62,402,62,134,67,536,67,536,69,536,69,536,74,804,71,268,67,268,0,134,67,134,71,402,67,134,64,536,72,1071,69,402,66,134,67,1071]],
+["Leise rieselt der Schnee","",[71,789,71,395,69,395,71,395,69,395,67,2368,67,789,64,395,67,395,66,395,64,395,62,2368,69,395,68,395,69,395,72,395,71,395,69,395,67,2368,69,592,64,197,64,395,66,395,64,395,66,395,67,2368]],
+["Türkischer Marsch","Von Wolfgang Amadeus Mozart.",[59,125,57,125,56,125,57,125,60,250,0,250,62,125,60,125,59,125,60,125,64,250,0,250,65,125,64,125,63,125,64,125,71,125,69,125,68,125,69,125,71,125,69,125,68,125,69,125,72,500]],
+["Ein Jäger aus Kurpfalz","",[62,250,67,250,71,250,71,250,71,250,71,750,74,250,74,250,72,250,72,250,71,250,71,250,69,250,69,250,67,250,66,250,69,250,69,250,69,250,69,750,74,250,71,250,71,250,69,250,69,250,67,500]],
+["We Wish You a Merry Christmas","",[60,400,65,400,65,200,67,200,65,200,64,200,62,400,62,400,62,400,67,400,67,200,69,200,67,200,65,200,64,400,60,400,60,400,69,400,69,200,70,200,69,200,67,200,65,400,62,400,60,200,60,200,62,400,67,400,64,400,65,800]],
+["Guten Abend, gut’ Nacht","Von Johannes Brahms.",[64,357,64,357,67,1071,64,357,64,714,67,714,0,714,64,357,67,357,72,714,71,1071,69,357,69,714,67,714,62,357,64,357,65,714,62,714,62,357,64,357,65,714,0,714,62,357,65,357,71,357,69,357,67,714,71,714,72,1429]],
+["Ade zur guten Nacht","",[62,312,67,625,69,312,72,312,71,312,71,156,69,156,67,312,69,312,71,625,72,312,76,312,74,312,74,156,72,156,71,312,74,312,74,312,72,156,71,156,72,312,74,312,71,625]],
+["Bruder Jakob","",[60,500,62,500,64,500,60,500,60,500,62,500,64,500,60,500,64,500,65,500,67,1000,64,500,65,500,67,1000,67,250,69,250,67,250,65,250,64,500,60,500,67,250,69,250,67,250,65,250,64,500,60,500,60,500,55,500,60,1000,60,500,55,500,60,1000]],
+["Yankee Doodle","",[72,300,72,300,74,300,76,300,72,300,76,300,74,300,67,300,72,300,72,300,74,300,76,300,72,600,71,600,72,300,72,300,74,300,76,300,77,300,76,300,74,300,72,300,71,300,67,300,69,300,71,300,72,600,72,600]],
+["Guter Mond, du gehst so stille","",[74,375,72,375,71,750,71,750,71,375,72,375,74,375,76,375,74,375,72,375,69,750,0,750,74,375,72,375,71,750,71,750,69,375,67,375,69,375,71,375,67,1500]],
+["In der Halle des Bergkönigs","Aus „Peer Gynt“ von Edvard Grieg.",[69,259,71,259,72,259,74,259,76,259,72,259,76,517,75,259,71,259,75,517,74,259,70,259,74,517,69,259,71,259,72,259,74,259,76,259,72,259,76,259,81,259,79,259,76,259,72,259,76,259,79,1034]],
+["Schneeflöckchen, Weißröckchen","",[71,300,72,300,74,600,74,600,76,600,69,600,69,600,69,300,71,300,72,600,72,600,74,600,71,1200,71,300,72,300,74,600,74,600,76,600,69,600,69,600,71,300,72,300,74,600,67,600,69,600,67,1200]],
+["Alle Jahre wieder","",[69,900,71,300,69,600,67,600,66,1200,64,1200,62,600,64,600,66,600,67,600,66,1200,64,1200,66,600,67,600,69,600,71,600,69,1200,67,600,66,600,64,600,67,600,66,600,64,600,62,2400]],
+["Freut euch des Lebens","",[69,1071,70,357,69,357,70,357,72,1071,77,714,0,357,65,1071,67,357,65,357,67,357,69,357,70,357,69,357,67,714,0,357,69,1071,70,357,69,357,70,357,72,1071,77,1071,69,1071,67,357,65,357,67,357,65,1071]],
+["Ihr Kinderlein, kommet","",[67,278,67,556,64,278,67,278,67,556,64,278,67,278,65,556,62,278,65,278,64,556,0,278,64,278,62,556,62,278,62,278,65,556,65,278,65,278,64,556,64,278,64,278,69,1111]],
+["La Cucaracha","",[60,158,60,158,60,158,65,316,69,158,60,158,60,158,60,158,65,316,69,632,65,158,65,158,64,158,64,158,62,158,62,158,60,474,0,158,60,158,60,158,60,158,64,316,67,158,60,158,60,158,60,158,64,316,67,632,72,158,74,158,72,158,70,158,69,158,67,158,65,632]],
+["Morgen kommt der Weihnachtsmann","„Ah, vous dirai-je, Maman“ gilt auch.",[60,517,60,517,67,517,67,517,69,517,69,517,67,1034,65,517,65,517,64,517,64,517,62,517,62,517,60,1034]],
+["Wilhelm Tell","Die Ouvertüre von Gioachino Rossini.",[67,100,67,100,67,200,67,100,67,100,67,200,67,100,67,100,72,200,74,200,76,200,67,100,67,100,67,200,67,100,67,100,67,200,72,100,76,100,76,200,74,100,71,100,67,200,67,100,67,100,67,200,67,100,67,100,67,200,67,100,67,100,72,200,74,200,76,200,72,100,76,100,79,100,79,200,77,100,76,100,74,100,72,200,76,200,72,400]],
+["Wem Gott will rechte Gunst erweisen","",[62,577,66,577,69,577,74,433,73,144,74,288,71,288,69,1154,66,577,69,577,67,433,66,144,67,288,64,288,66,577,62,577,64,1154]],
+["Der Frühling","Aus den „Vier Jahreszeiten“ von Antonio Vivaldi. „Vier Jahreszeiten“ gilt auch.",[60,300,64,300,64,300,64,300,62,150,60,150,67,900,67,150,65,150,64,300,64,300,64,300,62,150,60,150,67,900,67,150,65,150,64,300,65,150,67,150,65,300,64,300,62,300,59,300,55,300]],
+["Hänschen klein","",[74,476,71,476,71,952,72,476,69,476,69,952,67,476,69,476,71,476,72,476,74,476,74,476,74,952,74,476,71,476,71,952,72,476,69,476,69,952,67,476,71,476,74,476,74,476,67,1905]],
+["Jingle Bells","",[64,300,64,300,64,600,64,300,64,300,64,600,64,300,67,300,60,450,62,150,64,1200,65,300,65,300,65,450,65,150,65,300,64,300,64,300,64,150,64,150,64,300,62,300,62,300,64,300,62,600,67,600]],
+["Fuchs, du hast die Gans gestohlen","",[65,268,67,268,69,268,70,268,72,268,72,268,72,268,72,268,74,268,70,268,77,268,74,268,72,1071,74,268,70,268,77,268,74,268,72,1071,72,268,70,268,70,268,70,268,70,268,69,268,69,268,69,268,69,268,67,268,67,268,60,268,69,536,0,536,72,268,70,268,70,268,70,268,70,268,69,268,69,268,69,268,69,268,67,268,67,268,69,268,65,1071]],
+["La Paloma","Vom Spanier Sebastián de Yradier.",[67,268,67,1071,67,179,64,179,65,179,67,268,69,268,71,179,72,179,69,179,71,268,67,268,65,1071,0,536,0,268,74,268,74,1071,74,179,76,179,72,179,74,268,71,268,72,179,71,179,69,179,67,268,65,268,64,1607]],
+["Tochter Zion, freue dich","Die Melodie stammt von Händel.",[70,1071,67,804,68,268,70,1071,63,1071,65,268,67,268,68,268,70,268,67,1071,65,2143,67,268,68,268,70,268,72,268,70,1071,75,1071,70,1071,68,536,67,536,65,804,63,268,63,2143]],
+["Can-Can","Aus „Orpheus in der Unterwelt“ von Jacques Offenbach.",[60,800,62,200,65,200,64,200,62,200,67,400,67,400,67,200,69,200,64,200,65,200,62,400,62,400,62,200,65,200,64,200,62,200,60,200,72,200,71,200,69,200,67,200,65,200,64,200,62,200,60,800]],
+["O Tannenbaum","",[62,326,67,489,67,163,67,652,69,652,71,489,71,163,71,978,71,326,69,326,71,326,72,652,66,652,69,652,67,652,0,326,74,326,74,326,71,326,76,978,74,326,74,326,72,326,72,978,72,326,72,326,69,326,74,978,72,326,72,326,71,326,71,652]]
+];
 // Hier rät nur, wer an der Reihe ist. In einer Runde kommt jeder einmal dran.
-const SOLO={klick:KLICK,worte:WORTE,schnell:SCHNELL},FELDER=25,ZIEL=5;
+const SOLO={klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=25,ZIEL=5;
 // Laufzeiten in Minuten, 0 = unbekannt
 const MEDIA={video:[
 ["Dinner for One", "Das Original vom NDR. ARD Mediathek", 18, "https://www.ardmediathek.de/video/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80NDM3XzIwMjAtMTItMzEtMTUtNTA"],
@@ -610,11 +686,12 @@ const MEDIA={video:[
 ["Die kleine Kneipe", "Peter Alexander. YouTube", 4, "https://www.youtube.com/watch?v=6lLpJJpGwfg"],
 ["Happy New Year", "ABBA. YouTube", 0, "https://www.youtube.com/watch?v=3Uo0JAUWijM"],
 ["An der schönen blauen Donau", "Der Walzer für kurz nach Mitternacht. YouTube", 0, "https://www.youtube.com/watch?v=NM4sWb6-5fY"]]};
-const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:12,worte:8,schnell:8};
-const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"]];
+const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:12,toene:10,worte:8,schnell:8};
+const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"]];
 
 const HELP={
 klick:"Wie früher bei Hans Rosenthal: Ein Bild liegt verdeckt unter 25 Feldern. Es rät nur, wer dran ist, und zwar ohne Zeitdruck. Du deckst auf Zuruf das nächste Feld auf. Stimmt die Lösung, gibt es einen Punkt.",
+toene:"Du spielst den Anfang einer bekannten Melodie vor. Es rät nur, wer dran ist. Reicht das nicht, gibt es zweimal einen längeren Ausschnitt. Der Ton kommt nur aus dem Master-Handy, also laut stellen. Dabei sind Volkslieder, Weihnachtslieder, Klassik und Tanzmusik.",
 worte:"Es rät nur, wer dran ist. Mal sind Buchstaben zu sortieren, mal hat ein Wort zwei Bedeutungen, mal fehlt das Wort in der Mitte. Auf Wunsch gibst du den Anfangsbuchstaben als Tipp.",
 schnell:"Wer dran ist, nennt fünf Begriffe zum Thema, und du zählst mit. Bei fünf gibt es einen Punkt. Die Uhr mit 30 Sekunden kannst du einschalten, wenn es flotter gehen soll.",
 quiz:"Lies die Frage und die drei Antworten vor. Alle raten laut mit. Wer ein Handy hat, tippt die Antwort dort. Nach dem Auflösen vergibst du die Punkte. Es gibt eine leichte und eine knifflige Stufe.",
@@ -667,7 +744,7 @@ const und=N=>N.length>1?N.slice(0,-1).join(', ')+' und '+N.at(-1):N[0];
 const person=(d=0)=>{const f=folk();return f.length?f[(S.p+d)%f.length]:''};
 const fullText=()=>document.fullscreenElement?'Vollbild beenden':'Vollbild';
 // Der Vorrat wird aus den Listen gezählt, damit die Zahlen immer stimmen.
-const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI}[g]).length} ${{klick:'Fotos',schnell:'Themen',wort:'Begriffe',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
+const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
 const info=g=>`${viele(g)}${DECK[g+'2']?` leicht, ${DECK[g+'2'].length} knifflig`:''}<br>${SOLO[g]?'Pro Runde jeder einmal, ':DECK[g]?`Pro Runde ${ROUND[g]} Karten, `:''}${MIN[g]?`${SOLO[g]||DECK[g]?'':'Pro Runde '}etwa ${MIN[g]} Minuten`:''}`;
 const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':joined.length?`Verbunden: ${joined.join(', ')}`:'Noch kein anderes Handy verbunden.';
 const link=()=>`<p class="link${online?'':' off'}" role="status">${esc(line())}</p>`;
@@ -690,12 +767,21 @@ const pic=(n,h,o)=>{const c=KLICK[n];return`<div class="pic"><img src="bild/${c[
 const uncover=(n,h)=>document.querySelectorAll('.pic i').forEach((e,k)=>e.classList.toggle('on',frei(n,h,k)));
 const preload=n=>{if(KLICK[n])new Image().src='bild/'+KLICK[n][0]};
 const quelle=c=>`<p class="src">${c[3]}</p>`;
+// Lieder raten: Die App spielt selbst, und zwar nur auf dem Master. Stufe 1 und 2 sind kurze Ausschnitte.
+let ton=null;
+const still=()=>{ton?.g.disconnect();clearTimeout(ton?.t);ton=null};
+const ausschnitt=(q,h)=>{let t=0,k=0;while(k<q.length&&(h>2||t<[2600,6000][h-1]||k<h*10-2)){t+=q[k+1];k+=2}return q.slice(0,k)};
+const spiele=(q,fertig)=>{still();const X=AC;if(!X)return;
+const g=X.createGain(),w=X.createPeriodicWave(new Float32Array(6),new Float32Array([0,1,.6,.35,.2,.1]));g.gain.value=.55;g.connect(X.destination);let t=X.currentTime+.12;
+for(let k=0;k<q.length;k+=2){const d=q[k+1]/1000;if(q[k]){const o=X.createOscillator(),v=X.createGain();o.setPeriodicWave(w);o.frequency.value=440*2**((q[k]-69)/12);o.connect(v).connect(g);v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(1,t+.012);v.gain.exponentialRampToValueAtTime(.35,t+Math.max(.03,d*.8));v.gain.linearRampToValueAtTime(0,t+d*.97);o.start(t);o.stop(t+d)}t+=d}
+ton={g,t:setTimeout(()=>{still();fertig()},(t-X.currentTime)*1000+100)}};
 const turn=()=>SOLO[S.view]?person(S.r):person();
 const tippe=c=>`Tipp: Das Wort beginnt mit ${c[1][0]}.`;
 const soloEnd=()=>counts()?`<div class="row"><button class="go" data-do="solo" data-v="1">Richtig, Punkt für ${esc(turn())}</button><button class="line" data-do="solo">Weiter ohne Punkt</button></div>`:'<button class="go" data-do="solo">Weiter</button>';
 const solo=()=>{const g=S.view,D=SOLO[g],n=S.i[g]||0,c=D[n],t=GAMES.find(x=>x[0]===g)[1],w=turn(),kopf=`<p>${t}, ${w?esc(w)+' ist dran':'reihum'}</p>`,b=x=>`<div class="wrap">${top()}<div class="card">${x}</div></div>`;
 if(!c)return b(`<h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button>`);
 if(g==='klick'){preload(n+1);return b(kopf+`<h1 tabindex="-1">${S.open?c[1]:'Was ist auf dem Bild?'}</h1>${pic(n,S.h,S.open)}`+(S.open?`${c[2]?`<p class="sol">${c[2]}</p>`:''}${soloEnd()}${quelle(c)}`:`<div class="row">${S.h<FELDER?'<button class="go" data-do="tile">Nächstes Feld</button>':''}<button class="line" data-do="open">Auflösen</button></div>`))}
+if(g==='toene')return b(kopf+`<h1 tabindex="-1">${S.open?c[0]:'Welches Lied ist das?'}</h1>`+(S.open?`${c[1]?`<p class="sol">${c[1]}</p>`:''}<button class="line" data-do="ton" data-v="3">Ganze Melodie spielen</button>${soloEnd()}`:`<div class="row"><button class="go" data-do="ton">Ausschnitt spielen</button>${S.h<3?'<button class="line" data-do="mehr">Längerer Ausschnitt</button>':''}<button class="line" data-do="open">Auflösen</button></div>`)+'<p id="laut" role="status">Der Ton kommt nur aus diesem Handy. Bitte laut stellen.</p>');
 if(g==='worte')return b(kopf+`<h1 tabindex="-1">${c[0]}</h1>${c[3]?`<p class="word">${c[3]}</p>`:''}`+(S.open?`<p class="sol"><strong>${c[1]}</strong>${c[2]}</p>${soloEnd()}`:`${S.h>1?`<p class="sol">${tippe(c)}</p>`:''}<div class="row"><button class="go" data-do="open">Auflösen</button>${S.h>1?'':'<button class="line" data-do="hint">Tipp geben</button>'}</div>`));
 // Bei „Schnell genannt“ zählt S.h die Treffer, beginnend bei 1.
 const z=S.h-1,uhr=`<button class="line" data-do="uhr" aria-pressed="${S.uhr}">Uhr: ${S.uhr?'an, 30 Sekunden':'aus'}</button>`;
@@ -703,7 +789,7 @@ if(S.uhr&&!T&&!S.open)return b(kopf+`<h1 tabindex="-1">Bereit?</h1><p class="sol
 if(S.open)return b(kopf+`<h1 tabindex="-1">Geschafft, alle fünf!</h1><p class="sol">${c}</p>${soloEnd()}`);
 if(T?.done)return b(kopf+`<h1 tabindex="-1">Zeit ist um!</h1><p class="sol">${c}: ${z} von ${ZIEL}</p>${soloEnd()}`);
 return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="sec"></p>':''}<p class="time">${z} von ${ZIEL}</p><div class="row"><button class="go" data-do="treffer">Gilt, mitzählen</button>${z?'<button class="line" data-do="weg">Eins zurück</button>':''}<button class="line" data-do="solo">Aufgeben, weiter</button></div>${T||z?'':`<div class="row"><button class="line" data-do="skipc">Anderes Thema</button>${uhr}</div>`}`)};
-const V={klick:solo,worte:solo,schnell:solo,
+const V={klick:solo,toene:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht, ${viele(S.want)}</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig, ${viele(S.want+'2')}</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
 <div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${g==='uhr'?'':`<small>${info(g)}</small>`}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
@@ -736,8 +822,8 @@ uhr:()=>{const p=party();return`<div class="wrap">${top()}<div id="mid">${p.now?
 };
 const paint=()=>{const v=S.view;document.documentElement.className='g'+S.size;app.innerHTML=MASTER?(DECK[v]?V.card:MEDIA[v]?V.media:V[v])():guest();save();if(MASTER)push();tick()};
 const show=()=>{paint();scrollTo(0,0);app.querySelector('h1')?.focus({preventScroll:true})};
-const go=v=>{stop=0;bits=[];S.view=v;S.open=false;S.h=1;S.guess=[];S.picks=null;S.now=null;T=null;ask=false;tip='';show()};
-const step=()=>{S.i[S.view]=(S.i[S.view]||0)+1;S.open=false;S.h=1;S.guess=[];S.picks=null},pass=()=>{S.min+=MIN[S.view]||0;go('pass')};
+const go=v=>{still();stop=0;bits=[];S.view=v;S.open=false;S.h=1;S.guess=[];S.picks=null;S.now=null;T=null;ask=false;tip='';show()};
+const step=()=>{still();S.i[S.view]=(S.i[S.view]||0)+1;S.open=false;S.h=1;S.guess=[];S.picks=null},pass=()=>{S.min+=MIN[S.view]||0;go('pass')};
 const next=()=>{step();++S.r>=ROUND[S.view]?pass():show()};
 const blob=()=>{const n=9,P=Array.from({length:n},(_,k)=>{const w=k*2*Math.PI/n,r=50+Math.random()*75;return[200+Math.cos(w)*r*1.35,140+Math.sin(w)*r*.95]}),m=(p,q)=>`${((p[0]+q[0])/2).toFixed(1)} ${((p[1]+q[1])/2).toFixed(1)}`;return'M'+m(P[n-1],P[0])+P.map((p,k)=>`Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${m(p,P[(k+1)%n])}`).join('')+'Z'};
 
@@ -769,6 +855,7 @@ return box(`<p>${t}, Karte ${G.n+1} von ${DECK[v].length}</p>${h(c[0])}${b}`)}
 if(SOLO[v]){const c=SOLO[v][G.n],o=G.open,z=G.h-1,me=G.cur&&G.cur===S.me;if(!c)return box(h(`${t}: alles gespielt!`));
 const k=`<p>${t}, ${me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p>`,sag=me?'Sag dem Spielmacher deine Lösung.':'Bitte nicht vorsagen!';
 if(v==='klick'){preload(G.n+1);return box(k+h(o?c[1]:'Was ist auf dem Bild?')+pic(G.n,G.h,o)+(o?`<p class="sol">${c[2]}</p>${quelle(c)}`:`<p class="sol">${sag}</p>`))}
+if(v==='toene')return box(k+h(o?c[0]:'Welches Lied ist das?')+`<p class="sol">${o?c[1]:'Der Ton kommt aus dem Master-Handy. '+sag}</p>`);
 if(v==='worte')return box(k+h(c[0])+(c[3]?`<p class="word">${c[3]}</p>`:'')+`<p class="sol">${o?`<strong>${c[1]}</strong>${c[2]}`:G.h>1?tippe(c):sag}</p>`);
 if(G.uhr&&!G.t&&!o)return box(k+h('Gleich kommt ein Thema')+'<p class="sol">Fünf Begriffe in 30 Sekunden.</p>');
 return box(k+h(o?'Geschafft, alle fünf!':G.t?.done?'Zeit ist um!':`Nenne fünf: ${c}`)+(o||G.t?.done?`<p class="sol">${c}</p>`:G.t?'<p class="time" id="sec"></p>':'')+`<p class="time">${z} von ${ZIEL}</p>`)}
@@ -811,6 +898,8 @@ again(){S.i[S.view]=0;show()},
 pick(v){const n=folk()[v],P=picks();S.picks=P.includes(n)?P.filter(x=>x!==n):[...P,n];paint();$(`[data-do=pick][data-v="${v}"]`).focus()},
 give(){const P=picks();if(P.length)score(P);next()},
 tile(){S.h++;uncover(S.i.klick||0,S.h);save();push();if(S.h>=FELDER)paint()},
+ton(v){const c=TOENE[S.i.toene||0];$('#laut').textContent='Die Melodie läuft.';spiele(ausschnitt(c[2],+v||S.h),()=>{const l=$('#laut');if(l)l.textContent='Noch einmal? Einfach wieder antippen.'})},
+mehr(){S.h++;paint();DO.ton()},
 solo(v){if(v&&counts())score([turn()]);T=null;step();++S.r>=(folk().length||ZIEL)?pass():show()},
 treffer(){if(++S.h>ZIEL)S.open=true;S.open?(T=null,show()):(paint(),$('[data-do=treffer]').focus({preventScroll:true}))},
 weg(){S.h--;paint();$('[data-do=treffer]').focus({preventScroll:true})},
@@ -820,7 +909,7 @@ best(){if(S.on){const f=folk(),w=near(f.map((_,k)=>S.guess[k]),ZAHL[S.i.zahl||0]
 full(){const no=()=>{const b=$('#full');if(b)b.outerHTML='<p>Vollbild ist auf diesem Gerät gesperrt.</p>'};try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(no)}catch{no()}},
 undo(){S.last.forEach(n=>{S.ind[K(n)]=Math.max(0,own(n)-1)});S.last=[];paint();$('[data-do=on]').focus()},
 on(){S.on=!S.on;paint();$('[data-do=on]').focus()},
-open(){if(S.view==='zahl')folk().forEach((n,k)=>{const a=given(n);if(a!=null&&!isNaN(num(a)))S.guess[k]=a});if(S.view==='zahl'&&S.guess.some(g=>g?.trim()&&isNaN(num(g)))){$('#hint').textContent='Bitte nur Zahlen eintragen.';return}if(S.view==='sieger'&&best().w.length)fire(9);S.open=true;show()},
+open(){if(S.view==='zahl')folk().forEach((n,k)=>{const a=given(n);if(a!=null&&!isNaN(num(a)))S.guess[k]=a});if(S.view==='zahl'&&S.guess.some(g=>g?.trim()&&isNaN(num(g)))){$('#hint').textContent='Bitte nur Zahlen eintragen.';return}if(S.view==='sieger'&&best().w.length)fire(9);still();S.open=true;show()},
 qr(){qrOpen=!qrOpen;paint();$('[data-do=qr]').focus({preventScroll:true})},
 hint(){S.h++;paint();app.querySelector('.hints li:last-child')?.scrollIntoView({block:'nearest'})},
 tip(v){tip=tip===v?'':v;paint();$(`[data-do=tip][data-v=${v}]`).focus({preventScroll:true})},
