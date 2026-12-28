@@ -73,6 +73,7 @@ details{margin:24px 0 0}.card button.line:disabled{opacity:.4;text-decoration:li
 .leiter{display:flex;flex-wrap:wrap;gap:6px;font-size:.85rem;font-weight:700}.leiter span{border:2px solid #d9b9ae;border-radius:999px;padding:.15rem .6rem}.leiter .sicher{border-color:#8a1f45}.leiter .hab{background:#cdeccb}.leiter .jetzt{background:#8a1f45;border-color:#8a1f45;color:#fff}
 .mio{grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}.mio>*{border:3px solid #8a1f45;border-radius:14px;padding:.6rem 1rem;font-size:1.2rem;overflow-wrap:anywhere}.mio [aria-current]{background:var(--a);font-weight:700}.mio button:disabled:not(.ok):not(.nein),.mio .weg{opacity:.4}.mio .ok{background:#8a1f45;color:#fff;font-weight:700}.mio .nein{background:#f3d2c9;text-decoration:line-through}
 .bal{display:block;font-size:1rem;font-weight:700;margin-top:4px;background:linear-gradient(#ffd98a,#ffd98a) 0/var(--p) 100% no-repeat;border-radius:6px;padding:0 6px;color:#34071d}
+.zitat{margin:12px 0;font-size:clamp(1.25rem,5.5vw,2.2rem);line-height:1.25;font-weight:700;overflow-wrap:anywhere;hyphens:auto}
 .verb{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}.verb li{background:#f3d2c9;border-radius:10px;padding:.3rem .8rem;font-weight:700;font-size:1.2rem}
 .brett{min-height:100vh;min-height:100dvh;background:var(--card);color:var(--dark);display:grid;grid-template-rows:1fr auto;gap:16px;padding:16px;text-align:center}.brett h1{align-self:center;font-family:inherit;font-weight:700;line-height:1.05;font-size:min(calc((100vw - 48px)/var(--n)*1.45),calc(62vh/var(--z)));overflow-wrap:normal}.brett button{min-height:64px}.brett button.line{color:var(--dark);border-color:#8a1f45}
 .hang{display:grid;grid-template-columns:minmax(90px,200px) 1fr;gap:16px;align-items:center}.hang>div{display:grid;gap:12px;min-width:0}.galgen{width:100%;height:auto;fill:none;stroke:#8a1f45;stroke-width:6;stroke-linecap:round}
@@ -782,6 +783,77 @@ const VERB=[
 ["Altersweisheit",["klug","Erfahrung","Jahre","jung","wissen"]],
 ["Ampelmännchen",["rot","grün","Straße","Fußgänger","DDR"]]
 ];
+// Filmzitate: Satz, Film, Notiz, Tipp. Aufgebaut wie WORTE, damit beide dieselbe Ansicht nutzen.
+const zitate=a=>a.map(([q,f,n,t])=>['Aus welchem Film ist dieser Satz?',f,n,q,t]);
+const FILM=zitate([
+["„Ich seh dir in die Augen, Kleines.“","Casablanca","Rick sagt es zu Ilsa.","1942, mit Humphrey Bogart"],
+["„Ich bin der König der Welt!“","Titanic","Jack ruft es vorn am Bug.","1997, mit Leonardo DiCaprio"],
+["„Das Leben ist wie eine Schachtel Pralinen, man weiß nie, was man kriegt.“","Forrest Gump","Das hat er von seiner Mama.","1994, mit Tom Hanks"],
+["„Ich mache ihm ein Angebot, das er nicht ablehnen kann.“","Der Pate","Don Corleone verspricht es seinem Patensohn.","1972, mit Marlon Brando"],
+["„Mein Baby gehört zu mir!“","Dirty Dancing","Gleich danach beginnt der große Schlusstanz.","1987, mit Patrick Swayze"],
+["„Nach Hause telefonieren!“","E.T. – Der Außerirdische","Dafür streckt er den Finger aus.","1982, Regie Steven Spielberg"],
+["„Möge die Macht mit dir sein!“","Krieg der Sterne","Jeder Star-Wars-Film gilt.","1977, mit Harrison Ford"],
+["„Hasta la vista, Baby!“","Terminator 2","Den Spruch hat er vom jungen John gelernt. „Terminator“ gilt auch.","1991, mit Arnold Schwarzenegger"],
+["„Houston, wir haben ein Problem.“","Apollo 13","Die echten Astronauten sagten 1970: „Wir hatten ein Problem.“","1995, mit Tom Hanks"],
+["„Sie werden ein größeres Boot brauchen!“","Der weiße Hai","Da hat der Polizeichef das Tier gerade zum ersten Mal gesehen.","1975, mit Roy Scheider"],
+["„Wir sind im Auftrag des Herrn unterwegs!“","Blues Brothers","Jake und Elwood wollen ein Waisenhaus retten.","1980, mit John Belushi und Dan Aykroyd"],
+["„Ich bin mit der Gesamtsituation unzufrieden!“","Der Schuh des Manitu","Ein Satz, der auch in jedes Büro passt.","2001, mit Michael „Bully“ Herbig"],
+["„Mein Name ist Lohse, ich kaufe hier ein!“","Pappa ante portas","Heinrich Lohse ist frisch im Ruhestand.","1991, von und mit Loriot"],
+["„Nein! Doch! Oh!“","Hasch mich, ich bin der Mörder","In „Oscar“ gab es das vorher schon einmal, das gilt auch.","1971, mit Louis de Funès"],
+["„Da waren sie wieder, meine drei Probleme.“","Otto – Der Film","Ein Ostfriese kommt in die Großstadt.","1985, mit einem Komiker aus Emden"],
+["„Also heute ist der Murmeltiertag, schon wieder!“","Und täglich grüßt das Murmeltier","Für Phil beginnt immer wieder derselbe Tag.","1993, mit Bill Murray"],
+["„Morgen ist auch noch ein Tag!“","Vom Winde verweht","Scarlett O’Hara gibt nicht auf.","1939, mit Vivien Leigh und Clark Gable"],
+["„Straßen? Wo wir hinfahren, brauchen wir keine Straßen!“","Zurück in die Zukunft","Doc Brown sagt es, dann hebt das Auto ab.","1985, mit Michael J. Fox"],
+["„Yippie-ya-yeah, Schweinebacke!“","Stirb langsam","John McClane kämpft an Heiligabend im Hochhaus.","1988, mit Bruce Willis"],
+["„Jeder nor einen wenzigen Schlock.“","Die Feuerzangenbowle","Professor Crey lässt Heidelbeerwein probieren.","1944, mit Heinz Rühmann"],
+["„Das ist mein Haus und ich werde es verteidigen!“","Kevin – Allein zu Haus","Danach haben die Einbrecher nichts mehr zu lachen.","1990, mit Macaulay Culkin"],
+["„Ich bin Brian! Und meine Frau ist auch Brian!“","Das Leben des Brian","Alle wollen Brian sein, denn Brian wird begnadigt.","1979, von Monty Python"],
+["„Mein Schatz!“","Der Herr der Ringe","Gollum meint den Ring.","2002, mit Elijah Wood"],
+["„Ich will genau das, was sie hatte.“","Harry und Sally","Eine Dame am Nebentisch bestellt nach Sallys lautem Auftritt.","1989, mit Meg Ryan"],
+["„Chantal, heul leise!“","Fack ju Göhte","Lehrer Zeki Müller hat wenig Geduld.","2013, mit Elyas M’Barek"],
+["„Liebe bedeutet, niemals um Verzeihung bitten zu müssen.“","Love Story","Jenny sagt es zuerst, Oliver wiederholt es am Ende.","1970, mit Ali MacGraw und Ryan O’Neal"],
+["„Oh Captain, mein Captain.“","Der Club der toten Dichter","Zum Abschied steigen die Schüler auf ihre Tische.","1989, mit Robin Williams"]
+]),FILM2=zitate([
+["„In Sizilien sind Frauen gefährlicher als Schießeisen.“","Der Pate","Das hört Michael, als er sich in Apollonia verliebt.","1972, mit Al Pacino"],
+["„Ich liebe dich!“ „Ich weiß.“","Das Imperium schlägt zurück","Leia und Han Solo. „Star Wars“ oder „Krieg der Sterne“ gilt auch.","1980, mit Harrison Ford"],
+["„Ich sehe tote Menschen.“","The Sixth Sense","Das sagt der kleine Cole.","1999, mit Bruce Willis"],
+["„Du redest mit mir? Ich bin der Einzige, der hier ist.“","Taxi Driver","Travis übt das vor dem Spiegel.","1976, mit Robert De Niro"],
+["„Ich liebe den Geruch von Napalm am Morgen.“","Apocalypse Now","Oberst Kilgore am Strand in Vietnam.","1979, mit Marlon Brando"],
+["„Das Leben findet einen Weg.“","Jurassic Park","Ian Malcolm warnt vor den Dinosauriern.","1993, Regie Steven Spielberg"],
+["„Mein Name ist Mister Wolf, ich löse Probleme.“","Pulp Fiction","Er wird gerufen, wenn etwas sauber gemacht werden muss.","1994, mit John Travolta"],
+["„Aber niemals nehmen sie unsere Freiheit!“","Braveheart","William Wallace vor der Schlacht.","1995, mit Mel Gibson"],
+["„Falls wir uns nicht mehr sehen, guten Tag, guten Abend und gute Nacht!“","Die Truman Show","Sein ganzes Leben lief im Fernsehen.","1998, mit Jim Carrey"],
+["„Warum denn so ernst?“","The Dark Knight","Der Joker fragt das. „Batman“ gilt auch.","2008, mit Heath Ledger"],
+["„Bis zur Unendlichkeit und noch viel weiter!“","Toy Story","Der Wahlspruch von Buzz Lightyear.","1995, ein Trickfilm über Spielzeug"],
+["„Toto, ich habe das Gefühl, wir sind nicht mehr in Kansas.“","Der Zauberer von Oz","Dorothy spricht mit ihrem Hund.","1939, mit Judy Garland"],
+["„Ihretwegen möchte ich ein besserer Mensch sein.“","Besser geht’s nicht","Ein Griesgram macht ein Kompliment.","1997, mit Jack Nicholson"],
+["„Du vervollständigst mich.“","Jerry Maguire – Spiel des Lebens","Ein Sportagent holt seine Frau zurück.","1996, mit Tom Cruise"],
+["„Ich hab Sie unheimlich gern, so wie Sie sind.“","Bridget Jones – Schokolade zum Frühstück","Mark Darcy sagt es zu Bridget.","2001, mit Renée Zellweger"],
+["„Ich bin nur noch eine Darmgrippe von meinem Traumgewicht entfernt.“","Der Teufel trägt Prada","Emily arbeitet bei einer Modezeitschrift.","2006, mit Meryl Streep"],
+["„Ihr habt zwei zu viel.“","Spiel mir das Lied vom Tod","Es geht um Pferde. Der Mann mit der Mundharmonika sagt es am Bahnhof.","1968, mit Charles Bronson und Henry Fonda"],
+["„Nenne mich nicht dämlich!“","Ein Fisch namens Wanda","Otto hört das gar nicht gern.","1988, mit John Cleese und Jamie Lee Curtis"],
+["„Wir haben eine Hexe gefunden. Dürfen wir sie ein bisschen anzünden?“","Die Ritter der Kokosnuss","Danach wird die Dame gewogen.","1975, von Monty Python"],
+["„Ich möchte allein sein.“","Menschen im Hotel","Der berühmteste Satz der Garbo.","1932, mit Greta Garbo"],
+["„Alles klar, Mr. DeMille, ich bin bereit für die Kamera.“","Boulevard der Dämmerung","Ein vergessener Stummfilmstar tritt noch einmal auf.","1950, mit Gloria Swanson"],
+["„Hier ist Johnny!“","Shining","Vorher hat er mit der Axt ein Loch in die Tür geschlagen.","1980, mit Jack Nicholson"],
+["„Hand geb ich nicht, kann leicht festkleben!“","Das Krokodil und sein Nilpferd","„Bud Spencer und Terence Hill“ reicht auch.","1979, zwei Freunde in Afrika"],
+["„Ist das Asthma oder Leidenschaft?“","Vier Fäuste für ein Halleluja","„Bud Spencer und Terence Hill“ reicht auch.","1971, zwei Brüder im Wilden Westen"],
+["„Ohne Heu kann das beste Pferd nicht furzen.“","Zwei Himmelhunde auf dem Weg zur Hölle","„Bud Spencer und Terence Hill“ reicht auch.","1972, zwei Piloten in Südamerika"],
+["„Ich glaub, mein Tintenfisch kleckert!“","Banana Joe","Bud Spencer braucht hier plötzlich eine Lizenz.","1982, mit Bud Spencer allein"],
+["„Auf Bananen kann ich nicht navigieren.“","Das Boot","Vor der Abfahrt liegt überall Proviant.","1981, mit Jürgen Prochnow"],
+["„Mein Sohn ist 16. Er sitzt und spricht.“","Pappa ante portas","Gemeint ist Dieter Lohse.","1991, mit Evelyn Hamann"],
+["„Da haben Sie 28 Grautöne in jeder Qualität.“","Ödipussi","Paul Winkelmann verkauft Möbelstoffe.","1988, mit Evelyn Hamann"],
+["„Das ist mein Tanzbereich und das ist deiner.“","Dirty Dancing","Johnny bringt Baby das Tanzen bei.","1987, mit Jennifer Grey"],
+["„Sie liebten mich wie ihren eigenen Sohn.“","Otto – Der Film","Die Rede ist von seinen Eltern.","1985, ein Komiker spielt sich selbst"],
+["„Herr Kollege, Sie haben meine Oberprima vergiftet.“","Die Feuerzangenbowle","Schuld ist der Heidelbeerwein.","1944, mit einem Schüler mit drei f"],
+["„Für mich bist du vollkommen.“","Tatsächlich … Liebe","Er steht mit beschrifteten Schildern vor der Haustür.","2003, mit Hugh Grant"],
+["„Möchten Sie Blutwurst? Ich habe immer etwas Blutwurst im Handschuhfach!“","Und täglich grüßt das Murmeltier","Der Ort heißt Punxsutawney.","1993, mit Bill Murray"],
+["„Ich glaube, ich sehe eine Morgana Fata.“","Der Schuh des Manitu","Gemeint ist eine Luftspiegelung.","2001, eine Parodie auf Winnetou"],
+["„Sie sind ohne Zweifel der schlechteste Pirat, von dem ich je gehört habe.“","Fluch der Karibik","Seine Antwort: Immerhin haben Sie von mir gehört.","2003, mit Johnny Depp"],
+["„Es kommt nicht darauf an, wie lange man wartet, sondern auf wen.“","Manche mögen’s heiß","Zwei Musiker fliehen in Frauenkleidern.","1959, mit Marilyn Monroe"],
+["„Wenn du springst, dann springe ich auch.“","Titanic","Jack und Rose, noch vor dem Eisberg.","1997, mit Kate Winslet"],
+["„Dumm ist der, der Dummes tut.“","Forrest Gump","Noch ein Satz von seiner Mama.","1994, mit Tom Hanks"]
+]);
 const GEHEIM=/^(schar|brett|verb)2?$/;
 // Hangman: Wort und Tipp. In der leichten Stufe steht der Tipp von Anfang an da.
 const HANG=[
@@ -1013,7 +1085,7 @@ const TOENE=[
 ["O Tannenbaum","",[62,326,67,489,67,163,67,652,69,652,71,489,71,163,71,978,71,326,69,326,71,326,72,652,66,652,69,652,67,652,0,326,74,326,74,326,71,326,76,978,74,326,74,326,72,326,72,978,72,326,72,326,69,326,74,978,72,326,72,326,71,326,71,652]]
 ];
 // Hier rät nur, wer an der Reihe ist. In einer Runde kommt jeder einmal dran.
-const SOLO={verb:VERB,verb2:VERB2,schar:SCHAR,schar2:SCHAR2,brett:BRETT,brett2:BRETT2,hang:HANG,hang2:HANG2,klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=9,ZIEL=5;
+const SOLO={film:FILM,film2:FILM2,verb:VERB,verb2:VERB2,schar:SCHAR,schar2:SCHAR2,brett:BRETT,brett2:BRETT2,hang:HANG,hang2:HANG2,klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=9,ZIEL=5;
 // Laufzeiten in Minuten, 0 = unbekannt
 const MEDIA={video:[
 ["Dinner for One", "Das Original vom NDR. ARD Mediathek", 18, "https://www.ardmediathek.de/video/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80NDM3XzIwMjAtMTItMzEtMTUtNTA"],
@@ -1036,10 +1108,11 @@ const MEDIA={video:[
 ["Die kleine Kneipe", "Peter Alexander. YouTube", 4, "https://www.youtube.com/watch?v=6lLpJJpGwfg"],
 ["Happy New Year", "ABBA. YouTube", 0, "https://www.youtube.com/watch?v=3Uo0JAUWijM"],
 ["An der schönen blauen Donau", "Der Walzer für kurz nach Mitternacht. YouTube", 0, "https://www.youtube.com/watch?v=NM4sWb6-5fY"]]};
-const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:8,hang:10,hang2:10,mio:10,schar:10,schar2:10,verb:10,verb2:10,brett:12,brett2:12,toene:10,worte:8,schnell:8};
-const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und gesuchte Personen mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["mio","Die Silvester-Million","Acht Fragen, vier Antworten, drei Joker"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["hang","Hangman","Wort raten, Buchstabe für Buchstabe"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["verb","Verbotene Wörter","Erklären, aber fünf Wörter sind tabu"],["schar","Scharade","Begriffe ohne Worte darstellen"],["brett","Wer bin ich?","Alle sehen den Namen, nur du nicht"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"],["hang2","Hangman, knifflig"],["schar2","Scharade, knifflig"],["verb2","Verbotene Wörter, knifflig"],["brett2","Wer bin ich?, knifflig"]];
+const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:8,hang:10,hang2:10,mio:10,schar:10,schar2:10,film:8,film2:8,verb:10,verb2:10,brett:12,brett2:12,toene:10,worte:8,schnell:8};
+const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und gesuchte Personen mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["mio","Die Silvester-Million","Acht Fragen, vier Antworten, drei Joker"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["hang","Hangman","Wort raten, Buchstabe für Buchstabe"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["film","Filmzitate","Ein Satz, ein Film: Woher stammt er?"],["verb","Verbotene Wörter","Erklären, aber fünf Wörter sind tabu"],["schar","Scharade","Begriffe ohne Worte darstellen"],["brett","Wer bin ich?","Alle sehen den Namen, nur du nicht"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"],["hang2","Hangman, knifflig"],["schar2","Scharade, knifflig"],["verb2","Verbotene Wörter, knifflig"],["film2","Filmzitate, knifflig"],["brett2","Wer bin ich?, knifflig"]];
 
 const HELP={
+film:"Lies den Satz vor, gern mit verstellter Stimme. Wer dran ist, nennt den Film. Als Tipp gibt es das Jahr und einen Namen dazu. Ausländische Filme stehen in der deutschen Fassung da. Leicht oder knifflig, ohne Uhr.",
 verb:"Wer dran ist, erklärt einen Begriff, darf ihn aber nicht nennen und auch keines der fünf verbotenen Wörter darunter. Die Karte steht nur auf dem Master-Handy. Eine Person daneben schaut mit drauf und passt auf. Einen Punkt bekommen beide, wer erklärt und wer es errät. Rutscht ein verbotenes Wort heraus, gibt es keinen. Leicht oder knifflig, Uhr nur auf Wunsch.",
 mio:"Eine Person beantwortet acht Fragen, die immer schwerer werden, ohne Uhr. Du tippst an, was sie sagt. Drei Joker helfen: 50:50, Publikum mit Abstimmung auf den anderen Handys und Hilfe aus der Runde. Aufhören geht jederzeit. Nach vier richtigen Antworten sind 5.000 Taler und ein Punkt sicher.",
 schar:"Wer dran ist, stellt einen Begriff ohne Worte dar, das geht auch im Sitzen. Der Begriff steht verdeckt nur auf dem Master-Handy. Einen Punkt bekommen beide, wer darstellt und wer es errät. Es gibt eine leichte und eine knifflige Stufe, eine Uhr nur auf Wunsch.",
@@ -1064,6 +1137,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.12.0','28.12.2026','Neues Spiel: Filmzitate'],
 ['1.11.0','28.12.2026','Neues Spiel: Verbotene Wörter'],
 ['1.10.0','28.12.2026','Neue Spiele: Die Silvester-Million, Scharade, Wer bin ich? Dazu „Abend beenden“ am Master, Dalli Klick mit neun statt 25 Feldern'],
 ['1.9.0','28.12.2026','Neues Spiel: Hangman. Jede Runde mischt alle Karten neu'],
@@ -1117,7 +1191,7 @@ const person=(d=0)=>{const f=folk();return f.length?f[(S.p+d)%f.length]:''};
 const fullText=()=>document.fullscreenElement?'Vollbild beenden':'Vollbild';
 // Der Vorrat wird aus den Listen gezählt, damit die Zahlen immer stimmen.
 const zwei=g=>DECK[g+'2']||SOLO[g+'2'];
-const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI,mio:MIO.flat()}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',mio:'Fragen',verb:'Karten',schar:'Begriffe',schar2:'Begriffe',brett:'Namen',brett2:'Namen',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
+const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI,mio:MIO.flat()}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',mio:'Fragen',film:'Zitate',film2:'Zitate',verb:'Karten',schar:'Begriffe',schar2:'Begriffe',brett:'Namen',brett2:'Namen',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
 const info=g=>`${viele(g)}${zwei(g)?` leicht, ${zwei(g).length} knifflig`:''}<br>${SOLO[g]?'Pro Runde jeder einmal, ':DECK[g]?`Pro Runde ${ROUND[g]} Karten, `:''}${MIN[g]?`${SOLO[g]||DECK[g]?'':'Pro Runde '}etwa ${MIN[g]} Minuten`:''}`;
 const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':joined.length?`Verbunden: ${joined.join(', ')}`:'Noch kein anderes Handy verbunden.';
 const link=()=>`<p class="link${online?'':' off'}" role="status">${esc(line())}</p>`;
@@ -1175,7 +1249,7 @@ const mioFrage=s=>{const g='m'+s;S.mio={...S.mio,s,n:nr(g),w:null,weg:[],frage:f
 const zeige=id=>{paint();(document.getElementById(id)||app.querySelector('h1'))?.focus({preventScroll:true})};
 const verboten=c=>`<div><p><strong>Verboten:</strong></p><ul class="verb">${c[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
 const lang=w=>Math.max(...w.split(/[ -]/).map(x=>x.length));
-const tippe=c=>`Tipp: Das Wort beginnt mit ${c[1][0]}.`;
+const tippe=c=>c[4]?`Tipp: ${c[4]}.`:`Tipp: Das Wort beginnt mit ${c[1][0]}.`;
 const soloEnd=()=>counts()?`<div class="row"><button class="go" data-do="solo" data-v="1">Richtig, Punkt für ${esc(turn())}</button><button class="line" data-do="solo">Weiter ohne Punkt</button></div>`:'<button class="go" data-do="solo">Weiter</button>';
 const solo=()=>{const g=S.view,D=SOLO[g],n=nr(g),c=D[n],t=GAMES.find(x=>x[0]===g)[1],w=turn(),kopf=`<p>${t}, ${w?esc(w)+' ist dran':'reihum'}</p>`,b=x=>`<div class="wrap">${top()}<div class="card">${x}</div></div>`;
 if(!c)return b(`<h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button>`);
@@ -1194,7 +1268,7 @@ return`<div class="brett"><h1 tabindex="-1" style="--n:${lang(c)};--z:${c.split(
 if(g==='hang'||g==='hang2'){const B=S.buch||'';return b(kopf+`<h1 tabindex="-1">${hangTitel(c,B,S.open)}</h1>`+hangman(c,B,S.open,S.h,g==='hang')+(S.open?falsch(c,B).length>=ENDE?'<button class="go" data-do="solo">Weiter</button>':soloEnd()
 :`<div class="abc" tabindex="-1" role="group" aria-label="Buchstaben">${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß'].map(x=>`<button data-do="bu" data-v="${x}" ${B.includes(x)?`disabled class="${gross(c[0]).includes(x)?'ja':'nein'}"`:''}>${x}</button>`).join('')}</div><div class="row">${g==='hang2'&&S.h<2?'<button class="line" data-do="hint">Tipp geben</button>':''}<button class="line" data-do="open">Wort genannt oder aufgeben: auflösen</button></div>`))}
 if(g==='toene')return b(kopf+`<h1 tabindex="-1">${S.open?c[0]:'Welches Lied ist das?'}</h1>`+(S.open?`${c[1]?`<p class="sol">${c[1]}</p>`:''}<button class="line" data-do="ton" data-v="3">Ganze Melodie spielen</button>${soloEnd()}`:`<div class="row"><button class="go" data-do="ton">Ausschnitt spielen</button>${S.h<3?'<button class="line" data-do="mehr">Längerer Ausschnitt</button>':''}<button class="line" data-do="open">Auflösen</button></div>`)+'<p id="laut" role="status">Der Ton kommt nur aus diesem Handy. Bitte laut stellen.</p>');
-if(g==='worte')return b(kopf+`<h1 tabindex="-1">${c[0]}</h1>${c[3]?`<p class="word">${c[3]}</p>`:''}`+(S.open?`<p class="sol"><strong>${c[1]}</strong>${c[2]}</p>${soloEnd()}`:`${S.h>1?`<p class="sol">${tippe(c)}</p>`:''}<div class="row"><button class="go" data-do="open">Auflösen</button>${S.h>1?'':'<button class="line" data-do="hint">Tipp geben</button>'}</div>`));
+if(g==='worte'||g==='film'||g==='film2')return b(kopf+`<h1 tabindex="-1">${c[0]}</h1>${c[3]?`<p class="${c[4]?'zitat':'word'}">${c[3]}</p>`:''}`+(S.open?`<p class="sol"><strong>${c[1]}</strong>${c[2]}</p>${soloEnd()}`:`${S.h>1?`<p class="sol">${tippe(c)}</p>`:''}<div class="row"><button class="go" data-do="open">Auflösen</button>${S.h>1?'':'<button class="line" data-do="hint">Tipp geben</button>'}</div>`));
 // Bei „Schnell genannt“ zählt S.h die Treffer, beginnend bei 1.
 const z=S.h-1,uhr=`<button class="line" data-do="uhr" aria-pressed="${S.uhr}">Uhr: ${S.uhr?'an, 30 Sekunden':'aus'}</button>`;
 if(S.uhr&&!T&&!S.open)return b(kopf+`<h1 tabindex="-1">Bereit?</h1><p class="sol">Gleich erscheint ein Thema. Nenne fünf Begriffe dazu.</p><div class="row"><button class="go" data-do="los">Los, 30 Sekunden</button>${uhr}</div>`);
@@ -1205,7 +1279,7 @@ return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="
 const sieg=w=>`<h1 tabindex="-1">Das war unser Abend!</h1>${w.length?`<p class="sol">${w.length>1?'Gemeinsam gewonnen haben':'Gewonnen hat'}</p><div id="win">${esc(und(w))}</div><p class="sol">Herzlichen Glückwunsch!</p>`:''}<p class="sol">Danke fürs Mitspielen. Kommt gut nach Hause und alles Gute im neuen Jahr!</p>`;
 const schluss=()=>S.schluss===1?`<div class="wrap"><div class="card gate"><h1 tabindex="-1">Abend wirklich beenden?</h1><p class="sol">Alle Handys zeigen dann ${counts()&&best().m?'den Gewinner und ':''}den Abschied. Weiterspielen geht danach trotzdem noch.</p><div class="row"><button class="go" data-do="endeJa">Ja, beenden</button><button class="line" data-do="weiter">Nein, weiterspielen</button></div></div></div>`
 :`<div class="wrap"><div id="mid">${sieg(counts()?best().w:[])}<div class="row"><button class="go" data-do="boom">Feuerwerk!</button><button data-do="weiter">Doch weiterspielen</button></div></div></div>`;
-const V={mio,verb:solo,verb2:solo,schar:solo,schar2:solo,brett:solo,brett2:solo,hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
+const V={mio,film:solo,film2:solo,verb:solo,verb2:solo,schar:solo,schar2:solo,brett:solo,brett2:solo,hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht, ${viele(S.want)}</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig, ${viele(S.want+'2')}</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
 <div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}${GUEST?'<div class="row send"><button class="line" data-do="gast">Mitspieler per Link einladen</button><button class="line" data-do="freunde">Freunden eine eigene Runde schicken</button></div><p id="geteilt" role="status"></p>':''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${g==='uhr'?'':`<small>${info(g)}</small>`}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
@@ -1277,7 +1351,7 @@ const k=`<p>${t}, ${me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p>
 if(v==='klick'){preload(G.nn);return box(k+h(o?c[1]:'Was ist auf dem Bild?')+pic(G.n,G.h,o)+(o?`<p class="sol">${c[2]}</p>${quelle(c)}`:`<p class="sol">${sag}</p>`))}
 if(v==='hang'||v==='hang2')return box(k+h(hangTitel(c,G.buch||'',o))+hangman(c,G.buch||'',o,G.h,v==='hang')+(o?'':`<p>${me?'Nenne dem Spielmacher einen Buchstaben oder das ganze Wort.':'Bitte nicht vorsagen!'}</p>`));
 if(v==='toene')return box(k+h(o?c[0]:'Welches Lied ist das?')+`<p class="sol">${o?c[1]:'Der Ton kommt aus dem Master-Handy. '+sag}</p>`);
-if(v==='worte')return box(k+h(c[0])+(c[3]?`<p class="word">${c[3]}</p>`:'')+`<p class="sol">${o?`<strong>${c[1]}</strong>${c[2]}`:G.h>1?tippe(c):sag}</p>`);
+if(v==='worte'||v==='film'||v==='film2')return box(k+h(c[0])+(c[3]?`<p class="${c[4]?'zitat':'word'}">${c[3]}</p>`:'')+`<p class="sol">${o?`<strong>${c[1]}</strong>${c[2]}`:G.h>1?tippe(c):sag}</p>`);
 if(G.uhr&&!G.t&&!o)return box(k+h('Gleich kommt ein Thema')+'<p class="sol">Fünf Begriffe in 30 Sekunden.</p>');
 return box(k+h(o?'Geschafft, alle fünf!':G.t?.done?'Zeit ist um!':`Nenne fünf: ${c}`)+(o||G.t?.done?`<p class="sol">${c}</p>`:G.t?'<p class="time" id="sec"></p>':'')+`<p class="time">${z} von ${ZIEL}</p>`)}
 if(MEDIA[v]){const m=MEDIA[v][G.now];return box(m?`${h(m[0])}<p class="sol">${m[1]}${m[2]?`, etwa ${m[2]} Minuten`:''}</p><a class="watch" href="${m[3]}" target="_blank" rel="noopener">Auf diesem Handy ansehen</a><p>Schaut ihr gemeinsam auf einem Gerät, brauchst du hier nichts zu tun.</p>`:h(`${G.cur?esc(G.cur)+' sucht':'Gerade wird'} ${v==='video'?'einen Sketch':'ein Lied'} ${G.cur?'aus':'ausgesucht'}`))}
