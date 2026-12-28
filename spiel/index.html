@@ -69,7 +69,11 @@ a.btn{display:inline-block;border-radius:14px;padding:18px 1.1rem;font-weight:70
 .pic i{background:#8a1f45;box-shadow:inset 0 0 0 1px #ffd98a;transition:opacity .4s}.pic i:nth-child(even){background:#6d1838}.pic i.on{opacity:0}
 @media(prefers-reduced-motion:reduce){.pic i{transition:none}}
 .src{font-size:.8rem;overflow-wrap:anywhere}.src a{color:inherit}
-details{margin:24px 0 0}.stat{gap:12px;margin-top:20px}.stat h3{margin:12px 0 0}.stat ul{margin:0;padding-left:22px;display:grid;gap:8px}.send{margin-top:12px}#geteilt:not(:empty){margin-top:10px}#geteilt input{display:block;width:100%;margin-top:8px}.gate{margin-top:20px}.gate h2{margin-top:28px}.gate p{margin-top:10px}.ver{margin:0 0 24px;font-size:.8em}.ver ul{margin:0;padding-left:20px}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
+details{margin:24px 0 0}.hang{display:grid;grid-template-columns:minmax(90px,200px) 1fr;gap:16px;align-items:center}.hang>div{display:grid;gap:12px;min-width:0}.galgen{width:100%;height:auto;fill:none;stroke:#8a1f45;stroke-width:6;stroke-linecap:round}
+.wort{display:flex;gap:4px;font-weight:700;font-size:min(2.4rem,calc((100vw - 90px)/var(--n)*1.1))}.wort span{flex:1 1 0;max-width:1.4em;text-align:center;border-bottom:4px solid #8a1f45;line-height:1.25}.wort .neu{color:#8a1f45}
+@media(max-width:700px){.hang{grid-template-columns:1fr}.galgen{width:130px;margin:auto}}
+.abc{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px;outline:none}.abc button{min-height:52px;padding:0;background:#fff;border:2px solid #8a1f45;font-size:1.2rem}.abc .ja{background:#cdeccb;border-color:#2c6b2a}.abc .nein{opacity:.45;text-decoration:line-through}
+.stat{gap:12px;margin-top:20px}.stat h3{margin:12px 0 0}.stat ul{margin:0;padding-left:22px;display:grid;gap:8px}.send{margin-top:12px}#geteilt:not(:empty){margin-top:10px}#geteilt input{display:block;width:100%;margin-top:8px}.gate{margin-top:20px}.gate h2{margin-top:28px}.gate p{margin-top:10px}.ver{margin:0 0 24px;font-size:.8em}.ver ul{margin:0;padding-left:20px}summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700}
 </style></head><body>
 <canvas id="sky" aria-hidden="true"></canvas><main id="app"></main>
 <script src="qrcode.js"></script><script src="teilen.js"></script><script>
@@ -586,6 +590,159 @@ const WORTE=[
 ["Teekesselchen: am Fahrrad und am Pferd. Welches Wort ist gemeint?","Bremse",""]
 ];
 const SCHNELL=["Hauptstädte in Europa","Vogelarten","Schauspieler, die James Bond spielten","Flüsse in Deutschland","Automarken, die es nicht mehr gibt","Dinge, die in eine Handtasche gehören","Bundeskanzler, auch die Kanzlerin","Lieder von Udo Jürgens","Käsesorten","Berge oder Gebirge","Tiere mit dem Buchstaben M","Berufe, die es kaum noch gibt","Opern","Blasinstrumente","Dinge, die man beim Arzt findet","Städte am Rhein","Märchen der Brüder Grimm","Fußballweltmeister, egal aus welchem Jahr","Getränke mit Alkohol","Fernsehmoderatoren von früher","Städte mit dem Buchstaben K","Gewürze","Bäume","Inseln im Mittelmeer","Tänze","Dinge, die rund sind","Komponisten","Werkzeuge","Wörter, die auf „-ung“ enden","Schriftsteller aus Deutschland","Edelsteine","Zirkusberufe","Süßigkeiten von früher","Länder in Südamerika","Filme mit Heinz Rühmann","Hunderassen","Dinge, die man an Silvester braucht","Brettspiele und Kartenspiele","Vornamen mit dem Buchstaben E","Bundesländer mit ihrer Hauptstadt","Ausreden fürs Zuspätkommen","Olympische Wintersportarten","Kuchen und Torten","Sprichwörter, in denen ein Tier vorkommt","Dinge, die Lärm machen","Länder, in denen man Spanisch spricht","Fische","Blumen, die im Frühling blühen","Fernsehserien aus den 70er und 80er Jahren","Teile an einem Fahrrad","Speisen mit Kartoffeln","Wörter mit doppeltem O","Berühmte Paare","Sternzeichen","Dinge, die man falten kann"];
+// Hangman: Wort und Tipp. In der leichten Stufe steht der Tipp von Anfang an da.
+const HANG=[
+["Rhabarber", "Wächst im Garten"],
+["Bäckermeister", "Beruf"],
+["Feuerwerk", "Leuchtet am Himmel"],
+["Elefant", "Tier"],
+["Schlitten", "Für den Winter"],
+["Kegelbahn", "Zeitvertreib"],
+["Erdbeerkuchen", "Schmeckt im Sommer"],
+["Klavier", "Musikinstrument"],
+["Kaffeemühle", "Küchengerät"],
+["Schultüte", "Zum ersten Schultag"],
+["Leuchtturm", "An der See"],
+["Bowle", "Getränk"],
+["Mundharmonika", "Musikinstrument"],
+["Fahrrad", "Fahrzeug"],
+["Sonnenblume", "Pflanze"],
+["Wunderkerze", "Sprüht Funken"],
+["Schwiegersohn", "Familie"],
+["Wählscheibe", "Früher am Telefon"],
+["Sektkorken", "Knallt"],
+["Großmutter", "Familie"],
+["Plattenspieler", "Macht Musik"],
+["Schreibmaschine", "Früher im Büro"],
+["Hosenträger", "Kleidung"],
+["Petticoat", "Mode der Fünfziger"],
+["Maiglöckchen", "Pflanze"],
+["Telefonzelle", "Früher an jeder Ecke"],
+["Motorroller", "Fahrzeug"],
+["Wohnwagen", "Für den Urlaub"],
+["Strandkorb", "An der See"],
+["Krankenschwester", "Beruf"],
+["Handschuh", "Hält warm"],
+["Fernseher", "Steht im Wohnzimmer"],
+["Sauerkraut", "Essen"],
+["Wärmflasche", "Fürs Bett"],
+["Käsefondue", "Essen für viele"],
+["Lebkuchen", "Gibt es im Winter"],
+["Pinguin", "Tier"],
+["Schatzkiste", "Darin liegt Gold"],
+["Waschbrett", "Früher im Haushalt"],
+["Schmetterling", "Tier"],
+["Gießkanne", "Im Garten"],
+["Gartenzwerg", "Im Garten"],
+["Akkordeon", "Musikinstrument"],
+["Schildkröte", "Tier"],
+["Gärtnerin", "Beruf"],
+["Kalender", "Hängt an der Wand"],
+["Kartoffelsalat", "Steht oft auf dem Tisch"],
+["Postkarte", "Kommt aus dem Urlaub"],
+["Tanzstunde", "Dort lernte man sich kennen"],
+["Bratwurst", "Essen"],
+["Sandburg", "An der See"],
+["Pfannkuchen", "Essen"],
+["Schneemann", "Steht im Garten"],
+["Hufeisen", "Hängt über der Tür"],
+["Einkaufsnetz", "Zum Tragen"],
+["Lockenwickler", "Fürs Haar"],
+["Schornsteinfeger", "Beruf"],
+["Luftschlange", "Schmückt das Zimmer"],
+["Mitternacht", "Uhrzeit"],
+["Campingplatz", "Für den Urlaub"],
+["Regenschirm", "Hilft bei schlechtem Wetter"],
+["Glücksschwein", "Bringt Glück"],
+["Briefträger", "Beruf"],
+["Regenwurm", "Tier"],
+["Konfetti", "Bunt und klein"],
+["Berliner", "Süßes Gebäck"],
+["Marienkäfer", "Tier mit Punkten"],
+["Vergissmeinnicht", "Pflanze"],
+["Kachelofen", "Heizt die Stube"],
+["Eichhörnchen", "Tier"]
+],HANG2=[
+["Kuddelmuddel", "Durcheinander"],
+["Rhythmus", "Hat jede Musik"],
+["Kiwi", "Frucht und Vogel"],
+["Hypnose", "Zustand"],
+["Kompass", "Zeigt den Weg"],
+["Myrte", "Pflanze im Brautkranz"],
+["Rumba", "Tanz"],
+["Zylinder", "Hut"],
+["Oxymoron", "Bittersüß ist eines"],
+["Pavillon", "Steht im Park"],
+["Triptychon", "Bild aus drei Teilen"],
+["Periskop", "Im U-Boot"],
+["Techtelmechtel", "Liebelei"],
+["Cognac", "Getränk"],
+["Mokka", "Getränk"],
+["Wrack", "Liegt am Meeresgrund"],
+["Zwerchfell", "Im Körper"],
+["Rhododendron", "Strauch"],
+["Polarlicht", "Am Nachthimmel"],
+["Fagott", "Musikinstrument"],
+["Quitte", "Obst"],
+["Baiser", "Süßes aus Eischnee"],
+["Libelle", "Insekt"],
+["Absinth", "Getränk"],
+["Alibi", "Braucht ein Verdächtiger"],
+["Foxtrott", "Tanz"],
+["Quiz", "Ratespiel"],
+["Uhu", "Vogel"],
+["Katakombe", "Unter der Erde"],
+["Galosche", "Schuh"],
+["Opossum", "Stellt sich tot"],
+["Jockey", "Sitzt im Sattel"],
+["Manschettenknopf", "Am Hemd"],
+["Korsett", "Kleidung"],
+["Gnu", "Tier"],
+["Kolibri", "Vogel"],
+["Hieroglyphe", "Schriftzeichen"],
+["Labyrinth", "Man verirrt sich darin"],
+["Gewölbe", "Unter der Kirche"],
+["Oboe", "Musikinstrument"],
+["Jux", "Spaß"],
+["Xylophon", "Musikinstrument"],
+["Schwindsucht", "Alter Name einer Krankheit"],
+["Obelisk", "Steht spitz auf dem Platz"],
+["Lymphe", "Im Körper"],
+["Anekdote", "Kurze Geschichte"],
+["Zucchini", "Gemüse"],
+["Exil", "Fern der Heimat"],
+["Whisky", "Getränk"],
+["Dynastie", "Herrscherfamilie"],
+["Metronom", "Gibt den Takt an"],
+["Zypresse", "Baum"],
+["Quacksalber", "Falscher Arzt"],
+["Zebu", "Rind mit Buckel"],
+["Äquator", "Rund um die Erde"],
+["Echo", "Kommt zurück"],
+["Hyazinthe", "Blume im Frühling"],
+["Frack", "Festliche Kleidung"],
+["Zeppelin", "Fliegt"],
+["Kiosk", "Verkauft Kleinigkeiten"],
+["Gyros", "Essen"],
+["Pseudonym", "Falscher Name"],
+["Zwickmühle", "Ausweglos"],
+["Pygmalion", "Bildhauer in der Sage"],
+["Tsunami", "Naturereignis"],
+["Propeller", "Dreht sich"],
+["Sphinx", "Rätselhaftes Wesen aus Stein"],
+["Synkope", "Aus der Musik"],
+["Chrysantheme", "Blume im Herbst"],
+["Zyklop", "Hat ein Auge"],
+["Pumpernickel", "Brot"],
+["Schnabeltier", "Legt Eier"],
+["Pfropfen", "Verschluss"],
+["Yacht", "Schwimmt"],
+["Efeu", "Klettert"],
+["Axolotl", "Tier"],
+["Polka", "Tanz"],
+["Ukulele", "Musikinstrument"],
+["Physalis", "Frucht mit Hülle"]
+];
 // Melodien, deren Komponisten seit über 70 Jahren tot sind: Titel, Anmerkung, dann abwechselnd MIDI-Ton (0 = Pause) und Dauer in ms.
 const TOENE=[
 ["An der schönen blauen Donau","Von Johann Strauss, Sohn.",[60,375,60,375,64,375,67,375,67,750,79,375,79,750,76,375,76,750,60,375,60,375,64,375,67,375,67,750,79,375,79,750,77,375,77,750,59,375,59,375,62,375,69,375,69,750,81,375,81,750,77,375,77,750]],
@@ -663,7 +820,7 @@ const TOENE=[
 ["O Tannenbaum","",[62,326,67,489,67,163,67,652,69,652,71,489,71,163,71,978,71,326,69,326,71,326,72,652,66,652,69,652,67,652,0,326,74,326,74,326,71,326,76,978,74,326,74,326,72,326,72,978,72,326,72,326,69,326,74,978,72,326,72,326,71,326,71,652]]
 ];
 // Hier rät nur, wer an der Reihe ist. In einer Runde kommt jeder einmal dran.
-const SOLO={klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=25,ZIEL=5;
+const SOLO={hang:HANG,hang2:HANG2,klick:KLICK,toene:TOENE,worte:WORTE,schnell:SCHNELL},FELDER=25,ZIEL=5;
 // Laufzeiten in Minuten, 0 = unbekannt
 const MEDIA={video:[
 ["Dinner for One", "Das Original vom NDR. ARD Mediathek", 18, "https://www.ardmediathek.de/video/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80NDM3XzIwMjAtMTItMzEtMTUtNTA"],
@@ -686,10 +843,11 @@ const MEDIA={video:[
 ["Die kleine Kneipe", "Peter Alexander. YouTube", 4, "https://www.youtube.com/watch?v=6lLpJJpGwfg"],
 ["Happy New Year", "ABBA. YouTube", 0, "https://www.youtube.com/watch?v=3Uo0JAUWijM"],
 ["An der schönen blauen Donau", "Der Walzer für kurz nach Mitternacht. YouTube", 0, "https://www.youtube.com/watch?v=NM4sWb6-5fY"]]};
-const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:12,toene:10,worte:8,schnell:8};
-const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"]];
+const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10,klick:12,hang:10,hang2:10,toene:10,worte:8,schnell:8};
+const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["klick","Dalli Klick","Das Bild wird Feld für Feld aufgedeckt"],["toene","Lieder raten","Melodien am Anfang erkennen"],["worte","Wortspiele","Buchstabensalat, Teekesselchen und Wortketten"],["schnell","Schnell genannt","Fünf Begriffe zu einem Thema"],["hang","Hangman","Wort raten, Buchstabe für Buchstabe"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"],["hang2","Hangman, knifflig"]];
 
 const HELP={
+hang:"Auch als Galgenmännchen bekannt. Wer dran ist, nennt Buchstaben, du tippst sie an. Bei jedem falschen wächst die Zeichnung, nach zehn Fehlern ist Schluss. Wer das Wort vorher weiß, sagt es, und du löst auf. Es gibt eine leichte und eine knifflige Stufe, ohne Zeitdruck.",
 klick:"Wie früher bei Hans Rosenthal: Ein Bild liegt verdeckt unter 25 Feldern. Es rät nur, wer dran ist, und zwar ohne Zeitdruck. Du deckst auf Zuruf das nächste Feld auf. Stimmt die Lösung, gibt es einen Punkt.",
 toene:"Du spielst den Anfang einer bekannten Melodie vor. Es rät nur, wer dran ist. Reicht das nicht, gibt es zweimal einen längeren Ausschnitt. Der Ton kommt nur aus dem Master-Handy, also laut stellen. Dabei sind Volkslieder, Weihnachtslieder, Klassik und Tanzmusik.",
 worte:"Es rät nur, wer dran ist. Mal sind Buchstaben zu sortieren, mal hat ein Wort zwei Bedeutungen, mal fehlt das Wort in der Mitte. Auf Wunsch gibst du den Anfangsbuchstaben als Tipp.",
@@ -709,6 +867,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.9.0','28.12.2026','Neues Spiel: Hangman. Jede Runde mischt alle Karten neu'],
 ['1.8.0','28.12.2026','Statistik: wann und wo gespielt wird'],
 ['1.7.0','28.12.2026','Links zum Mitspielen und für eigene Runden verschicken'],
 ['1.6.0','28.12.2026','Mehrere getrennte Runden, Hilfe auf der Startseite, Versionsnummer'],
@@ -758,8 +917,9 @@ const und=N=>N.length>1?N.slice(0,-1).join(', ')+' und '+N.at(-1):N[0];
 const person=(d=0)=>{const f=folk();return f.length?f[(S.p+d)%f.length]:''};
 const fullText=()=>document.fullscreenElement?'Vollbild beenden':'Vollbild';
 // Der Vorrat wird aus den Listen gezählt, damit die Zahlen immer stimmen.
-const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
-const info=g=>`${viele(g)}${DECK[g+'2']?` leicht, ${DECK[g+'2'].length} knifflig`:''}<br>${SOLO[g]?'Pro Runde jeder einmal, ':DECK[g]?`Pro Runde ${ROUND[g]} Karten, `:''}${MIN[g]?`${SOLO[g]||DECK[g]?'':'Pro Runde '}etwa ${MIN[g]} Minuten`:''}`;
+const zwei=g=>DECK[g+'2']||SOLO[g+'2'];
+const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI}[g]).length} ${{klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
+const info=g=>`${viele(g)}${zwei(g)?` leicht, ${zwei(g).length} knifflig`:''}<br>${SOLO[g]?'Pro Runde jeder einmal, ':DECK[g]?`Pro Runde ${ROUND[g]} Karten, `:''}${MIN[g]?`${SOLO[g]||DECK[g]?'':'Pro Runde '}etwa ${MIN[g]} Minuten`:''}`;
 const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':joined.length?`Verbunden: ${joined.join(', ')}`:'Noch kein anderes Handy verbunden.';
 const link=()=>`<p class="link${online?'':' off'}" role="status">${esc(line())}</p>`;
 const top=()=>`<div class="bar"><button data-do="home">Zurück zur Auswahl</button></div>${link()}`;
@@ -768,7 +928,12 @@ const given=n=>ANS.key===cardKey()&&Object.hasOwn(ANS.by,n)?ANS.by[n]:null;
 const norm=x=>String(x).toLowerCase().replace(/^(der|die|das|ein|eine|einen)\s+/,'').replace(/[^a-zäöüß0-9]/g,'');
 // Antworttext und ob er stimmt; ob ein Punkt vergeben wird, entscheidet am Ende der Spielmacher
 const judge=(c,a)=>Array.isArray(c[1])?{t:c[1][a]??a,ok:a==='0'}:{t:a,ok:norm(a)===norm(c[1])};
-const card=()=>DECK[S.view][S.i[S.view]||0];
+// Jede Runde mischt jede Liste einmal selbst: S.i zählt die gespielten Karten, S.mix sagt, welche Karte an der Stelle liegt.
+// So kommt nichts doppelt, bis alles dran war. In schon laufenden Runden bleiben die gespielten Karten vorn liegen.
+const nr=(g=S.view,d=0)=>{const N=(DECK[g]||SOLO[g]||{wort:WORT}[g])?.length,i=S.i[g]||0;if(!N)return i;let P=(S.mix??={})[g];
+if(P?.length!==N){P=(P||Array.from({length:i},(_,k)=>k)).slice(0,i).filter(k=>k<N);const R=Array.from({length:N},(_,k)=>k).filter(k=>!P.includes(k));for(let k=R.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[R[k],R[j]]=[R[j],R[k]]}P=S.mix[g]=[...P,...R]}return P[i+d]??N};
+const vonVorn=g=>{S.i[g]=0;delete S.mix?.[g]};
+const card=()=>DECK[S.view][nr()];
 const picks=()=>S.picks??folk().filter(n=>given(n)!=null&&judge(card(),given(n)).ok);
 const came=()=>{const f=Object.keys(ANS.key===cardKey()?ANS.by:{});return f.length?`Geantwortet: ${f.join(', ')}`:'Noch keine Antwort vom Handy.'};
 const award=()=>{const f=folk(),P=picks();return counts()?`<p><strong>Wer bekommt einen Punkt?</strong> Antippen zum Ändern.</p><div class="picks">${f.map((n,k)=>{const a=given(n),y=P.includes(n);return`<button data-do="pick" data-v="${k}" aria-pressed="${y}"><span>${y?'✓ ':''}${esc(n)}</span>${a!=null?`<small>${esc(judge(card(),a).t)}</small>`:''}</button>`}).join('')}</div><button class="go" data-do="give">${P.length?'Punkte vergeben und weiter':'Weiter ohne Punkt'}</button>`
@@ -790,11 +955,19 @@ const g=X.createGain(),w=X.createPeriodicWave(new Float32Array(6),new Float32Arr
 for(let k=0;k<q.length;k+=2){const d=q[k+1]/1000;if(q[k]){const o=X.createOscillator(),v=X.createGain();o.setPeriodicWave(w);o.frequency.value=440*2**((q[k]-69)/12);o.connect(v).connect(g);v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(1,t+.012);v.gain.exponentialRampToValueAtTime(.35,t+Math.max(.03,d*.8));v.gain.linearRampToValueAtTime(0,t+d*.97);o.start(t);o.stop(t+d)}t+=d}
 ton={g,t:setTimeout(()=>{still();fertig()},(t-X.currentTime)*1000+100)}};
 const turn=()=>SOLO[S.view]?person(S.r):person();
+// Hangman: b sind die genannten Buchstaben. Nach zehn falschen ist die Zeichnung fertig.
+const falsch=(c,b)=>[...b].filter(x=>!gross(c[0]).includes(x)),gross=w=>w.replace(/[^ß]/g,x=>x.toUpperCase()),fertig=(c,b)=>[...gross(c[0])].every(x=>b.includes(x)),ENDE=10;
+const TEILE=['M20 230H180','M50 230V20','M50 20H150','M50 60L90 20','M150 20V50','M150 50a20 20 0 1 0 .1 0','M150 90V150','M150 105L120 130','M150 105L180 130','M150 150L125 195M150 150L175 195'];
+const galgen=n=>`<svg class="galgen" viewBox="0 0 200 240" role="img" aria-label="Zeichnung, ${n} von ${ENDE} Teilen">${TEILE.slice(0,n).map(d=>`<path d="${d}"/>`).join('')}</svg>`;
+const hangman=(c,b,o,h,leicht)=>{const W=[...gross(c[0])],F=falsch(c,b);return`<div class="hang">${galgen(F.length)}<div><p class="wort" style="--n:${W.length}" role="img" aria-label="${o?c[0]:`${W.length} Buchstaben: ${W.map(x=>b.includes(x)?x:'Lücke').join(', ')}`}">${W.map(x=>`<span class="${o&&!b.includes(x)?'neu':''}">${o||b.includes(x)?x:'&nbsp;'}</span>`).join('')}</p><p role="status">${F.length?`Falsch: ${F.join(', ')}. `:''}${o?'':F.length===ENDE-1?'Nur noch ein Fehler erlaubt!':`Noch ${ENDE-F.length} Fehler erlaubt.`}</p>${leicht||h>1||o?`<p class="sol">Tipp: ${c[1]}</p>`:''}</div></div>`};
+const hangTitel=(c,b,o)=>!o?'Welches Wort ist das?':fertig(c,b)?'Geschafft!':falsch(c,b).length>=ENDE?'Leider zu viele Fehler!':'Das gesuchte Wort';
 const tippe=c=>`Tipp: Das Wort beginnt mit ${c[1][0]}.`;
 const soloEnd=()=>counts()?`<div class="row"><button class="go" data-do="solo" data-v="1">Richtig, Punkt für ${esc(turn())}</button><button class="line" data-do="solo">Weiter ohne Punkt</button></div>`:'<button class="go" data-do="solo">Weiter</button>';
-const solo=()=>{const g=S.view,D=SOLO[g],n=S.i[g]||0,c=D[n],t=GAMES.find(x=>x[0]===g)[1],w=turn(),kopf=`<p>${t}, ${w?esc(w)+' ist dran':'reihum'}</p>`,b=x=>`<div class="wrap">${top()}<div class="card">${x}</div></div>`;
+const solo=()=>{const g=S.view,D=SOLO[g],n=nr(g),c=D[n],t=GAMES.find(x=>x[0]===g)[1],w=turn(),kopf=`<p>${t}, ${w?esc(w)+' ist dran':'reihum'}</p>`,b=x=>`<div class="wrap">${top()}<div class="card">${x}</div></div>`;
 if(!c)return b(`<h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button>`);
-if(g==='klick'){preload(n+1);return b(kopf+`<h1 tabindex="-1">${S.open?c[1]:'Was ist auf dem Bild?'}</h1>${pic(n,S.h,S.open)}`+(S.open?`${c[2]?`<p class="sol">${c[2]}</p>`:''}${soloEnd()}${quelle(c)}`:`<div class="row">${S.h<FELDER?'<button class="go" data-do="tile">Nächstes Feld</button>':''}<button class="line" data-do="open">Auflösen</button></div>`))}
+if(g==='klick'){preload(nr(g,1));return b(kopf+`<h1 tabindex="-1">${S.open?c[1]:'Was ist auf dem Bild?'}</h1>${pic(n,S.h,S.open)}`+(S.open?`${c[2]?`<p class="sol">${c[2]}</p>`:''}${soloEnd()}${quelle(c)}`:`<div class="row">${S.h<FELDER?'<button class="go" data-do="tile">Nächstes Feld</button>':''}<button class="line" data-do="open">Auflösen</button></div>`))}
+if(g==='hang'||g==='hang2'){const B=S.buch||'';return b(kopf+`<h1 tabindex="-1">${hangTitel(c,B,S.open)}</h1>`+hangman(c,B,S.open,S.h,g==='hang')+(S.open?falsch(c,B).length>=ENDE?'<button class="go" data-do="solo">Weiter</button>':soloEnd()
+:`<div class="abc" tabindex="-1" role="group" aria-label="Buchstaben">${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß'].map(x=>`<button data-do="bu" data-v="${x}" ${B.includes(x)?`disabled class="${gross(c[0]).includes(x)?'ja':'nein'}"`:''}>${x}</button>`).join('')}</div><div class="row">${g==='hang2'&&S.h<2?'<button class="line" data-do="hint">Tipp geben</button>':''}<button class="line" data-do="open">Wort genannt oder aufgeben: auflösen</button></div>`))}
 if(g==='toene')return b(kopf+`<h1 tabindex="-1">${S.open?c[0]:'Welches Lied ist das?'}</h1>`+(S.open?`${c[1]?`<p class="sol">${c[1]}</p>`:''}<button class="line" data-do="ton" data-v="3">Ganze Melodie spielen</button>${soloEnd()}`:`<div class="row"><button class="go" data-do="ton">Ausschnitt spielen</button>${S.h<3?'<button class="line" data-do="mehr">Längerer Ausschnitt</button>':''}<button class="line" data-do="open">Auflösen</button></div>`)+'<p id="laut" role="status">Der Ton kommt nur aus diesem Handy. Bitte laut stellen.</p>');
 if(g==='worte')return b(kopf+`<h1 tabindex="-1">${c[0]}</h1>${c[3]?`<p class="word">${c[3]}</p>`:''}`+(S.open?`<p class="sol"><strong>${c[1]}</strong>${c[2]}</p>${soloEnd()}`:`${S.h>1?`<p class="sol">${tippe(c)}</p>`:''}<div class="row"><button class="go" data-do="open">Auflösen</button>${S.h>1?'':'<button class="line" data-do="hint">Tipp geben</button>'}</div>`));
 // Bei „Schnell genannt“ zählt S.h die Treffer, beginnend bei 1.
@@ -803,7 +976,7 @@ if(S.uhr&&!T&&!S.open)return b(kopf+`<h1 tabindex="-1">Bereit?</h1><p class="sol
 if(S.open)return b(kopf+`<h1 tabindex="-1">Geschafft, alle fünf!</h1><p class="sol">${c}</p>${soloEnd()}`);
 if(T?.done)return b(kopf+`<h1 tabindex="-1">Zeit ist um!</h1><p class="sol">${c}: ${z} von ${ZIEL}</p>${soloEnd()}`);
 return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="sec"></p>':''}<p class="time">${z} von ${ZIEL}</p><div class="row"><button class="go" data-do="treffer">Gilt, mitzählen</button>${z?'<button class="line" data-do="weg">Eins zurück</button>':''}<button class="line" data-do="solo">Aufgeben, weiter</button></div>${T||z?'':`<div class="row"><button class="line" data-do="skipc">Anderes Thema</button>${uhr}</div>`}`)};
-const V={klick:solo,toene:solo,worte:solo,schnell:solo,
+const V={hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht, ${viele(S.want)}</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig, ${viele(S.want+'2')}</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
 <div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}${GUEST?'<div class="row send"><button class="line" data-do="gast">Mitspieler per Link einladen</button><button class="line" data-do="freunde">Freunden eine eigene Runde schicken</button></div><p id="geteilt" role="status"></p>':''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${g==='uhr'?'':`<small>${info(g)}</small>`}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
@@ -811,7 +984,7 @@ home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex=
 <p>${folk().length?'Gleiche Vornamen bitte unterscheiden, etwa Karl M. und Karl B.':S.on?'Für die Punktewertung braucht die App die Namen.':'Mit Namen sagt die App an, wer als Nächstes dran ist.'}</p>
 <div class="foot"><button class="line" data-do="on" aria-pressed="${S.on}">Punktewertung: ${S.on?'an':'aus'}</button>${counts()?`<button class="go" data-do="play" data-v="sieger">Gewinner zeigen</button>${S.last.length?`<button class="line" data-do="undo">Letzten Punkt zurücknehmen (${esc(und(S.last))})</button>`:''}`:''}</div>
 <div class="foot"><button class="line" data-do="size">Schrift: ${['groß','größer','riesig'][S.size]}</button>${ask?`<button class="go" data-do="reset">Ja, alles auf null</button><button class="line" data-do="noreset">Doch nicht</button>`:`<button class="line" data-do="ask">Neu anfangen</button>`}</div>${RUNDE?'':statistik()}${CREDIT}</div>`,
-card:()=>{const g=S.view,D=DECK[g],i=S.i[g]||0,t=GAMES.find(x=>x[0]===g)[1];
+card:()=>{const g=S.view,D=DECK[g],i=nr(g),t=GAMES.find(x=>x[0]===g)[1];
 if(i>=D.length)return`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${t}: alles gespielt!</h1><button class="go" data-do="again">Noch einmal von vorn</button></div></div>`;
 const c=D[i];let b='';
 if(g==='rede')b=`<p>Reihum erzählen. Wer nicht mag, setzt aus.</p><button class="go" data-do="next">Nächste Karte</button>`;
@@ -821,11 +994,11 @@ b=S.open?`<p class="sol"><strong>${fmt(z)} ${u}</strong>${P.flatMap((n,k)=>isNaN
 else{const H=c[3]||[],q=Array.isArray(c[1]),O=q?c[1].map((_,k)=>(k+i*7+(i>>1))%3):[],sol=q?c[1][0]:c[1];
 b=(H.length?`<ol class="hints">${H.slice(0,S.open?3:S.h).map(x=>`<li>${x}</li>`).join('')}</ol>${!S.open&&S.h<H.length?'<button class="line" data-do="hint">Noch ein Hinweis</button>':''}`:'')+(O.length?`<ul class="opts">${O.map((o,k)=>`<li class="${S.open&&!o?'ok':''}">${'ABC'[k]}: ${c[1][o]}</li>`).join('')}</ul>`:'')
 +(S.open?`<p class="sol">${O.length?'':`<strong>${sol}</strong>`}${c[2]||''}</p>${award()}`:`<p id="came" role="status">${esc(came())}</p><div class="row"><button class="go" data-do="open">Auflösen</button><button class="line" data-do="skipc">Andere Karte</button></div>`)}
-return`<div class="wrap">${top()}<div class="card"><p>${t}, Karte ${i+1} von ${D.length}</p><h1 tabindex="-1">${c[0]}</h1>${b}</div></div>`},
+return`<div class="wrap">${top()}<div class="card"><p>${t}, Karte ${(S.i[g]||0)+1} von ${D.length}</p><h1 tabindex="-1">${c[0]}</h1>${b}</div></div>`},
 wort:()=>{const f=counts()?folk().filter(n=>n!==person()):[];
 if(!T)return`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${person()?esc(person())+' erklärt':'Wer erklärt?'}</h1><p class="sol">Beschreibe den Begriff, ohne ihn zu nennen. Alle anderen raten.${joined.includes(person())?` Der Begriff steht auch auf dem Handy von ${esc(person())}.`:''}</p><button class="go" data-do="start">Los, 90 Sekunden</button></div></div>`;
 if(T.done)return`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">Zeit ist um!</h1><p class="sol">${T.hit} ${T.hit===1?'Begriff':'Begriffe'} erraten.</p><button class="go" data-do="wend">Weiter</button></div></div>`;
-return`<div class="wrap">${top()}<div class="card"><p class="time" id="sec"></p><h1 class="word" tabindex="-1">${WORT[(S.i.wort||0)%WORT.length]}</h1><div class="row">${f.length?f.map((n,k)=>`<button class="${'ab'[k%2]}" data-do="hit" data-v="${esc(n)}">${esc(n)}</button>`).join(''):'<button class="go" data-do="hit">Erraten!</button>'}<button class="line" data-do="skip">Anderer Begriff</button></div>${f.length?'<p>Antippen, wer es erraten hat.</p>':''}</div></div>`},
+return`<div class="wrap">${top()}<div class="card"><p class="time" id="sec"></p><h1 class="word" tabindex="-1">${WORT[nr('wort')]}</h1><div class="row">${f.length?f.map((n,k)=>`<button class="${'ab'[k%2]}" data-do="hit" data-v="${esc(n)}">${esc(n)}</button>`).join(''):'<button class="go" data-do="hit">Erraten!</button>'}<button class="line" data-do="skip">Anderer Begriff</button></div>${f.length?'<p>Antippen, wer es erraten hat.</p>':''}</div></div>`},
 blei:()=>{const b=S.blei;return`<div class="wrap">${top()}<div class="card">${b?lead(b):''}
 <h1 tabindex="-1">${!b?'Wer gießt zuerst?':S.open?BLEI[b.k][0]+'!':'Was seht ihr darin?'}</h1><p class="sol">${!b?'Reihum darf jeder einmal gießen. Erst raten alle, was die Figur zeigt, dann kommt die Deutung.':S.open?BLEI[b.k][1]:'Alle dürfen raten.'}</p>
 ${b&&!S.open?`<button class="go" data-do="open">Deutung zeigen</button>`:`<button class="go" data-do="pour">${b?'Nächste Person gießt':'Gießen'}</button>`}${b?'<button class="line" data-do="pass">Fertig</button>':''}</div></div>`},
@@ -834,16 +1007,16 @@ pass:()=>`<div class="wrap"><div class="card" style="margin-top:20px"><h1 tabind
 sieger:()=>{const{m,w}=best();return`<div class="wrap">${top()}<div id="mid">${!S.open?`<h1 tabindex="-1">Wer hat gewonnen?</h1><p class="sol">Erst am Ende des Abends aufdecken!</p><button class="go" data-do="open">Gewinner aufdecken</button>`:w.length?`<h1 tabindex="-1">${w.length>1?'Gemeinsam gewonnen haben':'Gewonnen hat'}</h1><div id="win">${esc(und(w))}</div><p class="sol">${w.length>1?'mit je':'mit'} ${m} ${m===1?'Punkt':'Punkten'}. Herzlichen Glückwunsch!</p><button class="go" data-do="boom">Feuerwerk!</button>`:'<h1 tabindex="-1">Noch hat niemand einen Punkt</h1>'}</div></div>`},
 uhr:()=>{const p=party();return`<div class="wrap">${top()}<div id="mid">${p.now?`<h1 tabindex="-1">Prosit Neujahr!</h1><div id="big">${p.y}</div><p class="sol">Auf ein gesundes und fröhliches Jahr!</p>${counts()?'<button data-do="play" data-v="sieger">Gewinner zeigen</button>':''}`:`<h1 tabindex="-1">Bis ${p.y} sind es noch</h1><div id="big" role="timer"></div><p>In der letzten Minute öffnet sich diese Seite von selbst.</p>`}<button class="go" data-do="boom">${p.now?'Mehr Feuerwerk!':'Feuerwerk ausprobieren'}</button></div></div>`}
 };
-const paint=()=>{const v=S.view;document.documentElement.className='g'+S.size;app.innerHTML=MASTER?(DECK[v]?V.card:MEDIA[v]?V.media:V[v])():guest();save();if(MASTER)push();tick()};
+const paint=()=>{const v=S.view;if(MASTER)nr();document.documentElement.className='g'+S.size;app.innerHTML=MASTER?(DECK[v]?V.card:MEDIA[v]?V.media:V[v])():guest();save();if(MASTER)push();tick()};
 const show=()=>{paint();scrollTo(0,0);app.querySelector('h1')?.focus({preventScroll:true})};
-const go=v=>{still();stop=0;bits=[];S.view=v;S.open=false;S.h=1;S.guess=[];S.picks=null;S.now=null;T=null;ask=false;tip='';show()};
-const step=()=>{still();S.i[S.view]=(S.i[S.view]||0)+1;S.open=false;S.h=1;S.guess=[];S.picks=null},pass=()=>{S.min+=MIN[S.view]||0;go('pass')};
+const go=v=>{still();stop=0;bits=[];S.view=v;S.open=false;S.h=1;S.buch='';S.guess=[];S.picks=null;S.now=null;T=null;ask=false;tip='';show()};
+const step=()=>{still();S.i[S.view]=(S.i[S.view]||0)+1;S.open=false;S.h=1;S.buch='';S.guess=[];S.picks=null},pass=()=>{S.min+=MIN[S.view]||0;go('pass')};
 const next=()=>{step();++S.r>=ROUND[S.view]?pass():show()};
 const blob=()=>{const n=9,P=Array.from({length:n},(_,k)=>{const w=k*2*Math.PI/n,r=50+Math.random()*75;return[200+Math.cos(w)*r*1.35,140+Math.sin(w)*r*.95]}),m=(p,q)=>`${((p[0]+q[0])/2).toFixed(1)} ${((p[1]+q[1])/2).toFixed(1)}`;return'M'+m(P[n-1],P[0])+P.map((p,k)=>`Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${m(p,P[(k+1)%n])}`).join('')+'Z'};
 
 // Der Master schickt den ganzen Stand; es zählt immer nur der neueste.
 let busy=false,dirty=false;
-const snap=()=>{const v=S.view,b=v==='sieger'&&S.open?best():null;return{view:v,key:cardKey(),n:S.i[v]||0,open:S.open,h:S.h,blei:S.blei,who:folk(),cur:turn(),uhr:S.uhr,nxt:person(1),now:S.now,win:b,t:T?{left:Math.max(0,T.end-Date.now()),done:!!T.done,hit:T.hit}:null}};
+const snap=()=>{const v=S.view,b=v==='sieger'&&S.open?best():null;return{view:v,key:cardKey(),n:nr(v),p:S.i[v]||0,nn:nr(v,1),open:S.open,h:S.h,buch:S.buch||'',blei:S.blei,who:folk(),cur:turn(),uhr:S.uhr,nxt:person(1),now:S.now,win:b,t:T?{left:Math.max(0,T.end-Date.now()),done:!!T.done,hit:T.hit}:null}};
 const post=(what,o)=>fetch('api.php',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({do:what,...(MASTER?{m:TOKEN}:{r:ROUND_ID}),...o})});
 const push=async()=>{if(!MASTER)return;dirty=true;if(busy)return;busy=true;while(dirty){dirty=false;try{const q=await post('state',{state:snap()});if(q.status===403)break;if(!q.ok)throw 0}catch{dirty=true;await new Promise(f=>setTimeout(f,1000))}}busy=false};
 const refresh=()=>{const a=document.activeElement?.id;paint();const e=a&&document.getElementById(a);if(e){e.focus({preventScroll:true});e.setSelectionRange?.(e.value.length,e.value.length)}};
@@ -865,10 +1038,11 @@ if(q)b+=`<div class="opts">${c[1].map((_,k)=>(k+G.n*7+(G.n>>1))%3).map((o1,k)=>`
 else if(a&&!o)b+=`<label>Deine ${v==='zahl'?`Schätzung (${c[1]})`:'Antwort'}<input id="ans" maxlength="60" autocomplete="off" ${v==='zahl'?'inputmode="decimal"':''} value="${esc(a.val)}"></label><button class="go" data-do="send">Senden</button>`;
 if(a&&!o)b+=`<p id="note" role="status">${a.late?'Nicht angekommen. Bitte noch einmal senden.':a.sent!=null?`Gesendet${q?'':': '+esc(a.sent)}. Du kannst sie bis zur Auflösung ändern.`:''}</p>`;
 if(o)b+=`<p class="sol">${q?'':`<strong>${v==='zahl'?fmt(c[2])+' '+c[1]:c[1]}</strong>`}${v==='zahl'?'':c[2]||''}</p>${!q&&a.sent!=null?`<p>Deine Antwort: ${esc(a.sent)}</p>`:''}`;
-return box(`<p>${t}, Karte ${G.n+1} von ${DECK[v].length}</p>${h(c[0])}${b}`)}
+return box(`<p>${t}, Karte ${G.p+1} von ${DECK[v].length}</p>${h(c[0])}${b}`)}
 if(SOLO[v]){const c=SOLO[v][G.n],o=G.open,z=G.h-1,me=G.cur&&G.cur===S.me;if(!c)return box(h(`${t}: alles gespielt!`));
 const k=`<p>${t}, ${me?'du bist dran':G.cur?esc(G.cur)+' ist dran':'reihum'}</p>`,sag=me?'Sag dem Spielmacher deine Lösung.':'Bitte nicht vorsagen!';
-if(v==='klick'){preload(G.n+1);return box(k+h(o?c[1]:'Was ist auf dem Bild?')+pic(G.n,G.h,o)+(o?`<p class="sol">${c[2]}</p>${quelle(c)}`:`<p class="sol">${sag}</p>`))}
+if(v==='klick'){preload(G.nn);return box(k+h(o?c[1]:'Was ist auf dem Bild?')+pic(G.n,G.h,o)+(o?`<p class="sol">${c[2]}</p>${quelle(c)}`:`<p class="sol">${sag}</p>`))}
+if(v==='hang'||v==='hang2')return box(k+h(hangTitel(c,G.buch||'',o))+hangman(c,G.buch||'',o,G.h,v==='hang')+(o?'':`<p>${me?'Nenne dem Spielmacher einen Buchstaben oder das ganze Wort.':'Bitte nicht vorsagen!'}</p>`));
 if(v==='toene')return box(k+h(o?c[0]:'Welches Lied ist das?')+`<p class="sol">${o?c[1]:'Der Ton kommt aus dem Master-Handy. '+sag}</p>`);
 if(v==='worte')return box(k+h(c[0])+(c[3]?`<p class="word">${c[3]}</p>`:'')+`<p class="sol">${o?`<strong>${c[1]}</strong>${c[2]}`:G.h>1?tippe(c):sag}</p>`);
 if(G.uhr&&!G.t&&!o)return box(k+h('Gleich kommt ein Thema')+'<p class="sol">Fünf Begriffe in 30 Sekunden.</p>');
@@ -914,25 +1088,27 @@ timer=setTimeout(connect,wait)};
 document.addEventListener('visibilitychange',connect);addEventListener('hashchange',()=>location.reload());
 const merge=()=>{const f=folk(),add=joined.filter(n=>!f.includes(n));if(add.length){S.who=[...f,...add].join(', ');save()}};
 
+const wortWeiter=()=>{S.i.wort=(S.i.wort||0)+1;if(S.i.wort>=WORT.length)vonVorn('wort')};
 const DO={iam(v){S.me=v;rename=false;save();connect();show()},
 join(){const v=$('#me').value.replace(/[,\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,20);if(!v){$('#me').focus();return}DO.iam(G?.who?.find(n=>n.toLowerCase()===v.toLowerCase())||v)},
 rename(){rename=true;show()},say(v){answer(v)},
 send(){const v=$('#ans').value.trim();if(!v||S&&G.view==='zahl'&&isNaN(num(v))){$('#note').textContent=G.view==='zahl'?'Bitte eine Zahl eintragen.':'Bitte erst etwas eintragen.';return}answer(v)},
-home:()=>go('home'),play(v){if(DECK[v+'2']){S.want=v;go('stufe')}else DO.level(v)},level(v){S.r=0;S.blei=null;go(v)},next,pass,skipc(){step();show()},mine(){S.p++;go('home')},
+home:()=>go('home'),play(v){if(zwei(v)){S.want=v;go('stufe')}else DO.level(v)},level(v){S.r=0;S.blei=null;go(v)},next,pass,skipc(){step();show()},mine(){S.p++;go('home')},
 watch(v){const[,,m,u]=MEDIA[S.view][v];if(!S.seen[u]){S.seen[u]=1;S.min+=m}S.now=+v;push();setTimeout(paint)},
-again(){S.i[S.view]=0;show()},
+again(){vonVorn(S.view);show()},
 
 pick(v){const n=folk()[v],P=picks();S.picks=P.includes(n)?P.filter(x=>x!==n):[...P,n];paint();$(`[data-do=pick][data-v="${v}"]`).focus()},
 give(){const P=picks();if(P.length)score(P);next()},
-tile(){S.h++;uncover(S.i.klick||0,S.h);save();push();if(S.h>=FELDER)paint()},
-ton(v){const c=TOENE[S.i.toene||0];$('#laut').textContent='Die Melodie läuft.';spiele(ausschnitt(c[2],+v||S.h),()=>{const l=$('#laut');if(l)l.textContent='Noch einmal? Einfach wieder antippen.'})},
+tile(){S.h++;uncover(nr(),S.h);save();push();if(S.h>=FELDER)paint()},
+ton(v){const c=TOENE[nr()];$('#laut').textContent='Die Melodie läuft.';spiele(ausschnitt(c[2],+v||S.h),()=>{const l=$('#laut');if(l)l.textContent='Noch einmal? Einfach wieder antippen.'})},
+bu(x){const c=SOLO[S.view][nr()];if(S.open||S.buch.includes(x))return;S.buch+=x;if(fertig(c,S.buch)||falsch(c,S.buch).length>=ENDE)return DO.open();paint();$('.abc').focus({preventScroll:true})},
 mehr(){S.h++;paint();DO.ton()},
 solo(v){if(v&&counts())score([turn()]);T=null;step();++S.r>=(folk().length||ZIEL)?pass():show()},
 treffer(){if(++S.h>ZIEL)S.open=true;S.open?(T=null,show()):(paint(),$('[data-do=treffer]').focus({preventScroll:true}))},
 weg(){S.h--;paint();$('[data-do=treffer]').focus({preventScroll:true})},
 los(){T={end:Date.now()+30000,hit:0};show()},
 uhr(){S.uhr=!S.uhr;paint();$('[data-do=uhr]').focus({preventScroll:true})},
-best(){if(S.on){const f=folk(),w=near(f.map((_,k)=>S.guess[k]),ZAHL[S.i.zahl||0][2]);if(w.length)score(w.map(k=>f[k]))}next()},
+best(){if(S.on){const f=folk(),w=near(f.map((_,k)=>S.guess[k]),ZAHL[nr()][2]);if(w.length)score(w.map(k=>f[k]))}next()},
 full(){const no=()=>{const b=$('#full');if(b)b.outerHTML='<p>Vollbild ist auf diesem Gerät gesperrt.</p>'};try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(no)}catch{no()}},
 undo(){S.last.forEach(n=>{S.ind[K(n)]=Math.max(0,own(n)-1)});S.last=[];paint();$('[data-do=on]').focus()},
 on(){S.on=!S.on;paint();$('[data-do=on]').focus()},
@@ -947,8 +1123,8 @@ size(){S.size=(S.size+1)%3;paint();$('[data-do=size]').focus()},
 ask(){ask=true;paint();$('[data-do=noreset]').focus()},noreset(){ask=false;paint();$('[data-do=ask]').focus()},
 reset(){const z=S.size,w=S.who,on=S.on;S={...fresh(),size:z,who:w,on};go('home')},
 start(){T={end:Date.now()+90000,hit:0};show()},
-hit(v){T.hit++;if(v)score([v]);DO.skip()},skip(){S.i.wort=(S.i.wort||0)+1;show()},
-wend(){S.i.wort=(S.i.wort||0)+1;T=null;++S.r>=ROUND.wort?pass():show()},
+hit(v){T.hit++;if(v)score([v]);DO.skip()},skip(){wortWeiter();show()},
+wend(){wortWeiter();T=null;++S.r>=ROUND.wort?pass():show()},
 pour(){let R=BLEI.map((_,k)=>k).filter(k=>!S.cast.includes(k));if(!R.length){S.cast=[];R=BLEI.map((_,k)=>k).filter(k=>k!==S.blei?.k)}const k=R[Math.floor(Math.random()*R.length)];S.cast.push(k);S.blei={k,d:blob()};S.open=false;show()},
 boom(){fire(9)}};
 
