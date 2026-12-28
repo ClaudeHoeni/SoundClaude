@@ -137,13 +137,98 @@ const W="Wer bin ich?",RATEN=[
 ["Welcher Schuh passt an keinen Fuß?","Der Handschuh",""],
 [W,"Die Schreibmaschine","Und wer sich vertippte, brauchte Tipp-Ex.",["Ich bin ein Ding und war früher in jedem Büro zu hören.","Am Ende jeder Zeile klingelte ich.","Ich brauchte ein Farbband."]]
 ];
+// Knifflige Stufe
+const QUIZ2=[
+["In welchem Jahr nahm der NDR „Dinner for One“ auf?", ["1963", "1957", "1971"], "Gedreht wurde in Hamburg, vor Publikum."],
+["Wer spielt die Miss Sophie in „Dinner for One“?", ["May Warden", "Margaret Rutherford", "Joan Hickson"], "Den Butler James spielt Freddie Frinton."],
+["Wer sitzt NICHT an Miss Sophies Tafel?", ["Lord Pemberton", "Mr. Pommeroy", "Mr. Winterbottom"], "Dazu kommen Sir Toby und Admiral von Schneider."],
+["Wer spielte das Ekel Alfred Tetzlaff?", ["Heinz Schubert", "Günter Pfitzmann", "Diether Krebs"], "Diether Krebs war der Schwiegersohn."],
+["Wer wurde 1964 der erste Meister der Bundesliga?", ["1. FC Köln", "Borussia Dortmund", "Hamburger SV"], "Die Liga war 1963 mit 16 Vereinen gestartet."],
+["Wer wurde 1966 Nachfolger von Bundeskanzler Ludwig Erhard?", ["Kurt Georg Kiesinger", "Willy Brandt", "Rainer Barzel"], "Er führte die erste Große Koalition im Bund."],
+["Wie hieß der erste „Tatort“ im Jahr 1970?", ["Taxi nach Leipzig", "Reifezeugnis", "Duisburg-Ruhrort"], "Mit Walter Richter als Kommissar Trimmel."],
+["Wie viele autofreie Sonntage gab es 1973 in der Ölkrise?", ["Vier", "Zwei", "Acht"], "Los ging es am 25. November. Wer ist über die Autobahn spaziert?"],
+["Wer schoss 1974 das Tor der DDR gegen die Bundesrepublik?", ["Jürgen Sparwasser", "Joachim Streich", "Hans-Jürgen Dörner"], "Es stand am Ende 1:0. Weltmeister wurde trotzdem die Bundesrepublik."],
+["Wer gewann 1972 in München Gold im Weitsprung?", ["Heide Rosendahl", "Ulrike Meyfarth", "Renate Stecher"], "Ulrike Meyfarth siegte mit 16 Jahren im Hochsprung."],
+["Welche Band sang 1982 „Da Da Da“?", ["Trio", "Ideal", "Extrabreit"], "Drei Herren aus Großenkneten in Niedersachsen."],
+["In welcher Stadt gewann ABBA 1974 mit „Waterloo“?", ["Brighton", "Stockholm", "Luxemburg"], "Es war der erste Sieg für Schweden."],
+["Wer moderierte ab 1983 als Erster „Formel Eins“?", ["Peter Illmann", "Ingolf Lück", "Kai Böcking"], "Musikvideos im Fernsehen, das war damals neu."],
+["Wie heißt Oberinspektor Derrick mit Vornamen?", ["Stephan", "Harry", "Erwin"], "Harry war sein Assistent, Harry Klein."],
+["Wann kam der erste VW Golf auf den Markt?", ["1974", "1970", "1978"], "Er löste den Käfer als Bestseller ab."],
+["Seit wann gibt es in Deutschland fünfstellige Postleitzahlen?", ["1993", "1990", "1997"], "„Fünf ist Trümpf“, sagte die Werbefigur Rolf."],
+["Wer verkündete am 9. November 1989 die neue Reiseregelung der DDR?", ["Günter Schabowski", "Egon Krenz", "Hans Modrow"], "„Sofort, unverzüglich“, stammelte er vor der Presse."]
+];
+const WISSEN2=[
+["Wie heißt die Hauptstadt von Kanada?", ["Ottawa", "Toronto", "Montreal"], "Toronto ist nur die größte Stadt."],
+["Wie heißt die Hauptstadt von Kasachstan?", ["Astana", "Almaty", "Bischkek"], "Von 2019 bis 2022 hieß sie Nur-Sultan."],
+["Welches Element hat das Zeichen Sn?", ["Zinn", "Silizium", "Antimon"], "Vom lateinischen Wort „stannum“."],
+["Welcher Planet dreht sich andersherum als die Erde?", ["Die Venus", "Der Mars", "Der Saturn"], "Dort geht die Sonne im Westen auf."],
+["Welches Bundesland hat die wenigsten Einwohner?", ["Bremen", "Das Saarland", "Mecklenburg-Vorpommern"], "Rund 700.000 Menschen leben dort."],
+["Wer komponierte „Die Moldau“?", ["Bedřich Smetana", "Antonín Dvořák", "Leoš Janáček"], "Als er das Stück schrieb, war er schon taub."],
+["Welches Land hat samt Überseegebieten die meisten Zeitzonen?", ["Frankreich", "Russland", "USA"], "Zwölf sind es, dank Inseln auf der ganzen Welt."],
+["Wo wird im Körper Insulin gebildet?", ["In der Bauchspeicheldrüse", "In der Leber", "In der Schilddrüse"], "Es senkt den Blutzucker."],
+["In welchem Jahr endete der Dreißigjährige Krieg?", ["1648", "1618", "1713"], "Mit dem Westfälischen Frieden von Münster und Osnabrück."],
+["Welcher See ist der tiefste der Welt?", ["Der Baikalsee", "Der Tanganjikasee", "Der Titicacasee"], "Über 1.600 Meter tief."],
+["Wer wählt den Bundeskanzler?", ["Der Bundestag", "Die Bundesversammlung", "Der Bundesrat"], "Die Bundesversammlung wählt den Bundespräsidenten."],
+["Womit bezahlt man in Vietnam?", ["Mit Dong", "Mit Baht", "Mit Rupien"], "Ein Kaffee kostet dort Zehntausende."],
+["Welche Meerenge trennt Asien und Nordamerika?", ["Die Beringstraße", "Die Magellanstraße", "Die Hudsonstraße"], "An der schmalsten Stelle sind es rund 85 Kilometer."],
+["Wie lange braucht das Licht von der Sonne zur Erde?", ["Gut acht Minuten", "Gut acht Sekunden", "Gut acht Stunden"], "Für rund 150 Millionen Kilometer."],
+["Wie heißt der kleinste Knochen des Menschen?", ["Steigbügel", "Hammer", "Amboss"], "Er sitzt im Mittelohr und ist etwa drei Millimeter lang."],
+["An welchem Fluss liegt Erfurt?", ["An der Gera", "An der Saale", "An der Ilm"], "Die Krämerbrücke führt darüber."],
+["Wer sagt in Goethes Drama „Das also war des Pudels Kern“?", ["Faust", "Mephisto", "Wagner"], "Aus dem Pudel wurde gerade Mephisto."],
+["Wie viele Mitgliedsstaaten hat die Europäische Union?", ["27", "25", "30"], "Großbritannien trat Anfang 2020 aus."]
+];
+const RATEN2=[
+[W, "Hildegard Knef", "„Für mich soll’s rote Rosen regnen.“", ["Ich kam 1925 in Ulm zur Welt.", "Mein Film „Die Sünderin“ war 1951 ein Skandal.", "Ich wünschte mir rote Rosen."]],
+["Wer es macht, sagt es nicht. Wer es nimmt, erkennt es nicht. Wer es erkennt, nimmt es nicht. Was ist das?", "Falschgeld", ""],
+[W, "Willy Brandt", "1971 bekam er den Friedensnobelpreis.", ["Ich kam in Lübeck zur Welt und hieß zuerst Herbert Frahm.", "Im Krieg lebte ich in Norwegen und Schweden.", "In Warschau fiel ich 1970 auf die Knie."]],
+["Welches Wort wird immer falsch geschrieben?", "Das Wort „falsch“", ""],
+[W, "Der Zauberwürfel", "Es gibt über 43 Trillionen Stellungen.", ["Ich bin ein Ding und wurde in Budapest erfunden.", "Mein Erfinder heißt Ernő.", "Wer mich verdreht, bekommt mich kaum wieder hin."]],
+[W, "Bertha Benz", "Die erste Fernfahrt der Welt, rund 100 Kilometer.", ["Ich lebte in Mannheim und war die Frau eines Erfinders.", "1888 fuhr ich mit zwei Söhnen nach Pforzheim.", "Getankt habe ich in einer Apotheke."]],
+["Es hat Städte ohne Häuser, Wälder ohne Bäume und Flüsse ohne Wasser. Was ist das?", "Die Landkarte", ""],
+[W, "Max Schmeling", "Er wurde 99 Jahre alt.", ["Ich kam 1905 in der Uckermark zur Welt.", "Nach der Karriere verkaufte ich Coca-Cola.", "1936 schlug ich Joe Louis k. o."]],
+["Wie viele Monate haben 28 Tage?", "Alle zwölf", "Manche haben noch ein paar mehr."],
+[W, "Peter Ustinov", "Schauspieler, Autor und Sonderbotschafter von Unicef.", ["Ich kam 1921 in London zur Welt und sprach viele Sprachen.", "In „Quo vadis?“ war ich Kaiser Nero.", "Ich spielte den Meisterdetektiv Hercule Poirot."]],
+[W, "Die Musikkassette", "Rettung bei Bandsalat: ein Bleistift.", ["Ich bin ein Ding und wurde 1963 in Berlin vorgestellt.", "Ich habe zwei Seiten.", "Ein Bleistift war mein bester Freund."]],
+[W, "Franz Beckenbauer", "Weltmeister 1974 als Spieler und 1990 als Teamchef.", ["Ich kam 1945 in München zur Welt.", "Ich habe gesungen: „Gute Freunde kann niemand trennen“.", "Man nannte mich den Kaiser."]]
+];
+// Belegt mit Quellen vom 28.12.2026
+const JAHR=[
+["Wer wurde 2026 Fußball-Weltmeister?", ["Spanien", "Argentinien", "Frankreich"], "1:0 nach Verlängerung gegen Argentinien."],
+["Welches Land führte am 1. Januar 2026 den Euro ein?", ["Bulgarien", "Rumänien", "Tschechien"], "Damit hat die Eurozone 21 Länder."],
+["Welches Land gewann 2026 in Wien den Eurovision Song Contest?", ["Bulgarien", "Finnland", "Israel"], "Dara sang „Bangaranga“. Sarah Engels wurde für Deutschland 23."],
+["Wer wurde im Juli 2026 Bundestrainer?", ["Jürgen Klopp", "Hansi Flick", "Thomas Tuchel"], "Er folgte auf Julian Nagelsmann."],
+["Wer wurde im Mai 2026 Ministerpräsident von Baden-Württemberg?", ["Cem Özdemir", "Manuel Hagel", "Thomas Strobl"], "Er folgte auf Winfried Kretschmann."],
+["Wie hieß der Buckelwal, der sich 2026 in die Ostsee verirrte?", ["Timmy", "Moby", "Willy"], "Wochenlang bangten viele um ihn. Im Mai fand man ihn tot vor Dänemark."],
+["Gegen wen schied Deutschland bei der Fußball-WM 2026 aus?", ["Paraguay", "Ecuador", "Marokko"], "Im Sechzehntelfinale, 3:4 im Elfmeterschießen."],
+["Wie heißt das Wort des Jahres 2026?", ["Anpassungskrise", "Brandmauer", "Digitale Gewalt"], "Die beiden anderen kamen auf die Plätze zwei und drei."],
+["Bei welchem Turnier holte Alexander Zverev 2026 seinen ersten Grand-Slam-Titel?", ["French Open", "Wimbledon", "Australian Open"], "Im September gewann er auch die US Open."],
+["Wer löste 2026 in Ungarn Viktor Orbán als Regierungschef ab?", ["Péter Magyar", "Péter Szijjártó", "Klára Dobrev"], "Orbán hatte seit 2010 durchgehend regiert."],
+["Wie viele Menschen flogen 2026 mit Artemis 2 um den Mond?", ["Vier", "Zwei", "Sechs"], "So weit von der Erde entfernt war vorher noch niemand."],
+["Wer wurde 2026 mit 20 Jahren jüngster Formel-1-Weltmeister?", ["Kimi Antonelli", "Oscar Piastri", "Oliver Bearman"], "Der Italiener fährt für Mercedes."],
+["Was kostet das Deutschlandticket seit Januar 2026 im Monat?", ["63 Euro", "58 Euro", "69 Euro"], "Gestartet war es 2023 mit 49 Euro."],
+["Wie heißt das Jugendwort des Jahres 2026?", ["Ragebait", "Crashout", "Das crazy"], "So heißt ein Beitrag im Internet, der absichtlich wütend machen soll."],
+["Wer gewann im Februar 2026 das Finale der Handball-EM gegen Deutschland?", ["Dänemark", "Frankreich", "Kroatien"], "34:27, und das vor eigenem Publikum."],
+["Wie heiß war es beim deutschen Hitzerekord im Juni 2026?", ["41,8 Grad", "39,9 Grad", "43,6 Grad"], "Gemessen am 27. Juni in Möckern-Drewitz in Sachsen-Anhalt."],
+["Wer regiert seit Mai 2026 Rheinland-Pfalz?", ["Gordon Schnieder", "Alexander Schweitzer", "Volker Wissing"], "Er ist von der CDU und regiert zusammen mit der SPD."],
+["In welcher Sportart wurden die deutschen Männer 2026 Weltmeister?", ["Hockey", "Handball", "Eishockey"], "1:0 im Finale gegen Spanien, der Titel wurde verteidigt."],
+["Mit wem unterzeichnete die EU im Januar 2026 nach über 25 Jahren ein Handelsabkommen?", ["Mit den Mercosur-Staaten", "Mit den USA", "Mit China"], "Dazu gehören unter anderem Brasilien und Argentinien."],
+["Was gelang Sabastian Sawe 2026 beim London-Marathon?", ["Eine Zeit unter zwei Stunden", "Der zehnte Sieg in Folge", "Ein Sieg barfuß"], "1:59:30 Stunden, Weltrekord."],
+["Wie hoch ist der Mindestlohn im Jahr 2026?", ["13,90 Euro", "12,82 Euro", "15,00 Euro"], "12,82 Euro waren es 2025."],
+["Welcher Vogel war 2026 Vogel des Jahres?", ["Das Rebhuhn", "Der Hausrotschwanz", "Die Mehlschwalbe"], "Die Mehlschwalbe folgt 2027."],
+["In welcher Sportart gewann Philipp Raimund 2026 Olympia-Gold?", ["Skispringen", "Biathlon", "Rodeln"], "Auf der Normalschanze."],
+["Wer übernimmt am 1. Januar 2027 kommissarisch die Leitung der Vereinten Nationen?", ["Catherine Pollard", "Michelle Bachelet", "Christine Lagarde"], "Für zwei Monate, als erste Frau. António Guterres hört auf."],
+["Über welchem Land war am 12. August 2026 eine totale Sonnenfinsternis zu sehen?", ["Spanien", "Italien", "Griechenland"], "In Deutschland war die Sonne nur teilweise verdeckt."],
+["Aus welchem Land kommt Navi Pillay, die Friedensnobelpreisträgerin 2026?", ["Südafrika", "Indien", "Kenia"], "Die Juristin war UN-Hochkommissarin für Menschenrechte."],
+["Welcher Film gewann 2026 den Oscar als bester Film?", ["One Battle After Another", "Hamnet", "Blood & Sinners"], "Insgesamt bekam er sechs Oscars."],
+["Wie viel dürfen Rentner mit der Aktivrente seit 2026 im Monat steuerfrei dazuverdienen?", ["Bis 2.000 Euro", "Bis 1.000 Euro", "Bis 3.000 Euro"], "Das gilt für Angestellte ab der Regelaltersgrenze."]
+];
 const SPRUCH=[["Morgenstund …","hat Gold im Mund."],["Wer im Glashaus sitzt, …","soll nicht mit Steinen werfen."],["Der Apfel fällt …","nicht weit vom Stamm."],["Viele Köche …","verderben den Brei."],["Wer andern eine Grube gräbt, …","fällt selbst hinein."],["Was der Bauer nicht kennt, …","das frisst er nicht."],["Alte Liebe …","rostet nicht."],["Wenn die Katze aus dem Haus ist, …","tanzen die Mäuse auf dem Tisch."],["Der Krug geht so lange zum Brunnen, …","bis er bricht."],["Einem geschenkten Gaul …","schaut man nicht ins Maul."],["Lieber den Spatz in der Hand …","als die Taube auf dem Dach."],["Was Hänschen nicht lernt, …","lernt Hans nimmermehr."],["Eine Krähe …","hackt der anderen kein Auge aus."],["Wer den Pfennig nicht ehrt, …","ist des Talers nicht wert."],["In der Not …","frisst der Teufel Fliegen."],["Wo gehobelt wird, …","da fallen Späne."],["Steter Tropfen …","höhlt den Stein."],["Wie man in den Wald hineinruft, …","so schallt es heraus."],["Man soll den Tag …","nicht vor dem Abend loben."],["Gut Ding …","will Weile haben."],["Kräht der Hahn auf dem Mist, …","ändert sich das Wetter oder es bleibt, wie es ist."],["Ein blindes Huhn …","findet auch mal ein Korn."],["Schuster, …","bleib bei deinem Leisten."],["Ende gut, …","alles gut."]];
 const LIED=[["Griechischer …","Wein","Udo Jürgens"],["Marmor, Stein und …","Eisen bricht","Drafi Deutscher"],["Pack die …","Badehose ein","Die kleine Cornelia"],["Ein Bett im …","Kornfeld","Jürgen Drews"],["Schuld war nur der …","Bossa Nova","Manuela"],["Er gehört …","zu mir","Marianne Rosenberg"],["Junge, komm …","bald wieder","Freddy Quinn"],["Tränen …","lügen nicht","Michael Holm"],["Zwei kleine …","Italiener","Conny Froboess"],["Über den …","Wolken","Reinhard Mey"],["Fiesta …","Mexicana","Rex Gildo"],["Liebeskummer …","lohnt sich nicht","Siw Malmkvist"],["Rote Lippen …","soll man küssen","Cliff Richard"],["Aber bitte …","mit Sahne","Udo Jürgens"],["Weiße Rosen …","aus Athen","Nana Mouskouri"],["Das bisschen …","Haushalt","Johanna von Koczian"],["Über sieben Brücken …","musst du gehn","Karat, später auch Peter Maffay"],["Er steht …","im Tor","Wencke Myhre"],["Ich war noch niemals …","in New York","Udo Jürgens"],["99 …","Luftballons","Nena"],["Atemlos …","durch die Nacht","Helene Fischer"],["Mit 66 Jahren, …","da fängt das Leben an","Udo Jürgens"]].map(([q,a,n])=>[q,a,n+". Und jetzt alle zusammen den Refrain!"]);
 const ZAHL=[["Wie hoch ist die Zugspitze?","Meter",2962],["Wie oft stolpert James in „Dinner for One“ über den Tigerkopf?","Mal",11],["Wie viele Knochen hat ein erwachsener Mensch?","Knochen",206],["Wie viele Stufen führen auf den Südturm des Kölner Doms?","Stufen",533],["Wie viele Tasten hat ein normales Klavier?","Tasten",88],["Wie viele Millionen VW Käfer wurden insgesamt gebaut?","Millionen",21.5],["Wie tief ist der Bodensee an der tiefsten Stelle?","Meter",251],["Wie hoch ist der Eiffelturm mit Antenne?","Meter",330],["Wie viele Stunden hat ein Jahr mit 365 Tagen?","Stunden",8760],["Wie lang war die Mauer rund um West-Berlin?","Kilometer",155],["Wie lang war die Titanic?","Meter",269],["Wie viele Jahre war Elisabeth II. Königin?","Jahre",70],["Wie hoch ist das Brandenburger Tor mit Quadriga?","Meter",26],["Wie viele Meter hat ein Marathon?","Meter",42195]];
 const WORT="Wählscheibe,Selfie,Tanzkapelle,Heißluftfritteuse,Nierentisch,Navi,Eierlikör,Raclette,Petticoat,Staubsaugerroboter,Kaffeekränzchen,Luftschlange,Schreibmaschine,Kreuzfahrt,Käseigel,Hexenschuss,Tanzstunde,Sprachnachricht,Lockenwickler,Glücksschwein,Plattenspieler,Schwiegermutter,Kaltmamsell,Smartphone,Poesiealbum,Wunderkerze,Tante-Emma-Laden,Fernbedienung,Hollywoodschaukel,Schornsteinfeger,Kassettenrekorder,Thermomix,Bohnerwachs,Fondue,Telefonzelle,Elektroauto,Sonntagsbraten,Videoanruf,Teppichklopfer,Neujahrsvorsatz,Milchkanne,Passwort,Einweckglas,Feuerzangenbowle,Musikbox,Sektkorken,Rollschuhe,Wärmflasche,Campingplatz,Kleeblatt".split(",");
 const REDE=["Was war dein erstes eigenes Fahrzeug, und wohin ging die erste große Fahrt?","Zu welchem Lied hast du früher am liebsten getanzt?","Welches Silvester ist dir besonders in Erinnerung geblieben?","Was hast du dir vom ersten selbst verdienten Geld gekauft?","Welches Essen von früher würdest du gern noch einmal probieren?","Welchen Streich hast du als Kind gespielt?","Was gab es früher, das heute wieder in Mode kommen sollte?","Welche Erfindung hat dein Leben am meisten erleichtert?","Wohin ging dein allererster Urlaub?","Welche Mode hast du mitgemacht, über die du heute lachst?","Welcher Lehrer ist dir im Gedächtnis geblieben, und warum?","Welche Fernsehsendung durfte früher niemand stören?","Welchen Rat würdest du deinem 20-jährigen Ich geben?","Was können die Jüngeren hier am Tisch besser als du? Und was kannst du besser?","Wer am Tisch hat dich dieses Jahr zum Lachen gebracht, und womit?","Welches kleine Glück hat dir dieses Jahr gutgetan?","Was möchtest du nächstes Jahr zum ersten Mal tun?","Worauf freust du dich im neuen Jahr am meisten?"].map(q=>[q]);
 const BLEI=[["Ein Schiff","Eine schöne Reise wartet. Koffer schon mal lüften."],["Ein Herz","Jemand am Tisch hat dich lieber, als er zugibt."],["Ein Fisch","Du bekommst eine gute Einladung zum Essen."],["Eine Glocke","Eine frohe Nachricht kommt per Post oder Telefon."],["Ein Pantoffel","Das Jahr wird gemütlich. Und du hast es verdient."],["Ein Hut","Du wirst überraschend um Rat gefragt."],["Ein Stern","Ein lang gehegter Wunsch rückt näher."],["Ein Vogel","Besuch kommt von weit her. Kuchen bereithalten!"],["Ein Schlüssel","Du findest wieder, was du lange gesucht hast."],["Eine Torte","Im neuen Jahr gibt es öfter etwas zu feiern."],["Ein Baum","Du bleibst standfest, und deine Pläne wachsen."],["Eine Brille","Du siehst etwas, das alle anderen übersehen."],["Ein Tanzschuh","Du wirst zum Tanz aufgefordert. Vielleicht noch heute."],["Eine Wolke","Kurz bedeckt, dann lange heiter."],["Ein Schwein","Mehr Glück geht gar nicht. Kauf ruhig ein Los."],["Ein Schirm","Du kommst gut geschützt durchs ganze Jahr."]];
-const DECK={quiz:QUIZ,wissen:WISSEN,raten:RATEN,spruch:SPRUCH,lied:LIED,zahl:ZAHL,rede:REDE};
+const DECK={quiz:QUIZ,quiz2:QUIZ2,wissen:WISSEN,wissen2:WISSEN2,raten:RATEN,raten2:RATEN2,jahr:JAHR,spruch:SPRUCH,lied:LIED,zahl:ZAHL,rede:REDE};
 // Laufzeiten in Minuten, 0 = unbekannt
 const MEDIA={video:[
 ["Dinner for One", "Das Original vom NDR. ARD Mediathek", 18, "https://www.ardmediathek.de/video/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80NDM3XzIwMjAtMTItMzEtMTUtNTA"],
@@ -166,13 +251,14 @@ const MEDIA={video:[
 ["Die kleine Kneipe", "Peter Alexander. YouTube", 4, "https://www.youtube.com/watch?v=6lLpJJpGwfg"],
 ["Happy New Year", "ABBA. YouTube", 0, "https://www.youtube.com/watch?v=3Uo0JAUWijM"],
 ["An der schönen blauen Donau", "Der Walzer für kurz nach Mitternacht. YouTube", 0, "https://www.youtube.com/watch?v=NM4sWb6-5fY"]]};
-const ROUND={quiz:5,wissen:5,raten:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,wissen:8,raten:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10};
-const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"]];
+const ROUND={quiz:5,quiz2:5,wissen:5,wissen2:5,raten:5,raten2:5,jahr:5,spruch:5,lied:5,zahl:5,rede:3,wort:1},MIN={quiz:8,quiz2:8,wissen:8,wissen2:8,raten:8,raten2:8,jahr:8,spruch:5,lied:8,zahl:8,rede:10,wort:3,blei:10};
+const GAMES=[["quiz","Weißt du noch?","Quiz über Silvester, Fernsehen und früher"],["wissen","Wissensfragen","Allgemeinwissen quer durch alle Themen"],["raten","Ratefragen","Rätsel und Wer bin ich? mit Hinweisen"],["jahr","Das war 2026","Politik, Gesellschaft und Sport"],["spruch","Sprichwörter","Wer kennt das Ende?"],["lied","Schlager-Lücke","Titel ergänzen, danach alle singen"],["zahl","Gut geschätzt","Schätzrunde: Wer ist am nächsten dran?"],["wort","Erklär’s mal!","Begriffe umschreiben, 90 Sekunden"],["rede","Erzähl doch mal","Karten zum Reden, ohne Punkte"],["video","Sketche","Dinner for One, Ekel Alfred und andere Klassiker"],["musik","Musik","Ein Lied für alle, zum Mitsingen oder Tanzen"],["blei","Bleigießen","Ganz ohne Blei: Was bringt das neue Jahr?"],["uhr","Mitternacht","Countdown und Feuerwerk"],["quiz2","Weißt du noch?, knifflig"],["wissen2","Wissensfragen, knifflig"],["raten2","Ratefragen, knifflig"]];
 
 const HELP={
-quiz:"Lies die Frage und die drei Antworten vor. Alle raten laut mit. Wer ein Handy hat, tippt die Antwort dort. Nach dem Auflösen vergibst du die Punkte.",
-wissen:"Wie beim Quiz, nur mit Allgemeinwissen statt Erinnerungen: Frage und drei Antworten vorlesen und auflösen.",
-raten:"Bei „Wer bin ich?“ deckst du bis zu drei Hinweise nacheinander auf. Dazwischen kommen kurze Rätsel. Wer es zuerst weiß, bekommt den Punkt.",
+quiz:"Lies die Frage und die drei Antworten vor. Alle raten laut mit. Wer ein Handy hat, tippt die Antwort dort. Nach dem Auflösen vergibst du die Punkte. Es gibt eine leichte und eine knifflige Stufe.",
+wissen:"Wie beim Quiz, nur mit Allgemeinwissen statt Erinnerungen: Frage und drei Antworten vorlesen und auflösen. Es gibt eine leichte und eine knifflige Stufe.",
+raten:"Bei „Wer bin ich?“ deckst du bis zu drei Hinweise nacheinander auf. Dazwischen kommen kurze Rätsel. Wer es zuerst weiß, bekommt den Punkt. Es gibt eine leichte und eine knifflige Stufe.",
+jahr:"Fragen zu Politik, Gesellschaft und Sport aus dem Jahr 2026, jeweils mit drei Antworten zur Auswahl.",
 spruch:"Lies den Anfang vor. Wer das Ende zuerst ruft, bekommt den Punkt.",
 lied:"Lies den halben Titel vor. Wer ihn zuerst ergänzt, bekommt den Punkt. Danach singen alle den Refrain.",
 zahl:"Jeder schätzt am eigenen Handy. Für alle anderen tippst du die Zahl ein. Die App zeigt die Lösung und wer am nächsten dran ist.",
@@ -234,8 +320,9 @@ const award=()=>{const f=folk(),P=picks();return counts()?`<p><strong>Wer bekomm
 
 const lead=b=>`<svg id="lead" viewBox="0 0 400 300" role="img" aria-label="Gegossene Figur"><ellipse cx="200" cy="262" rx="130" ry="16" fill="#e6c9bd"/><path d="${b.d}" fill="#8d8a99"/><path d="${b.d}" fill="#c9c7d3" transform="translate(52 34) scale(.74)"/><path d="${b.d}" fill="#eceaf2" transform="translate(110 62) scale(.36)"/></svg>`;
 const V={
+stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig</button></div></div>`,
 home:()=>`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Silvester-Spieleabend</h1><p id="until">${until()}</p>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}</div></div></div>
-<div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}</section><div class="tiles">${GAMES.map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${MIN[g]?`<small>${info(g)}</small>`:''}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
+<div class="wrap"><section class="turn"><h2>${person()?esc(person())+' ist dran':'Wer sucht etwas aus?'}</h2><p>${person()?esc(person())+' darf':'Alle dürfen reihum'} etwas aussuchen, du tippst es an. Die anderen Handys folgen von selbst. Das Fragezeichen erklärt jeden Punkt.${S.min?` Bisher etwa ${S.min} Minuten Programm.`:''}</p>${link()}${GUEST?`<button class="line" data-do="qr" aria-expanded="${qrOpen}">${qrOpen?'QR-Code ausblenden':'QR-Code für die anderen Handys'}</button>`:''}${qrOpen&&GUEST?`<div class="code">${guestQr()}<p>Mit der Kamera scannen, Namen eintragen, fertig.</p></div>`:''}</section><div class="tiles">${GAMES.filter(x=>x[2]).map(([g,t,d])=>`<div class="tile${tip===g?' open':''}"><button data-do="play" data-v="${g}" aria-describedby="t-${g}"><h2>${t}</h2><span>${d}</span>${MIN[g]?`<small>${info(g)}${DECK[g+'2']?', zwei Stufen':''}</small>`:''}</button><button class="q" data-do="tip" data-v="${g}" aria-expanded="${tip===g}" aria-label="Erklärung zu ${t}">?</button><p class="tip" id="t-${g}">${HELP[g]}</p></div>`).join('')}</div>
 <label class="who" for="who">Wer spielt mit? Wer ein Handy hat, erscheint von selbst. Alle anderen hier eintragen, mit Komma getrennt<input id="who" autocomplete="off" placeholder="zum Beispiel Erna, Karl, Petra" value="${esc(S.who)}"></label>
 <p>${folk().length?'Gleiche Vornamen bitte unterscheiden, etwa Karl M. und Karl B.':S.on?'Für die Punktewertung braucht die App die Namen.':'Mit Namen sagt die App an, wer als Nächstes dran ist.'}</p>
 <div class="foot"><button class="line" data-do="on" aria-pressed="${S.on}">Punktewertung: ${S.on?'an':'aus'}</button>${counts()?`<button class="go" data-do="play" data-v="sieger">Gewinner zeigen</button>${S.last.length?`<button class="line" data-do="undo">Letzten Punkt zurücknehmen (${esc(und(S.last))})</button>`:''}`:''}</div>
@@ -326,7 +413,7 @@ const DO={iam(v){S.me=v;rename=false;save();connect();show()},
 join(){const v=$('#me').value.replace(/[,\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,20);if(!v){$('#me').focus();return}DO.iam(G?.who?.find(n=>n.toLowerCase()===v.toLowerCase())||v)},
 rename(){rename=true;show()},say(v){answer(v)},
 send(){const v=$('#ans').value.trim();if(!v||S&&G.view==='zahl'&&isNaN(num(v))){$('#note').textContent=G.view==='zahl'?'Bitte eine Zahl eintragen.':'Bitte erst etwas eintragen.';return}answer(v)},
-home:()=>go('home'),play(v){S.r=0;S.blei=null;go(v)},next,pass,skipc(){step();show()},mine(){S.p++;go('home')},
+home:()=>go('home'),play(v){if(DECK[v+'2']){S.want=v;go('stufe')}else DO.level(v)},level(v){S.r=0;S.blei=null;go(v)},next,pass,skipc(){step();show()},mine(){S.p++;go('home')},
 watch(v){const[,,m,u]=MEDIA[S.view][v];if(!S.seen[u]){S.seen[u]=1;S.min+=m}S.now=+v;push();setTimeout(paint)},
 again(){S.i[S.view]=0;show()},
 
