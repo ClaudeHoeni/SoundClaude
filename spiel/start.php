@@ -39,6 +39,7 @@ section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-al
 svg{width:min(100%,320px);height:auto;background:#fff;border-radius:12px}section a{color:#8a1f45;font-weight:700}
 button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:12px 24px;cursor:pointer}
 </style></head><body><main>
+<div id="laeuft" hidden><h1>Deine laufenden Spiele</h1><ul></ul></div>
 <?php if ($fehler): ?><p role="alert"><?= htmlspecialchars($fehler) ?></p><?php endif ?>
 <?php if ($s): ?>
 <h1>Die Runde ist bereit</h1><p>Eingerichtet am <?= $wann($meine[$id]) ?></p><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
@@ -66,5 +67,8 @@ load();setInterval(load,4000);
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
 <form method="post" action="start.php"><button>Runde einrichten</button></form>
 <?php endif ?>
-<p class="gruss">Einen lieben Gruß von Chrissie</p>
+<script src="spiele.js"></script><script>
+{const box=document.getElementById('laeuft'),malen=()=>{const L=SPIELE.lies();box.hidden=!L.length;box.lastChild.replaceChildren(...L.map(x=>{const s=SPIELE.stand(x),a=document.createElement('a'),li=document.createElement('li');a.href='./'+x.h;a.textContent=(s.mit||'Laufendes Spiel')+': '+s.text;li.append(a);return li}))};
+const holen=async()=>{if(document.hidden)return;await SPIELE.frage();malen()};malen();holen();setInterval(holen,10000);document.addEventListener('visibilitychange',holen)}
+</script><p class="gruss">Einen lieben Gruß von Chrissie</p>
 </main></body></html>

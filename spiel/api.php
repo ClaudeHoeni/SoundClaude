@@ -65,7 +65,7 @@ $s = schluessel($id);
 $master = passt($s['m'] ?? null, $j['m'] ?? null);
 if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
 $do = $j['do'] ?? '';
-if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik', 'push', 'chat', 'weg', 'wunsch', 'neu'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik', 'push', 'chat', 'weg', 'wunsch', 'neu', 'blick'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
 if (in_array($do, ['state', 'neu'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
 if (($do === 'state' || $do === 'neu') && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
@@ -118,7 +118,7 @@ if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
     $alt = '_' . sauber($j['alt'] ?? '', 20); // nach dem Umbenennen
     if ($alt !== $k && isset($alle[$alt])) {
         unset($alle[$alt]);
-        if (isset($d['weg'][$alt])) { $d['weg'][$k] = [$n, $d['weg'][$alt][1]]; unset($d['weg'][$alt]); }
+        if (isset($d['weg'][$alt])) { $d['weg'][$k] = [$n] + $d['weg'][$alt]; unset($d['weg'][$alt]); }
         if (isset($d['abo'][$alt])) { $d['abo'][$k] = $d['abo'][$alt]; unset($d['abo'][$alt]); }
         if (isset($d['by'][$alt])) { $d['by'][$k] ??= [$n, $d['by'][$alt][1]]; unset($d['by'][$alt]); }
         $neu = true;
@@ -128,7 +128,19 @@ if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
 $da = array_filter($alle, fn($x) => $jetzt - $x[1] < 10000);
 $namen = array_column(array_values($da), 0);
 
-if ($do === 'neu') {
+if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
+    // Noch ein Spiel, das laufende bleibt, wie es ist.
+    $n = anlegen();
+    if (is_array($n)) { merken($n['m']); $aus = $n; }
+    else { $code = 503; $aus = ['error' => $n]; }
+} elseif ($do === 'blick') {
+    // Kurzer Stand für die Liste der laufenden Spiele. Zählt nicht als Anwesenheit, Antworten stehen nicht drin.
+    $z = $d['state'] ?? [];
+    $fern = is_array($z['fern'] ?? null) ? $z['fern'] : null;
+    $l = is_array($z['lauf'] ?? null) ? $z['lauf'] : [];
+    $aus = ['view' => $z['view'] ?? '', 'raum' => ($z['raum'] ?? false) === true, 'fern' => $fern !== null, 'offen' => !empty($z['open']), 'r' => $l['r'] ?? 0, 'von' => $l['von'] ?? 0,
+        'wer' => $l['wer'] ?? $fern['wer'] ?? array_column(array_values($alle), 0), 'da' => array_merge(array_column(array_values($d['by']), 0), !empty($fern['eigen']) ? [$fern['ich'] ?? ''] : []), 'wahl' => empty($fern['wahl']['g']) ? $fern['wahl']['wer'] ?? null : null];
+} elseif ($do === 'neu') {
     // Neues Online-Spiel: eigene leere Runde mit eigenem Link. Die alte ist damit zu und meldet sich nicht mehr.
     $n = isset($d['weiter']) ? schluessel(kennung($d['weiter'])) : null; // zweimal getippt
     if (!$n) {
@@ -177,11 +189,11 @@ if ($do === 'neu') {
     else { $d['abo'] = array_diff($d['abo'], [$ziel]); $d['abo'][$k] = $ziel; $d['neu'][$master ? 'm' : 'g'] ??= ['Benachrichtigung ist an', 'So meldet sich der Spieleabend.', time()]; $neu = true; }
 } elseif ($do === 'weg') {
     $n = sauber($j['name'] ?? '', 20);
-    $min = min(120, max(0, (int)($j['min'] ?? 0)));
+    $min = min(7200, max(0, (int)($j['min'] ?? 0))); // 7200 heißt „weiß noch nicht“, die Frist von vier Tagen endet vorher
     if ($n === '' || ($min && count($d['weg']) >= 60)) { $code = 409; $aus = ['error' => 'Geht nicht']; }
     else {
         unset($d['weg']['_' . $n]);
-        if ($min) $d['weg']['_' . $n] = [$n, time() + $min * 60];
+        if ($min) $d['weg']['_' . $n] = [$n, time() + $min * 60, $min];
         $neu = true;
         $aus = ['weg' => array_values($d['weg'])];
     }
@@ -214,13 +226,14 @@ if ($do === 'neu') {
         $neu = true;
     }
 } elseif ($do === 'info') {
-    $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000, 'chat' => array_slice($d['chat'], -1), 'neu' => $d['neu'][$master ? 'm' : 'g'] ?? null];
+    $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000, 'jetzt' => time(), 'chat' => array_slice(array_values(array_filter($d['chat'], fn($x) => $x['n'] !== sauber($j['name'] ?? '', 20))), -1), 'neu' => $d['neu'][$master ? 'm' : 'g'] ?? null];
 } elseif ($master) {
     $aus = ['answers' => ['key' => $d['key'], 'by' => (object)array_column(array_values($d['by']), 1, 0)], 'names' => $namen, 'war' => array_column(array_values(array_diff_key($alle, $da)), 0), 'r' => $s['r']];
 } else {
     $aus = ['at' => $d['at'], 'state' => $d['state'], 'age' => $jetzt - $d['at']];
 }
 
+if ($do === 'poll') $aus['jetzt'] = time();
 if ($do === 'poll') $aus['gez'] = $d['gez'] ?? null;
 if ($do === 'poll' && $master) $aus += ['aus' => $d['aus'] ?? null, 'wu' => array_values($d['wu'] ?? []), 'wahl' => $d['wahl'] ?? null, 'weiter' => $d['weiter'] ?? null];
 if ($do === 'poll') $aus['weg'] = array_values($d['weg']);
