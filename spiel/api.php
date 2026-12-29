@@ -135,7 +135,7 @@ if ($do === 'state' && isset($d['aus']) && ($j['state']['key'] ?? '') === $d['au
     // Ohne Zeitlimit: Wer die Seite gerade nicht offen hat, erfährt, dass aufgelöst ist. Wer sich abgemeldet hat, bleibt ungestört.
     if (($d['state']['fern']['ohne'] ?? false) === true && ($d['state']['open'] ?? false) === true && empty($alt['open'])) {
         $anstoss = array_values(array_diff_key($d['abo'], ['' => 1], $da, $d['weg']));
-        $d['neu']['g'] = ['Die Lösung ist da', 'Antippen, um zu sehen, wer richtig lag.', time()];
+        $d['neu']['g'] = ['Die Lösung ist da', (is_string($x = $d['state']['fern']['wahl']['wer'] ?? null) ? sauber($x, 20) . ' führt und darf das nächste Spiel aussuchen.' : 'Antippen, um zu sehen, wer richtig lag.'), time()];
     }
     $d['at'] = max($jetzt, $d['at'] + 1);
     $key = $j['state']['key'] ?? '';
@@ -175,6 +175,18 @@ if ($do === 'state' && isset($d['aus']) && ($j['state']['key'] ?? '') === $d['au
     // Wunschspiele während der Partie. Welche es gibt, prüft das Master-Handy.
     $n = sauber($j['name'] ?? '', 20);
     if ($n === '' || (count($d['wu'] ?? []) >= 60 && !isset($d['wu']['_' . $n]))) { $code = 409; $aus = ['error' => 'Geht nicht']; }
+    elseif (isset($j['g'])) {
+        // Der Führende sucht das nächste Spiel aus. Ob es wirklich der Führende ist, prüft das Master-Handy noch einmal.
+        if (($j['key'] ?? null) !== $d['key'] || empty($d['state']['open']) || ($d['state']['fern']['wahl']['wer'] ?? null) !== $n) { $code = 409; $aus = ['error' => 'Zu spät']; }
+        else {
+            $d['wahl'] = [$n, sauber($j['g'], 10), $d['key']];
+            $neu = true;
+            if (($d['state']['fern']['ohne'] ?? false) === true && $jetzt - $d['master'] > 6000) {
+                $anstoss = array_filter([$d['abo'][''] ?? '']);
+                $d['neu']['m'] = [$n . ' hat ein Spiel ausgesucht', 'Antippen, um weiterzuspielen.', time()];
+            }
+        }
+    }
     else { $d['wu']['_' . $n] = [$n, sauber($j['w'] ?? '', 60)]; $neu = true; }
 } elseif ($do === 'chat') {
     $n = sauber($j['name'] ?? '', 20);
@@ -196,7 +208,7 @@ if ($do === 'state' && isset($d['aus']) && ($j['state']['key'] ?? '') === $d['au
 }
 
 if ($do === 'poll') $aus['gez'] = $d['gez'] ?? null;
-if ($do === 'poll' && $master) $aus += ['aus' => $d['aus'] ?? null, 'wu' => array_values($d['wu'] ?? [])];
+if ($do === 'poll' && $master) $aus += ['aus' => $d['aus'] ?? null, 'wu' => array_values($d['wu'] ?? []), 'wahl' => $d['wahl'] ?? null];
 if ($do === 'poll') $aus['weg'] = array_values($d['weg']);
 if ($do === 'poll') $aus['chat'] = array_values(array_filter($d['chat'], fn($x) => $x['i'] > (int)($j['c'] ?? 0)));
 if ($neu) {
