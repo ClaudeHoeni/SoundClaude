@@ -67,12 +67,13 @@ if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 
 if ($do === 'kritik') {
     $t = sauber($j['t'] ?? '', 600);
     $i = sauber($j['i'] ?? '', 600);
-    if ($t . $i === '') antwort(400, ['error' => 'Kein Text']);
+    $b = is_array($j['b'] ?? null) ? array_slice(array_values(array_unique(array_filter($j['b'], fn($x) => is_string($x) && preg_match('/^[a-z]{2,8}$/D', $x)))), 0, 40) : [];
+    if ($t . $i === '' && !$b) antwort(400, ['error' => 'Kein Text']);
     $f = @fopen(DATEN . '/kritik.php', 'c+');
     if (!$f || !flock($f, LOCK_EX)) antwort(500, ['error' => 'Ordner daten ist nicht beschreibbar']);
     $alt = (string)stream_get_contents($f);
     if (substr_count($alt, "\n") > 500 || substr_count($alt, '"r":"' . $id . '"') >= 40) antwort(429, ['error' => 'Zu viele']);
-    $zeile = ($alt === '' ? SCHUTZ : '') . json_encode(['z' => time(), 'r' => $id, 't' => $t, 'i' => $i], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n";
+    $zeile = ($alt === '' ? SCHUTZ : '') . json_encode(['z' => time(), 'r' => $id, 't' => $t, 'i' => $i, 'b' => $b], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n";
     $ok = fwrite($f, $zeile) === strlen($zeile) && fflush($f);
     flock($f, LOCK_UN);
     antwort($ok ? 200 : 500, ['ok' => $ok]);
