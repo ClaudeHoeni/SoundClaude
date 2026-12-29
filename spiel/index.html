@@ -1871,6 +1871,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.22.1','29.12.2026','Einladungslinks und QR-Codes führen auf die neue Adresse spiel.3dib.de/Silvester2026. Alte Links gelten weiter'],
 ['1.22.0','29.12.2026','Über 1.000 neue Karten: mehr Fragen, Begriffe, Zitate und Aufgaben in jedem Spiel, dazu 25 neue Melodien'],
 ['1.21.0','29.12.2026','Am Ende kann jeder antippen, welche Spiele die besten waren'],
 ['1.20.0','29.12.2026','Die Zurück-Taste führt nur eine Seite zurück. Am Ende kann jeder Kritik, Wünsche und Spielideen schreiben. Handys laden neue Versionen von selbst. „Online gegeneinander“: Jeder sucht sich bis zu drei Spiele aus'],
@@ -2282,7 +2283,8 @@ ${(()=>{const Z={};for(const k of STAT.kritik)for(const g of k.b||[])Z[g]=(Z[g]|
 const statSeite=async(binden=false)=>{const wand=x=>{app.innerHTML=`<div class="wrap">${x}</div>`};let q,d;try{q=await post('statistik',{s:CODE,g:geraet(),binden});d=await q.json()}catch{return wand('<div class="card gate"><h1>Gerade nicht erreichbar</h1><button class="go" data-do="statNeu">Noch einmal versuchen</button></div>')}
 if(q.ok){STAT=d;return wand(statistik()+'<div class="foot"><button class="line" data-do="statNeu">Aktualisieren</button><a class="btn" href="start.php">Neue Runde einrichten</a></div>')}
 wand(`<div class="card gate"><h1>Statistik</h1>${d.frei?'<p class="sol">Dieses Gerät wird das einzige, das die Statistik sehen kann.</p><p>Öffne den Link vorher in dem Browser, den du sonst auch benutzt.</p><button class="go" data-do="binden">Dieses Gerät freischalten</button>':'<p class="sol">Die Statistik ist auf diesem Gerät nicht freigegeben.</p>'}</div>`)};
-const BASIS=new URL('./',location.href).href;
+// musik.3dib.de läuft über einen PC, spiel.3dib.de nicht. Beide zeigen dieselben Runden, darum führen neue Links immer nach spiel.
+const BASIS=location.hostname==='musik.3dib.de'?'https://spiel.3dib.de/Silvester2026/':new URL('./',location.href).href;
 const guestQr=()=>{const q=qrcode(0,'M');q.addData(BASIS+'#r='+GUEST);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
 const connect=async()=>{clearTimeout(timer);if(asking||document.hidden)return;asking=true;let wait=/^(hang2?|mio)$/.test(MASTER?S.view:G?.view)&&(MASTER||G.cur===S.me)?1000:2000;
 try{const q=await post('poll',{name:S.me});if(q.status===403){wrong();clearInterval(ticker);return}if(!q.ok)throw 0;const d=await q.json(),back=!online;// Neue Version auf dem Server: nur neu laden, wenn gerade kein Spiel läuft und niemand tippt.

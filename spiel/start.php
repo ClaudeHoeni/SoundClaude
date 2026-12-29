@@ -71,7 +71,7 @@ button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;
 <h3>Noch eine Runde</h3><p>Sie ist völlig getrennt, mit eigenem Spielmacher, eigenen Mitspielern und eigenen Punkten. Diese hier läuft weiter.</p>
 <form method="post" action="start.php"><button>Weitere Runde einrichten</button></form>
 <script src="qrcode.js"></script><script src="teilen.js"></script><script>
-const K=<?= json_encode($s) ?>,$=i=>document.getElementById(i),base=new URL('./',location.href).href.split(/[?#]/)[0];
+const K=<?= json_encode($s) ?>,$=i=>document.getElementById(i),base=location.hostname==='musik.3dib.de'?'https://spiel.3dib.de/Silvester2026/':new URL('./',location.href).href.split(/[?#]/)[0];
 const qr=t=>{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
 for(const[k,q,a]of[['m','qm','am'],['r','qg','ag']]){const u=base+'#'+k+'='+K[k];$(q).innerHTML=qr(u);$(a).href=u}
 $('tg').onclick=()=>einladen.gast(base,K.r,$('mg'));$('tf').onclick=()=>einladen.freunde(base,$('mf'));
