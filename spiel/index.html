@@ -2021,6 +2021,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.29.0','29.12.2026','Online ohne Zeitlimit: Kommt eine Antwort, während du in einer anderen App bist, meldet sich das Handy, auch noch nach Tagen, wenn Benachrichtigungen an sind'],
 ['1.28.0','29.12.2026','Online gegeneinander: Mit „Ich bin mal weg“ meldest du dich für bis zu zwei Stunden ab, das Spiel wartet dann nicht auf dich'],
 ['1.27.0','29.12.2026','Online gegeneinander: Chat für alle, mit Ton und auf Wunsch mit Benachrichtigung'],
 ['1.26.1','29.12.2026','Wer angemeldet ist, die Seite aber gerade nicht offen hat, steht jetzt auch so da'],
@@ -2459,7 +2460,7 @@ const chatMalen=()=>{const da=chatDa(),k=$('#chatk'),n=CH.filter(x=>x.i>gelesen&
 document.body.classList.toggle('hatchat',da);k.hidden=!da||chatOffen;$('#chat').hidden=!chatOffen;k.className=n?'voll':'';k.textContent=blase||(n?`Chat, ${n} neu`:'Chat');
 if(da&&!abo&&KANN&&Notification.permission==='granted')anmelden();
 if(chatOffen){const m=meldung('Bescheid geben, wenn jemand schreibt'),c=$('#cm');if(c.dataset.h!==m){c.dataset.h=m;c.innerHTML=m}}};
-const chatListe=()=>{const l=$('#cl');l.innerHTML=CH.length?CH.map(x=>`<p${x.n===chatIch()?' class="ich"':''}><b>${esc(x.n)}, ${new Date(x.z*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</b>${esc(x.t)}</p>`).join(''):'<p class="leer">Noch hat niemand geschrieben.</p>';l.scrollTop=l.scrollHeight};
+const chatListe=()=>{const l=$('#cl');l.innerHTML=CH.length?CH.map(x=>`<p${x.n===chatIch()?' class="ich"':''}><b>${esc(x.n)}, ${new Date(x.z*1000).toLocaleString('de-DE',{...Date.now()/1000-x.z>43200?{weekday:'short'}:{},hour:'2-digit',minute:'2-digit'})}</b>${esc(x.t)}</p>`).join(''):'<p class="leer">Noch hat niemand geschrieben.</p>';l.scrollTop=l.scrollHeight};
 const gotChat=L=>{const N=L.filter(x=>x.i>(CH.at(-1)?.i||0));if(!N.length)return;CH=[...CH,...N].slice(-60);const F=N.filter(x=>x.i>gelesen&&x.n!==chatIch());
 if(chatOffen){alleGelesen();chatListe()}if(F.length&&chatSchon&&chatDa()){bell(0,660);navigator.vibrate?.([120,80,120]);if(!chatOffen){const x=F.at(-1);blase=`${x.n}: ${x.t.length>70?x.t.slice(0,70)+' …':x.t}`;clearTimeout(blaseWeg);blaseWeg=setTimeout(()=>{blase='';chatMalen()},8000)}}chatMalen()};
 const schreib=async t=>{try{const q=await post('chat',{name:chatIch(),t});if(!q.ok)throw 0;connect();return true}catch{return false}};

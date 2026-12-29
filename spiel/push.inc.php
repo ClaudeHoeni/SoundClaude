@@ -36,7 +36,7 @@ function anstossen(array $ziele): array {
         $sig = '';
         foreach ([$r, $q] as $x) $sig .= str_pad(ltrim($x, "\0"), 32, "\0", STR_PAD_LEFT);
         $L[] = $c = curl_init($url);
-        curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => '', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_HTTPHEADER => ['TTL: 3600', 'Urgency: high', 'Authorization: vapid t=' . $t . '.' . b64($sig) . ', k=' . b64($s[1])]]);
+        curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => '', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_HTTPHEADER => ['TTL: 604800', 'Urgency: high', 'Authorization: vapid t=' . $t . '.' . b64($sig) . ', k=' . b64($s[1])]]);
         curl_multi_add_handle($m, $c);
     }
     do { $ok = curl_multi_exec($m, $an); if ($an) curl_multi_select($m, 1); } while ($an && $ok === CURLM_OK);

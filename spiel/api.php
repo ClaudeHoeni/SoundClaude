@@ -102,7 +102,7 @@ $aus = ['ok' => true];
 $anstoss = [];
 if (!is_array($d['abo'] ?? null)) $d['abo'] = [];
 $d['weg'] = array_filter($d['weg'] ?? [], fn($x) => $x[1] > time()); // wer sich abgemeldet hat, bis wann
-$d['chat'] = array_values(array_filter($d['chat'] ?? [], fn($x) => time() - $x['z'] < 43200));
+$d['chat'] = array_values(array_filter($d['chat'] ?? [], fn($x) => time() - $x['z'] < 604800));
 
 // Anwesend ist, wer sich in den letzten zehn Sekunden gemeldet hat.
 // Drei Stunden lang bleibt bekannt, wer da war. So sieht der Spielmacher auch, wer kam, während er in einer anderen App war.
@@ -110,7 +110,7 @@ $alle = array_filter($d['da'], fn($x) => $jetzt - $x[1] < 3 * 3600000);
 if ($do === 'poll' && $master && $jetzt - $d['master'] > 3000) { $d['master'] = $jetzt; $neu = true; }
 if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
     $k = '_' . $n; // Vorsatz, damit PHP Namen wie "7" nicht in Zahlen umwandelt
-    if (!isset($alle[$k]) && !isset($alle['_' . sauber($j['alt'] ?? '', 20)]) && ($d['state']['raum'] ?? false) === true && count($alle) < 60) $anstoss = array_filter([$d['abo'][''] ?? '']);
+    if (!isset($alle[$k]) && !isset($alle['_' . sauber($j['alt'] ?? '', 20)]) && ($d['state']['raum'] ?? false) === true && count($alle) < 60) { $anstoss = array_filter([$d['abo'][''] ?? '']); $d['neu']['m'] = ['Neu im Warteraum', $n . ' ist da. Antippen, um zurückzukommen.', time()]; }
     if (isset($alle[$k]) ? $jetzt - $alle[$k][1] > 3000 : count($alle) < 60) { $alle[$k] = [$n, $jetzt]; $neu = true; }
     $alt = '_' . sauber($j['alt'] ?? '', 20); // nach dem Umbenennen
     if ($alt !== $k && isset($alle[$alt])) {
@@ -129,6 +129,11 @@ if ($do === 'state') {
     $alt = $d['state'];
     $d['state'] = $j['state'];
     mitzaehlen($d, $alt, count($da));
+    // Ohne Zeitlimit: Wer die Seite gerade nicht offen hat, erfährt, dass aufgelöst ist. Wer sich abgemeldet hat, bleibt ungestört.
+    if (($d['state']['fern']['ohne'] ?? false) === true && ($d['state']['open'] ?? false) === true && empty($alt['open'])) {
+        $anstoss = array_values(array_diff_key($d['abo'], ['' => 1], $da, $d['weg']));
+        $d['neu']['g'] = ['Die Lösung ist da', 'Antippen, um zu sehen, wer richtig lag.', time()];
+    }
     $d['at'] = max($jetzt, $d['at'] + 1);
     $key = $j['state']['key'] ?? '';
     if (is_string($key) && $key !== '' && $key !== $d['key']) { $d['key'] = $key; $d['by'] = []; }
@@ -140,7 +145,15 @@ if ($do === 'state') {
     // Nach dem Auflösen zählt keine Antwort mehr.
     if ($n === '' || $a === '' || $key === '' || ($j['key'] ?? null) !== $key || !empty($d['state']['open'])) { $code = 409; $aus = ['error' => 'Zu spät']; }
     elseif (count($d['by']) >= 60 && !isset($d['by']['_' . $n])) { $code = 429; $aus = ['error' => 'Zu viele Mitspieler']; }
-    else { $d['by']['_' . $n] = [$n, $a]; unset($d['weg']['_' . $n]); $neu = true; }
+    else {
+        // Das Master-Handy erfährt von der Antwort, wenn dort gerade eine andere App offen ist.
+        $zurueck = isset($d['weg']['_' . $n]);
+        if (!isset($d['by']['_' . $n]) && ($zurueck || ($d['state']['fern']['ohne'] ?? false) === true) && $jetzt - $d['master'] > 6000) {
+            $anstoss = array_filter([$d['abo'][''] ?? '']);
+            $d['neu']['m'] = [$n . ' hat geantwortet', ($zurueck ? 'Und ist wieder da. ' : '') . 'Antippen, um weiterzuspielen.', time()];
+        }
+        $d['by']['_' . $n] = [$n, $a]; unset($d['weg']['_' . $n]); $neu = true;
+    }
 } elseif ($do === 'push') {
     $k = $master ? '' : '_' . sauber($j['name'] ?? '', 20);
     if ($k === '_' || (count($d['abo']) >= 60 && !isset($d['abo'][$k]))) { $code = 429; $ziel = null; }
@@ -167,7 +180,7 @@ if ($do === 'state') {
         $neu = true;
     }
 } elseif ($do === 'info') {
-    $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000, 'chat' => array_slice($d['chat'], -1), 'raum' => $master && ($d['state']['raum'] ?? false) === true];
+    $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000, 'chat' => array_slice($d['chat'], -1), 'neu' => $d['neu'][$master ? 'm' : 'g'] ?? null];
 } elseif ($master) {
     $aus = ['answers' => ['key' => $d['key'], 'by' => (object)array_column(array_values($d['by']), 1, 0)], 'names' => $namen, 'war' => array_column(array_values(array_diff_key($alle, $da)), 0), 'r' => $s['r']];
 } else {
