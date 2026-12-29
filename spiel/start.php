@@ -53,12 +53,12 @@ $wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTime
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Silvester-Spieleabend einrichten</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#4a0d2b;color:#fff3e0;font:20px/1.45 Verdana,sans-serif}
-main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.4rem/1.1 Georgia,serif;margin:0 0 8px}p{margin:0 0 12px}main>p a{color:#ffd98a}
+*{box-sizing:border-box}body{margin:0;background:#4a0d2b;color:#fff3e0;font:24px/1.45 Verdana,sans-serif}
+main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.8rem/1.1 Georgia,serif;margin:0 0 8px}p{margin:0 0 12px}main>p a{color:#ffd98a}
 .two{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin:20px 0}
-section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.5rem}h3{margin:28px 0 6px}summary{cursor:pointer;padding:12px 0}input{display:block;width:100%;font:inherit;padding:12px;margin-top:8px}[role=status]:not(:empty){margin-top:10px}ul{margin:0;padding:0;list-style:none}li a{display:inline-block;padding:10px 0;color:#ffd98a}
+section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.9rem}.gruss{margin:36px 0 0;font:italic 1.8rem/1.3 Georgia,serif;color:#ffd98a}h3{margin:28px 0 6px}summary{cursor:pointer;padding:12px 0}input{display:block;width:100%;font:inherit;padding:12px;margin-top:8px}[role=status]:not(:empty){margin-top:10px}ul{margin:0;padding:0;list-style:none}li a{display:inline-block;padding:10px 0;color:#ffd98a}
 svg{width:min(100%,320px);height:auto;background:#fff;border-radius:12px}section a{color:#8a1f45;font-weight:700}
-button{font:inherit;font-weight:700;min-height:60px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:0 24px;cursor:pointer}
+button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:12px 24px;cursor:pointer}
 </style></head><body><main>
 <?php if ($fehler): ?><p role="alert"><?= htmlspecialchars($fehler) ?></p><?php endif ?>
 <?php if ($s): ?>
@@ -87,4 +87,5 @@ load();setInterval(load,4000);
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
 <form method="post" action="start.php"><button>Runde einrichten</button></form>
 <?php endif ?>
+<p class="gruss">Einen lieben Gruß von Chrissie</p>
 </main></body></html>
