@@ -64,9 +64,9 @@ button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;
 <?php if ($s): ?>
 <h1>Die Runde ist bereit</h1><p>Eingerichtet am <?= $wann($meine[$id]) ?></p><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
 <div class="two"><section><h2>1. Master-Handy</h2><p>Nur für den Spielmacher. Diesen Code nicht weitergeben.</p><div id="qm"></div><p><a id="am" target="_blank" rel="noopener">Master-Link öffnen</a></p><details><summary>Spielmacher ist jemand anderes?</summary><p>Wer diesen Link hat, steuert die ganze Runde. Schick ihn nur an diese eine Person.</p><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></details></section>
-<section><h2>2. Alle anderen</h2><p>Mitlesen und antworten</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Mitspieler per Link einladen</button><p id="mg" role="status"></p></section></div>
-<h3>Freunde feiern woanders?</h3><p>Schick ihnen diesen Link. Damit richten sie ihre eigene Runde ein, mit eigenem Spielmacher. Eure Codes stehen nicht darin.</p>
-<button id="tf">Freunden eine eigene Runde schicken</button><p id="mf" role="status"></p>
+<section><h2>2. Mitspieler dazuholen</h2><p>Mit QR-Code oder Einladung spielt man in dieser Runde mit.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
+<h3>Das Spiel weiterempfehlen</h3><p>Für Leute, die woanders feiern. Sie spielen damit unter sich, nicht mit euch.</p>
+<button id="tf">Spiel weiterempfehlen</button><p id="mf" role="status"></p>
 <?php if (count($meine) > 1): ?><h3>Deine anderen Runden</h3><ul><?php foreach ($meine as $k => $t): if ((string)$k !== $id): ?><li><a href="?runde=<?= $k ?>">Runde vom <?= $wann($t) ?></a></li><?php endif; endforeach ?></ul><?php endif ?>
 <h3>Noch eine Runde</h3><p>Sie ist völlig getrennt, mit eigenem Spielmacher, eigenen Mitspielern und eigenen Punkten. Diese hier läuft weiter.</p>
 <form method="post" action="start.php"><button>Weitere Runde einrichten</button></form>
