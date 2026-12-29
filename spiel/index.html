@@ -2019,6 +2019,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.26.1','29.12.2026','Wer angemeldet ist, die Seite aber gerade nicht offen hat, steht jetzt auch so da'],
 ['1.26.0','29.12.2026','Warteraum: Kommt jemand dazu, meldet sich das Handy mit Ton, auf Wunsch auch als Benachrichtigung, während du in einer anderen App bist'],
 ['1.25.0','29.12.2026','Neues Spiel „Wilde Vermutung“: kuriose Fragen, freie Erklärungen am eigenen Handy, Punkt auch für die lustigste'],
 ['1.24.0','29.12.2026','Neues Spiel „Was passiert, wenn …?“ mit Experimenten und Alltagsmythen, leicht und knifflig, auch online. Bei drei Antworten stand die richtige nie an zweiter Stelle, das ist behoben'],
@@ -2100,7 +2101,7 @@ const fullText=()=>document.fullscreenElement?'Vollbild beenden':'Vollbild';
 const zwei=g=>DECK[g+'2']||SOLO[g+'2'];
 const viele=g=>`${(DECK[g]||SOLO[g]||MEDIA[g]||{wort:WORT,blei:BLEI,mio:MIO.flat()}[g]).length} ${{wilde:'Fragen',jugend:'Wörter',schw:'Wörter',bombe:'Themen',eher:'Fragen',lieber:'Fragen',stimmt:'Behauptungen',klick:'Fotos',toene:'Lieder',schnell:'Themen',wort:'Begriffe',hang:'Wörter',hang2:'Wörter',mio:'Fragen',film:'Zitate',film2:'Zitate',verb:'Karten',schar:'Begriffe',schar2:'Begriffe',brett:'Namen',brett2:'Namen',blei:'Figuren',video:'Videos',musik:'Lieder'}[g]||'Karten'}`;
 const info=g=>`${viele(g)}${zwei(g)?` leicht, ${zwei(g).length} knifflig`:''}<br>${MIN[g]?`${SOLO[g]&&g!=='wilde'?'Reihum, s':'S'}olange ihr wollt`:''}`;
-const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':joined.length?`Verbunden: ${joined.join(', ')}`:'Noch kein anderes Handy verbunden.';
+const line=()=>!online?'Keine Verbindung zum Server. Ich versuche es weiter.':[joined.length&&`Verbunden: ${joined.join(', ')}`,war.length&&`Angemeldet, Seite gerade nicht offen: ${war.join(', ')}`].filter(Boolean).join('. ')||'Noch kein anderes Handy verbunden.';
 const link=()=>`<p class="link${online?'':' off'}" role="status">${esc(line())}</p>`;
 const top=()=>`<div class="bar"><button data-do="home">Zurück zur Auswahl</button><button class="line" data-do="ende">Abend beenden</button>${document.fullscreenEnabled?`<button class="line" id="full" data-do="full">${fullText()}</button>`:''}${S.modus?`<strong class="modus">${modus()}</strong>`:''}${link()}</div>`;
 const cardKey=()=>S.view==='online'?`${S.run}:online:${S.onlNr||0}`:S.view==='wolf'?(S.wolf?`${S.run}:wolf:${S.wolf.nr}:${S.wolf.tag}:${S.wolf.p}`:''):S.view==='mio'?(S.mio?`${S.run}:mio:${S.mio.s}:${S.mio.n}${lap('m'+S.mio.s)}`:''):(DECK[S.view]&&S.view!=='rede'||/^(schw|wilde)$/.test(S.view)||TAP.test(S.view)||/^hang2?$/.test(S.view))&&(S.i[S.view]||0)<(DECK[S.view]||SOLO[S.view]).length?`${S.run}:${S.view}:${S.i[S.view]||0}${lap(S.view)}${/^(schw|wilde)$/.test(S.view)?':'+S.h:''}`:'';
@@ -2336,7 +2337,7 @@ if(o.pause)return;const fertig=!S.open&&!fehlt().length&&S.tour.wer.filter(n=>gi
 if(!fertig&&(o.t==null||Date.now()<o.t+(S.open?0:2500)))return; // Antworten der letzten Sekunde sind noch unterwegs
 if(!S.open){const da=S.tour.wer.some(n=>given(n)!=null);o.leer=da?0:(o.leer||0)+1;S.open=true;o.gut=richtig();score(o.gut);if(o.sek&&o.leer>1)o.pause=true;show()}
 else next()};
-const uhrzeit=()=>{const o=fern();return o.pause?'Pause':!o.sek?S.open?'':`Es fehlt noch: ${und(fehlt())}`:S.open?'Gleich geht es weiter':`Noch ${Math.max(0,Math.ceil(((o.t||0)-Date.now())/1000))} Sekunden`};
+const uhrzeit=()=>{const o=fern();return o.pause?'Pause':!o.sek?S.open?'':`Es fehlt noch: ${und(fehlt().map(n=>war.includes(n)?n+' (Seite nicht offen)':n))}`:S.open?'Gleich geht es weiter':`Noch ${Math.max(0,Math.ceil(((o.t||0)-Date.now())/1000))} Sekunden`};
 const steuer=()=>`<p class="time" id="fern">${esc(uhrzeit())}</p><div class="row">${fern().sek||fern().pause?`<button class="line" data-do="fpause">${fern().pause?'Weiter geht’s':'Pause'}</button>`:''}<button class="${!fern().sek&&S.open?'go':'line'}" data-do="fweiter">${S.open?'Nächste Frage':fern().sek?'Jetzt auflösen':'Trotzdem auflösen'}</button></div>`;
 const gutText=L=>L.length?`${S?.view==='zahl'||G?.view==='zahl'?'Am nächsten dran':'Richtig'}: ${esc(und(L))}`:'Diesmal hatte es niemand.';
 // Wunschspiele: Pro Durchgang kommt von jeder Person mit Wünschen genau ein Spiel dran.
