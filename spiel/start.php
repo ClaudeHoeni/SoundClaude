@@ -4,37 +4,16 @@ require __DIR__ . '/runde.inc.php';
 ini_set('display_errors', '0');
 kopf('text/html');
 header('X-Frame-Options: DENY');
-const HOECHSTENS = 200, RUHE = 14 * 86400;
 $fehler = '';
 
-// Runden, die 14 Tage lang niemand benutzt hat, machen Platz. Ihre Zahlen für die Statistik bleiben in archiv.php. Die allererste Runde bleibt immer.
-function aufraeumen(): int {
-    $n = 0;
-    foreach (glob(DATEN . '/????????-schluessel.php') ?: [] as $f) {
-        $stand = datei(substr(basename($f), 0, 8), 'stand');
-        if (max((int)@filemtime($f), (int)@filemtime($stand)) < time() - RUHE) {
-            $z = zahlen(substr(basename($f), 0, 8));
-            if ($z['abende']) @file_put_contents(DATEN . '/archiv.php', (is_file(DATEN . '/archiv.php') ? '' : SCHUTZ) . json_encode($z, JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
-            @unlink($f); @unlink($stand);
-        }
-        else $n++;
-    }
-    return $n;
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!is_dir(DATEN)) @mkdir(DATEN, 0755);
-    $id = bin2hex(random_bytes(4));
-    $neu = ['m' => $id . '-' . bin2hex(random_bytes(16)), 'r' => $id . '-' . bin2hex(random_bytes(8))];
-    if (aufraeumen() >= HOECHSTENS) $fehler = 'Im Moment laufen zu viele Runden. Bitte später noch einmal versuchen.';
-    // "x" legt die Datei nur an, wenn es sie noch nicht gibt. So überschreibt keine Runde eine andere.
-    elseif (($f = @fopen(datei($id, 'schluessel'), 'x')) && fwrite($f, SCHUTZ . json_encode($neu)) && fclose($f)) {
-        $https = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
-        setcookie('silvester_' . $id, $neu['m'], ['expires' => time() + 30 * 86400, 'path' => rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
-        header('Location: start.php?runde=' . $id, true, 303);
+    $neu = anlegen();
+    if (is_array($neu)) {
+        merken($neu['m']);
+        header('Location: start.php?runde=' . kennung($neu['m']), true, 303);
         exit;
     }
-    else $fehler = 'Der Server darf hier keine Dateien anlegen. Bitte im Dateimanager oder FTP-Programm einen Unterordner „daten“ anlegen und ihm Schreibrechte geben.';
+    $fehler = $neu;
 }
 
 // Alle Runden, die dieser Browser eingerichtet hat, die neueste zuerst.
