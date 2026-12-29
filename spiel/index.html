@@ -1328,6 +1328,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.18.1','29.12.2026','Nach „Abend beenden“ führt ein Knopf direkt zurück zur Auswahl'],
 ['1.18.0','29.12.2026','Neu: „Jung gegen Alt“ und der Schalter „Jugendliche spielen mit“. Größere Schrift auf der Einrichtungsseite'],
 ['1.17.0','29.12.2026','Neu: Werwolf ab fünf Handys und ein Zweispieler-Modus, in dem der Spielmacher mitspielt. Die Statistik öffnet sich nur noch auf einem einzigen Gerät'],
 ['1.16.1','29.12.2026','„Stimmt das?“ nachgeprüft: eine Aussage berichtigt, Erklärungen genauer'],
@@ -1549,7 +1550,7 @@ return b(kopf+`<h1 tabindex="-1">Nenne fünf: ${c}</h1>${T?'<p class="time" id="
 // S.schluss: 1 fragt nach, 2 heißt beendet. S.view bleibt dabei stehen, damit „Weiterspielen“ genau dort weitermacht.
 const sieg=w=>`<h1 tabindex="-1">Das war unser Abend!</h1>${w.length?`<p class="sol">${w.length>1?'Gemeinsam gewonnen haben':'Gewonnen hat'}</p><div id="win">${esc(und(w))}</div><p class="sol">Herzlichen Glückwunsch!</p>`:''}<p class="sol">Danke fürs Mitspielen. Kommt gut nach Hause und alles Gute im neuen Jahr!</p>`;
 const schluss=()=>S.schluss===1?`<div class="wrap"><div class="card gate"><h1 tabindex="-1">Abend wirklich beenden?</h1><p class="sol">Alle Handys zeigen dann ${counts()&&best().m?'den Gewinner und ':''}den Abschied. Weiterspielen geht danach trotzdem noch.</p><div class="row"><button class="go" data-do="endeJa">Ja, beenden</button><button class="line" data-do="weiter">Nein, weiterspielen</button></div></div></div>`
-:`<div class="wrap"><div id="mid">${sieg(counts()?best().w:[])}<div class="row"><button class="go" data-do="boom">Feuerwerk!</button><button data-do="weiter">Doch weiterspielen</button></div></div></div>`;
+:`<div class="wrap"><div id="mid">${sieg(counts()?best().w:[])}<div class="row"><button class="go" data-do="boom">Feuerwerk!</button><button class="go" data-do="weiter">Doch weiterspielen</button><button data-do="auswahl">Zurück zur Auswahl</button></div></div></div>`;
 const V={mio,schw,wolf,wp:solo,bombe:solo,
 rad:()=>{const f=folk();return`<div class="wrap">${top()}<div id="mid">${f.length<2?'<h1 tabindex="-1">Dafür braucht die App mindestens zwei Namen</h1>':`<h1 tabindex="-1">${S.now?'Das Los fällt auf':'Wen trifft das Los?'}</h1>${S.now?`<div id="win" class="dreh">${esc(S.now)}</div>`:''}<button class="go" data-do="dreh">${S.now?'Noch einmal drehen':'Rad drehen'}</button>`}</div></div>`},film:solo,film2:solo,verb:solo,verb2:solo,schar:solo,schar2:solo,brett:solo,brett2:solo,hang:solo,hang2:solo,klick:solo,toene:solo,worte:solo,schnell:solo,
 stufe:()=>`<div class="wrap">${top()}<div class="card"><h1 tabindex="-1">${GAMES.find(x=>x[0]===S.want)?.[1]}</h1><p>${person()?esc(person())+' wählt':'Wählt'} die Stufe.</p><button class="go" data-do="level" data-v="${S.want}">Leicht, ${viele(S.want)}</button><button class="go" data-do="level" data-v="${S.want}2">Knifflig, ${viele(S.want+'2')}</button></div></div>`,
@@ -1618,7 +1619,7 @@ const bar=`<div class="bar"><strong>${esc(S.me)}</strong><button data-do="rename
 const box=x=>`<div class="wrap"><div class="card" style="margin-top:20px">${G?.mod?`<p class="modus">${esc(G.mod)}</p>`:''}${x}</div>${bar}</div>`,h=x=>`<h1 tabindex="-1">${x}</h1>`;
 if(!G)return box(h('Gleich geht es los')+'<p>Das Master-Handy ist noch nicht verbunden.</p>');
 const v=G.view,t=GAMES.find(x=>x[0]===v)?.[1];
-if(v==='ende')return`<div class="wrap"><div id="mid">${sieg(G.win.w)}</div>${bar}</div>`;
+if(v==='ende')return`<div class="wrap"><div id="mid">${sieg(G.win.w)}</div><p>Das ist die Ansicht für Gäste. Weiterspielen kann nur das Master-Handy, über den Master-Link.</p>${bar}</div>`;
 if(v==='pass')return box(h(G.nxt?`Als Nächstes darf ${esc(G.nxt)} aussuchen`:'Gleich geht es weiter'));
 const knopf=W=>`<div class="opts">${W.map(([w,t])=>`<button data-do="say" data-v="${esc(w)}" aria-pressed="${A.sent===w}">${t}</button>`).join('')}</div><p id="note" role="status">${A.late?'Nicht angekommen. Bitte noch einmal antippen.':A.sent!=null?'Angekommen. Du kannst dich noch umentscheiden.':'Tipp an, was du meinst.'}</p>`;
 if((v==='eher'||v==='lieber')&&DECK[v][G.n]){mine();const W=wahlen(v,G.n,G.who);return box(`<p>${t}</p>${h(DECK[v][G.n][0])}${G.open?balken(W,G.z||[]):knopf(W)}`)}
@@ -1742,6 +1743,7 @@ ton(v){const c=TOENE[nr()];$('#laut').textContent='Die Melodie läuft.';spiele(a
 bu(x){const c=SOLO[S.view][nr()];if(S.open||S.buch.includes(x))return;S.buch+=x;if(fertig(c,S.buch)||falsch(c,S.buch).length>=ENDE)return DO.open();paint();$('.abc').focus({preventScroll:true})},
 ende(){still();S.schluss=1;show()},
 endeJa(){S.schluss=2;T=null;show();if(counts()&&best().m)fire(9)},
+auswahl(){S.schluss=0;stop=0;bits=[];DO.home()},
 weiter(){S.schluss=0;stop=0;bits=[];show();nimm()},
 wahl(k){S.mio.w=+k;zeige('mioz')},
 mioPruefen(){const M=S.mio;if(M.w===0){if(++M.c===8)M.ende='million'}else M.ende='falsch';S.open=true;show();if(M.ende==='million')fire(9)},
