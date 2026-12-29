@@ -2021,6 +2021,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.28.0','29.12.2026','Online gegeneinander: Mit „Ich bin mal weg“ meldest du dich für bis zu zwei Stunden ab, das Spiel wartet dann nicht auf dich'],
 ['1.27.0','29.12.2026','Online gegeneinander: Chat für alle, mit Ton und auf Wunsch mit Benachrichtigung'],
 ['1.26.1','29.12.2026','Wer angemeldet ist, die Seite aber gerade nicht offen hat, steht jetzt auch so da'],
 ['1.26.0','29.12.2026','Warteraum: Kommt jemand dazu, meldet sich das Handy mit Ton, auf Wunsch auch als Benachrichtigung, während du in einer anderen App bist'],
@@ -2333,15 +2334,19 @@ const mitspieler=()=>[...joined,...(S.onl?.sek===0?war:[])].filter(n=>n!==S.onl?
 const fern=()=>S.modus==='turnier'&&S.tour?.on||null,LESEN=9;
 const dabei=()=>{const o=fern(),L=folk().filter(n=>joined.includes(n)||n===ich());if(o&&!S.tour.stechen)S.tour.wer=[...new Set([...S.tour.wer,...L])];return S.tour.wer.filter(n=>L.includes(n))};
 const richtig=()=>S.view==='zahl'?(L=>near(L.map(n=>given(n)),card()[2]).map(k=>L[k]))(S.tour.wer.filter(n=>given(n)!=null)):S.tour.wer.filter(n=>given(n)!=null&&judge(card(),given(n)).ok);
-const frist=o=>o.sek?Date.now()+(S.open?LESEN:o.sek)*1000:null,fehlt=()=>{const L=dabei();return(fern().sek?L:S.tour.wer).filter(n=>given(n)==null)};
+const frist=o=>o.sek?Date.now()+(S.open?LESEN:o.sek)*1000:null,fehlt=()=>{const L=dabei();return(fern().sek?L:S.tour.wer).filter(n=>given(n)==null&&!wegBis(n))};
 const lenken=()=>{const o=fern();if(!o||S.schluss||!DECK[S.view])return;const k=cardKey()+S.open;
 if(o.key!==k){o.key=k;o.t=frist(o);push();save();return}
-if(o.pause)return;const fertig=!S.open&&!fehlt().length&&S.tour.wer.filter(n=>given(n)!=null).length>1;
+if(o.pause)return;const fertig=!S.open&&!fehlt().length&&S.tour.wer.filter(n=>given(n)!=null).length>(S.tour.wer.some(wegBis)?0:1);
 if(!fertig&&(o.t==null||Date.now()<o.t+(S.open?0:2500)))return; // Antworten der letzten Sekunde sind noch unterwegs
 if(!S.open){const da=S.tour.wer.some(n=>given(n)!=null);o.leer=da?0:(o.leer||0)+1;S.open=true;o.gut=richtig();score(o.gut);if(o.sek&&o.leer>1)o.pause=true;show()}
 else next()};
-const uhrzeit=()=>{const o=fern();return o.pause?'Pause':!o.sek?S.open?'':`Es fehlt noch: ${und(fehlt().map(n=>war.includes(n)?n+' (Seite nicht offen)':n))}`:S.open?'Gleich geht es weiter':`Noch ${Math.max(0,Math.ceil(((o.t||0)-Date.now())/1000))} Sekunden`};
-const steuer=()=>`<p class="time" id="fern">${esc(uhrzeit())}</p><div class="row">${fern().sek||fern().pause?`<button class="line" data-do="fpause">${fern().pause?'Weiter geht’s':'Pause'}</button>`:''}<button class="${!fern().sek&&S.open?'go':'line'}" data-do="fweiter">${S.open?'Nächste Frage':fern().sek?'Jetzt auflösen':'Trotzdem auflösen'}</button></div>`;
+const uhrzeit=()=>{const o=fern();return o.pause?'Pause':!o.sek?S.open?'':fehlt().length?`Es fehlt noch: ${und(fehlt().map(n=>war.includes(n)?n+' (Seite nicht offen)':n))}`:'Alle da haben geantwortet.':S.open?'Gleich geht es weiter':`Noch ${Math.max(0,Math.ceil(((o.t||0)-Date.now())/1000))} Sekunden`};
+// Wer sich abmeldet, auf den wartet das Spiel nicht. WEG: [Name, bis wann in Sekunden]. Eine Antwort meldet wieder an.
+let WEG=[],wegAuf=false;
+const wegBis=n=>WEG.find(x=>x[0]===n&&x[1]>Date.now()/1000)?.[1]||0,wegUhr=t=>new Date(t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';
+const wegBox=()=>{const ich=chatIch(),b=wegBis(ich),A=WEG.filter(x=>x[0]!==ich&&wegBis(x[0]));return`${A.length?`<p>${A.map(x=>`${esc(x[0])} ist weg bis ${wegUhr(x[1])}.`).join('<br>')}</p>`:''}${!ich?'':b?`<p class="sol">Du bist bis ${wegUhr(b)} weg. Das Spiel wartet nicht auf deine Antworten.${MASTER?' Geht dein Handy aus, ruht es für alle, denn es leitet das Spiel.':''}</p><button class="line" data-do="abwesend" data-v="0">Ich bin wieder da</button>`:wegAuf?`<p><strong>Wie lange bist du weg?</strong></p><div class="row">${[[15,'15 Minuten'],[60,'1 Stunde'],[120,'2 Stunden']].map(([m,t])=>`<button class="line" data-do="abwesend" data-v="${m}">${t}</button>`).join('')}<button class="line" data-do="wegauf">Doch nicht</button></div>`:'<button class="line" data-do="wegauf">Ich bin mal weg</button>'}<p id="wegn" role="status"></p>`};
+const steuer=()=>wegBox()+`<p class="time" id="fern">${esc(uhrzeit())}</p><div class="row">${fern().sek||fern().pause?`<button class="line" data-do="fpause">${fern().pause?'Weiter geht’s':'Pause'}</button>`:''}<button class="${!fern().sek&&S.open?'go':'line'}" data-do="fweiter">${S.open?'Nächste Frage':fern().sek?'Jetzt auflösen':'Trotzdem auflösen'}</button></div>`;
 const gutText=L=>L.length?`${S?.view==='zahl'||G?.view==='zahl'?'Am nächsten dran':'Richtig'}: ${esc(und(L))}`:'Diesmal hatte es niemand.';
 // Wunschspiele: Pro Durchgang kommt von jeder Person mit Wünschen genau ein Spiel dran.
 const ERLAUBT=a=>[...new Set((a||'').split(' '))].filter(g=>BUNT.online.includes(g)).slice(0,3);
@@ -2370,7 +2375,7 @@ const fernText=()=>G.fern.pause?'Pause':G.fern.ohne&&!G.open?'Ohne Zeitlimit, la
 const guest=()=>{
 if(!S.me||rename)return`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Spieleabend</h1><p id="until">${until()}</p></div></div></div><div class="wrap"><div class="card" style="margin-top:20px"><h1>Wie heißt du?</h1>${G?.who?.length?`<div class="row">${G.who.map((n,k)=>`<button class="${'ab'[k%2]}" data-do="iam" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><p>Nicht dabei? Dann hier eintragen:</p>`:''}<label>Dein Name<input id="me" maxlength="20" autocomplete="off"></label><button class="go" data-do="join">Mitspielen</button></div></div>`;
 const bar=`<div class="bar"><strong>${esc(S.me)}</strong><button data-do="rename">Name ändern</button><button data-do="size">Schrift: ${['groß','größer','riesig'][S.size]}</button>${document.fullscreenEnabled?`<button id="full" data-do="full">${fullText()}</button>`:''}</div>${online?'':'<p class="link off" role="status">Keine Verbindung zum Server. Ich versuche es weiter.</p>'}`;
-const box=x=>`<div class="wrap"><div class="card" style="margin-top:20px">${G?.mod?`<p class="modus">${esc(G.mod)}</p>`:''}${x}${G?.fern?(G.fern.gut?`<p class="sol">${gutText(G.fern.gut)}</p>`:'')+`<p class="time" id="fern">${fernText()}</p>`:''}</div>${bar}</div>`,h=x=>`<h1 tabindex="-1">${x}</h1>`;
+const box=x=>`<div class="wrap"><div class="card" style="margin-top:20px">${G?.mod?`<p class="modus">${esc(G.mod)}</p>`:''}${x}${G?.fern?(G.fern.gut?`<p class="sol">${gutText(G.fern.gut)}</p>`:'')+`<p class="time" id="fern">${fernText()}</p>`+wegBox():''}</div>${bar}</div>`,h=x=>`<h1 tabindex="-1">${x}</h1>`;
 if(!G)return box(h('Gleich geht es los')+'<p>Das Master-Handy ist noch nicht verbunden.</p>');
 const v=G.view,t=GAMES.find(x=>x[0]===v)?.[1];
 if(v==='ende')return`<div class="wrap"><div id="mid">${sieg(G.win.w)}</div><p>Das ist die Ansicht für Gäste. Weiterspielen kann nur das Master-Handy, über den Master-Link.</p>${kritik()}${bar}</div>`;
@@ -2489,7 +2494,7 @@ const guestQr=()=>{const q=qrcode(0,'M');q.addData(BASIS+'#r='+GUEST);q.make();r
 const connect=async()=>{clearTimeout(timer);if(asking||document.hidden)return;asking=true;const alt=S.alt;let wait=/^(hang2?|mio)$/.test(MASTER?S.view:G?.view)&&(MASTER||G.cur===S.me)||chatOffen?1000:2000;
 try{const q=await post('poll',{name:S.me,alt,c:CH.at(-1)?.i||0});if(q.status===403){wrong();clearInterval(ticker);return}if(!q.ok)throw 0;if(alt&&alt===S.alt)delete S.alt;const d=await q.json(),back=!online;// Neue Version auf dem Server: nur neu laden, wenn gerade kein Spiel läuft und niemand tippt.
 STANDV??=d.v;if(d.v!==STANDV&&(MASTER?S.view==='home'&&!S.schluss:S.me&&!rename&&(!G||G.view==='home'))&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName))return location.reload();
-if(back)try{localStorage.setItem('silvester-zuletzt',location.hash)}catch{}fails=0;up(true);if(d.chat?.length)gotChat(d.chat);chatSchon=true;
+if(back)try{localStorage.setItem('silvester-zuletzt',location.hash)}catch{}fails=0;up(true);if(d.chat?.length)gotChat(d.chat);{const a=JSON.stringify(WEG);WEG=d.weg||[];if(a!==JSON.stringify(WEG)&&(MASTER?fern():G?.fern))refresh()}chatSchon=true;
 if(MASTER){if(back)push();if(d.r!==GUEST){GUEST=d.r;if(S.view==='home'&&document.activeElement?.id!=='who')refresh()}const a=JSON.stringify(d.answers),n=JSON.stringify([d.names,d.war]);if(a!==seenA){seenA=a;gotAnswers(d.answers)}if(n!==seenN){seenN=n;gotNames(d.names,d.war)}}
 else if(d.at!==seenAt){seenAt=d.at;gotState(d)}}
 catch{if(++fails>1)up(false);wait=Math.min(10000,2000*fails)}finally{asking=false}
@@ -2516,6 +2521,8 @@ fweiter(){const o=fern();o.pause=false;o.t=-1e4;lenken()},
 anz(v){S.onl={...S.onl,anz:+v};paint();$(`[data-do=anz][data-v="${v}"]`).focus()},
 raum(v){if(v){const n=($('#onl').value||'').replace(/,/g,' ').replace(/\s+/g,' ').trim(),h=t=>{$('#hint').textContent=t;$('#onl').focus()};S.onl={...S.onl,ich:n};if(!n)return h('Trag bitte zuerst oben deinen Namen ein.');if(joined.includes(n))return h('Diesen Namen hat schon ein anderes Handy. Nimm einen anderen.')}S.onl={...S.onl,raum:!!v};neuDa=[];show()},
 chat(){chatOffen=!chatOffen;if(chatOffen){alleGelesen();chatMalen();chatListe();$('#ct').focus()}else{chatMalen();$('#chatk').focus()}},
+wegauf(){wegAuf=!wegAuf;refresh();$('[data-do=wegauf]')?.focus({preventScroll:true})},
+async abwesend(v){try{const q=await post('weg',{name:chatIch(),min:+v});if(!q.ok)throw 0;WEG=(await q.json()).weg;wegAuf=false;refresh();if(+v)schreib(`Ich bin bis ${wegUhr(wegBis(chatIch()))} weg, spielt ruhig weiter.`)}catch{$('#wegn').textContent='Nicht angekommen. Bitte noch einmal antippen.'}},
 melden(){Notification.requestPermission().then(p=>p==='granted'?anmelden():refresh())},
 senden(){DO.raum(1);if(S.onl.raum)DO.gast()},
 online(){const o=S.onl,n=o.ich,L=mitspieler();if(joined.includes(n)){$('#hint').textContent='Deinen Namen hat jetzt auch ein anderes Handy. Ändere ihn bei den Einstellungen.';return}if(!L.length)return;
@@ -2525,7 +2532,7 @@ tweiter(){S.modus='turnier';S.sack=null;if(S.tour.on)S.tour.on.key='';S.r=S.tour
 stechen(){const U=S.tour;if(U.on)U.on.key='';U.wer=tbest().w;U.ind={};U.von=U.r+1;U.stechen=true;ziehe()},
 wolfStart(){const L=misch(folk().filter(n=>joined.includes(n))),R=rollen(L.length);if(L.length<5)return;const rolle={};L.forEach((n,k)=>rolle[n]=R[k]||'dorf');const alle=folk().filter(n=>rolle[n]);S.wolf={nr:Date.now()%1e7,rolle,alle,lebt:[...alle],tot:[],neu:[],tag:0,p:'karte',heil:true,gift:true};show()},
 wolfNeu(){S.wolf=null;show()},wolfWeiter,
-ich(v){S.selbst={key:cardKey(),a:v};S.tmp=null;ANS=mitIch(ANS);paint();beide()},
+ich(v){if(fern()&&wegBis(chatIch()))DO.abwesend(0);S.selbst={key:cardKey(),a:v};S.tmp=null;ANS=mitIch(ANS);paint();beide()},
 ichText(){const v=$('#ich').value.trim();if(S.view==='zahl'&&isNaN(num(v)))return;if(v)DO.ich(v)},ichWahl(){S.wahl=true;paint()},
 jung(){S.jung=!S.jung;S.sack=null;paint();$('[data-do=jung]').focus()},
 zwei(){S.zwei=!S.zwei;paint();$('[data-do=zwei]').focus()},
@@ -2639,7 +2646,7 @@ let tief=history.state?.z||0;
 const fang=()=>{while(tief<5)history.pushState({z:++tief},'')};
 const amAnfang=()=>{const t=$('#rand');t.textContent='Weiter zurück geht es hier nicht. Du bleibst in der Runde.';t.hidden=false;clearTimeout(t.weg);t.weg=setTimeout(()=>t.hidden=true,4000)};
 const zurueck=()=>{
-if(chatOffen)return DO.chat();
+if(chatOffen)return DO.chat();if(wegAuf)return DO.wegauf();
 if(!MASTER){if(rename&&S.me){rename=false;return show()}if(G&&mine().zeig)return DO.zu();return amAnfang()}
 if(S.schluss)return DO.weiter();
 if(ask)return DO.noreset();if(tip){tip='';return paint()}if(qrOpen)return DO.qr();
