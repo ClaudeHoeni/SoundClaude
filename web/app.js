@@ -162,8 +162,10 @@ function refresh() {
   const timeEl = h('div', { class: 'hint', style: 'text-align:center' });
   const tracks = h('div');
   ui = { seek, timeEl, waves: [] };
-  const lastUsed = song.tracks.findLastIndex(t => t.kind !== 'EMPTY');
+  // leere Spur mit eigenem Namen (z. B. „Leere Spur“) bleibt sichtbar – Platzhalter, den man gezielt angelegt hat
+  const lastUsed = song.tracks.findLastIndex(t => t.kind !== 'EMPTY' || !/^Spur( \d+)?$/.test(t.name));
   const fillMenu = target => h('div', { class: 'menu', hidden: true },
+      btn('▭  Leere Spur (Platzhalter, später füllen)', '', () => change(() => { song.tracks[target].name = 'Leere Spur'; })),
       btn('🎤  Mit Mikrofon aufnehmen', 'red', () => record(target)),
       btn('📻  Radio aufnehmen (laut.fm)', 'red', () => radioDialog(target)),
       btn('📂  Datei importieren (Audio oder Video)', '', () => pickImport(target)),
@@ -175,7 +177,7 @@ function refresh() {
     if (t.kind !== 'EMPTY' || recTrack === i) return tracks.append(card(i, t));
     if (i > lastUsed) return; // leere Lücke zwischen belegten Spuren: als Platzhalter zeigen
     const m = fillMenu(i);
-    tracks.append(h('div', { class: 'trow' }, h('div', { class: 'th', style: 'background:var(--slate)' }, h('b', {}, `${i + 1} leer`),
+    tracks.append(h('div', { class: 'trow' }, h('div', { class: 'th', style: 'background:var(--slate)' }, h('b', { title: 'Antippen zum Beschriften', onclick: () => labelTrack(i) }, `${i + 1} ${/^Spur( \d+)?$/.test(t.name) ? 'leer' : t.name}`),
       h('div', { class: 'hb' }, h('button', { onclick: () => { m.hidden = !m.hidden; } }, '＋ Füllen'), h('button', { onclick: () => deleteTrack(i) }, '🗑'))), m));
   });
   if (song.tracks.some(t => t.kind !== 'EMPTY')) tracks.prepend(h('div', { class: 'trow' }, h('div'), ruler()));
@@ -256,6 +258,7 @@ function card(i, t) {
     ...(t.kind === 'MELODY' ? [['🎻  Eigenes Instrument aus Einzeltönen …', () => instrumentDialog(i)]] : []),
     ['✎  Beschriften', () => labelTrack(i)],
     [t.collapsed ? '▸  Größer zeigen' : '▾  Schmal zeigen', () => change(() => { t.collapsed = !t.collapsed; })],
+    ['＋  Leere Spur darüber einfügen', () => insertTrack(i)],
     ['🗑  Spur löschen', () => ask(`Spur ${i + 1} „${t.name}“ löschen?`, () => deleteTrack(i))]]);
   const head = h('div', { class: 'th', style: `background:${colorOf(i)}`, title: info + (t.note ? '\n' + t.note : ''), oncontextmenu: e => { e.preventDefault(); more(e); } },
     h('b', { title: 'Antippen zum Beschriften', onclick: () => labelTrack(i) }, `${i + 1} ${t.name}`),

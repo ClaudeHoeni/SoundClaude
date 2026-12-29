@@ -390,7 +390,8 @@ class MainActivity : Activity() {
         showTime()
         tracksBox.removeAllViews()
         waves.clear(); trackViews.clear()
-        val lastUsed = song.tracks.indexOfLast { it.kind != Kind.EMPTY }
+        // leere Spur mit eigenem Namen (z. B. „Leere Spur“) bleibt sichtbar – gezielt angelegter Platzhalter
+        val lastUsed = song.tracks.indexOfLast { it.kind != Kind.EMPTY || !Regex("Spur( \\d+)?").matches(it.name) }
         if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste über den Spuren, bündig mit den Clips
             val ruler = RulerView(this, max(RATE.toLong(), viewLen()), head()) { f -> if (!busy()) { seekPos = (f * viewLen()).toLong(); showTime(); moveHead() } }
             waves += ruler
@@ -399,13 +400,13 @@ class MainActivity : Activity() {
         song.tracks.forEachIndexed { i, t ->
             if (t.kind != Kind.EMPTY || recTrack == i)
                 tracksBox.addView(trackCard(i, t), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
-            else if (i < lastUsed) { // leere Lücke zwischen belegten Spuren: Platzhalter zum Füllen oder Löschen
+            else if (i <= lastUsed) { // leere Lücke zwischen belegten Spuren: Platzhalter zum Füllen oder Löschen
                 val card = LinearLayout(this).apply { background = card(); setPadding(dp(14), dp(8), dp(10), dp(8)) }
                 lateinit var fill: Button
                 fill = small("＋ Füllen ▾", C.MAIN) { fillMenu(fill, i).show() }
                 card.addView(LinearLayout(this).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(TextView(context).apply { text = "${i + 1}. leere Spur"; setTextColor(C.SLATE); textSize = 15f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    addView(TextView(context).apply { text = "${i + 1}. " + (if (Regex("Spur( \\d+)?").matches(t.name)) "leere Spur" else t.name); setTextColor(C.SLATE); textSize = 15f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                     addView(fill); addView(small("🗑", C.SLATE) { deleteTrack(i) })
                 })
                 tracksBox.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -428,6 +429,7 @@ class MainActivity : Activity() {
 
     /** Was in eine leere Spur kommt: Aufnahme, Import, Raster, Bibliothek, Summen, Begleitung. */
     private fun fillMenu(anchor: View, free: Int) = PopupMenu(this, anchor).apply {
+        menu.add(0, 8, 0, "▭  Leere Spur (Platzhalter, später füllen)")
         menu.add(0, 0, 0, "🎤  Mit Mikrofon aufnehmen")
         menu.add(0, 7, 0, "📻  Radio aufnehmen (laut.fm)")
         menu.add(0, 1, 1, "📂  Datei importieren (Audio oder Video)")
@@ -441,6 +443,7 @@ class MainActivity : Activity() {
                 0 -> record(free); 1 -> pickImport(free)
                 2 -> newPattern(free, Kind.DRUMS, "Rock"); 3 -> newPattern(free, Kind.MELODY, "Kleine Melodie")
                 5 -> hum(free); 6 -> accompanimentDialog(); 7 -> radioDialog(free)
+                8 -> change { song.tracks[free].name = "Leere Spur" }
                 else -> libraryDialog(free)
             }
             true
@@ -529,10 +532,12 @@ class MainActivity : Activity() {
             menu.add(0, 2, 2, "✎  Beschriften")
             menu.add(0, 3, 3, if (t.collapsed) "▸  Größer zeigen" else "▾  Schmal zeigen")
             menu.add(0, 4, 4, "🗑  Spur löschen")
+            menu.add(0, 6, 3, "＋  Leere Spur darüber einfügen")
             if (t.kind == Kind.MELODY) menu.add(0, 5, 2, "🎻  Eigenes Instrument aus Einzeltönen …")
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     5 -> instrumentDialog(i)
+                    6 -> insertTrack(i)
                     0 -> if (t.kind == Kind.AUDIO) record(i) else patternEditor(i)
                     1 -> editDialog(i); 2 -> labelTrack(i); 3 -> change { t.collapsed = !t.collapsed }
                     else -> AlertDialog.Builder(this@MainActivity).setTitle("Spur ${i + 1} „${t.name}“ löschen?")
