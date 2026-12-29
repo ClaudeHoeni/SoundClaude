@@ -40,31 +40,28 @@ if (strlen($roh) > 20000) antwort(413, ['error' => 'Zu groß']);
 $j = json_decode($roh, true, 16);
 if (!is_array($j)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
-$id = kennung($j['m'] ?? $j['r'] ?? null);
-$s = schluessel($id);
-$master = passt($s['m'] ?? null, $j['m'] ?? null);
-if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
-$do = $j['do'] ?? '';
-if (!in_array($do, ['poll', 'state', 'answer', 'info', 'statistik'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
-if (in_array($do, ['state', 'info', 'statistik'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
-if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
-
-if ($do === 'statistik') {
-    // Alle Runden sieht nur der Spielmacher der allerersten Runde, die gehört dem Betreiber.
-    if ($id !== '') antwort(403, ['error' => 'Nur für den Betreiber']);
-    // Und nur auf dem einen Gerät, das sich zuerst angemeldet hat. Anderes Gerät erlauben: Dateinamen hier hochzählen.
-    $x = DATEN . '/statistikgeraet1.php';
+// Die Statistik über alle Runden gehört nur dem Betreiber. Er schaltet mit seinem geheimen Link genau ein Gerät frei, je Adresse einmal.
+// Neues Gerät: neuen Code würfeln, hier den Hash eintragen und die 2 im Dateinamen hochzählen.
+if (($j['do'] ?? '') === 'statistik') {
+    $x = DATEN . '/statistikgeraet2-' . (stripos($_SERVER['HTTP_HOST'] ?? '', 'spiel.') === 0 ? 'spiel' : 'musik') . '.php';
     $g = is_string($j['g'] ?? null) && preg_match('/^[0-9a-f]{32}$/D', $j['g']) ? hash('sha256', $j['g']) : '';
-    if (($j['binden'] ?? false) === true && $g !== '' && ($h = @fopen($x, 'x'))) { fwrite($h, SCHUTZ . $g); fclose($h); }
-    $frei = !file_exists($x);
-    $darf = !$frei && passt(substr((string)file_get_contents($x), strlen(SCHUTZ)), $g);
-    if (($j['frage'] ?? false) === true) antwort(200, ['frei' => $frei, 'darf' => $darf]);
-    if (!$darf) antwort(403, ['error' => 'Nur auf dem Gerät des Betreibers']);
+    $code = is_string($j['s'] ?? null) && hash_equals('632b9b6a37894857f670fd41c77b971179236071ee3a2c4b7485e695a59b79eb', hash('sha256', $j['s']));
+    if ($code && $g !== '' && ($j['binden'] ?? false) === true && ($h = @fopen($x, 'x'))) { fwrite($h, SCHUTZ . $g); fclose($h); }
+    if (!passt(is_file($x) ? substr((string)file_get_contents($x), strlen(SCHUTZ)) : null, $g)) antwort(403, ['error' => 'Nur auf dem Gerät des Betreibers', 'frei' => $code && !is_file($x)]);
     $alle = [zahlen('') + ['eigen' => true]];
     foreach (glob(DATEN . '/????????-schluessel.php') ?: [] as $x) $alle[] = zahlen(substr(basename($x), 0, 8));
     foreach (array_slice(@file(DATEN . '/archiv.php', FILE_IGNORE_NEW_LINES) ?: [], 1) as $x) if (is_array($x = json_decode($x, true))) $alle[] = $x;
     antwort(200, ['runden' => $alle]);
 }
+
+$id = kennung($j['m'] ?? $j['r'] ?? null);
+$s = schluessel($id);
+$master = passt($s['m'] ?? null, $j['m'] ?? null);
+if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
+$do = $j['do'] ?? '';
+if (!in_array($do, ['poll', 'state', 'answer', 'info'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if (in_array($do, ['state', 'info'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
+if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
 $f = @fopen(datei($id, 'stand'), 'c+');
 if (!$f || !flock($f, LOCK_EX)) antwort(500, ['error' => 'Ordner daten ist nicht beschreibbar']);
