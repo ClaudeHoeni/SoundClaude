@@ -16,7 +16,7 @@ function sauber($s, int $n): string {
 }
 // Für die Statistik: Ein Abend beginnt mit dem ersten Spiel und endet, wenn drei Stunden nichts passiert.
 function mitzaehlen(array &$d, $alt, int $handys): void {
-    $spiele = ['quiz', 'wissen', 'raten', 'jahr', 'klick', 'hang', 'mio', 'schar', 'brett', 'verb', 'film', 'toene', 'worte', 'schnell', 'spruch', 'lied', 'jugend', 'stimmt', 'eher', 'lieber', 'wp', 'bombe', 'schw', 'rad', 'zahl', 'rede', 'wort', 'blei', 'video', 'musik', 'uhr'];
+    $spiele = ['quiz', 'wissen', 'raten', 'jahr', 'klick', 'hang', 'mio', 'schar', 'brett', 'verb', 'film', 'toene', 'worte', 'schnell', 'spruch', 'lied', 'jugend', 'stimmt', 'eher', 'lieber', 'wp', 'bombe', 'schw', 'rad', 'wolf', 'zahl', 'rede', 'wort', 'blei', 'video', 'musik', 'uhr'];
     $sicht = fn($x) => is_string($x['view'] ?? null) ? rtrim($x['view'], '2') : '';
     $v = $sicht($d['state']);
     $neu = in_array($v, $spiele, true) && $v !== $sicht($alt);
@@ -52,6 +52,14 @@ if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 
 if ($do === 'statistik') {
     // Alle Runden sieht nur der Spielmacher der allerersten Runde, die gehört dem Betreiber.
     if ($id !== '') antwort(403, ['error' => 'Nur für den Betreiber']);
+    // Und nur auf dem einen Gerät, das sich zuerst angemeldet hat. Anderes Gerät erlauben: Dateinamen hier hochzählen.
+    $x = DATEN . '/statistikgeraet1.php';
+    $g = is_string($j['g'] ?? null) && preg_match('/^[0-9a-f]{32}$/D', $j['g']) ? hash('sha256', $j['g']) : '';
+    if (($j['binden'] ?? false) === true && $g !== '' && ($h = @fopen($x, 'x'))) { fwrite($h, SCHUTZ . $g); fclose($h); }
+    $frei = !file_exists($x);
+    $darf = !$frei && passt(substr((string)file_get_contents($x), strlen(SCHUTZ)), $g);
+    if (($j['frage'] ?? false) === true) antwort(200, ['frei' => $frei, 'darf' => $darf]);
+    if (!$darf) antwort(403, ['error' => 'Nur auf dem Gerät des Betreibers']);
     $alle = [zahlen('') + ['eigen' => true]];
     foreach (glob(DATEN . '/????????-schluessel.php') ?: [] as $x) $alle[] = zahlen(substr(basename($x), 0, 8));
     foreach (array_slice(@file(DATEN . '/archiv.php', FILE_IGNORE_NEW_LINES) ?: [], 1) as $x) if (is_array($x = json_decode($x, true))) $alle[] = $x;
