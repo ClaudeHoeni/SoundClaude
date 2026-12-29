@@ -12,6 +12,7 @@ Liegt unter https://musik.3dib.de/silvester/. Unabhängig von SoundClaude, diese
 
 | Version | Commit |
 |---|---|
+| 1.22.2 | d133549 |
 | 1.22.1 | 0d7fef5 |
 | 1.22.0 | 72867c4 |
 | 1.21.0 | 1560500 |
