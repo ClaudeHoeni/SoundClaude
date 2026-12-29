@@ -391,6 +391,7 @@ class MainActivity : Activity() {
         tracksBox.removeAllViews()
         waves.clear(); trackViews.clear()
         // leere Spur mit eigenem Namen (z. B. „Leere Spur“) bleibt sichtbar – gezielt angelegter Platzhalter
+        song.tracks.forEach { t -> if (t.kind != Kind.EMPTY && t.name == "Leere Spur") t.name = when (t.kind) { Kind.DRUMS -> "Schlagzeug"; Kind.MELODY -> "Melodie"; else -> "Aufnahme" } }
         val lastUsed = song.tracks.indexOfLast { it.kind != Kind.EMPTY || !Regex("Spur( \\d+)?").matches(it.name) }
         if (song.tracks.any { it.kind != Kind.EMPTY }) { // Zeitleiste über den Spuren, bündig mit den Clips
             val ruler = RulerView(this, max(RATE.toLong(), viewLen()), head()) { f -> if (!busy()) { seekPos = (f * viewLen()).toLong(); showTime(); moveHead() } }
@@ -1176,8 +1177,14 @@ class MainActivity : Activity() {
         val at = seekPos; val file = File(cacheDir, "radio.mp3"); var stop = false; var bytes = 0L; val t0 = System.currentTimeMillis()
         var title = station
         val info = TextView(this).apply { text = "verbindet …"; setTextColor(C.TEXT); setPadding(dp(20), dp(12), dp(20), dp(4)) }
+        // Mithören: der Sender läuft parallel über eine zweite Verbindung
+        val mon = runCatching { android.media.MediaPlayer().apply { setDataSource(url); setOnPreparedListener { it.start() }; setOnErrorListener { _, _, _ -> true }; prepareAsync() } }.getOrNull()
+        var muted = false
         val dlg = AlertDialog.Builder(this).setTitle("● Radio-Aufnahme: $station").setView(info).setCancelable(false)
-            .setPositiveButton("■ Stopp") { _, _ -> stop = true }.show()
+            .setPositiveButton("■ Stopp") { _, _ -> stop = true }.setNeutralButton("🔊 Mithören an", null)
+            .setOnDismissListener { runCatching { mon?.stop() }; mon?.release() }.show()
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).let { b -> b.setOnClickListener {
+            muted = !muted; mon?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f); b.text = if (muted) "🔇 Mithören aus" else "🔊 Mithören an" } }
         if (st.src == "laut") thread { runCatching { org.json.JSONObject(getJson("$laut/station/${st.id}/current_song")).let { s ->
             val artist = s.optJSONObject("artist")?.optString("name").orEmpty(); title = (if (artist.isNotEmpty()) "$artist – " else "") + s.optString("title", station) } } }
         val tick = object : Runnable { override fun run() {

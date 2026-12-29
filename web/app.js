@@ -163,6 +163,7 @@ function refresh() {
   const tracks = h('div');
   ui = { seek, timeEl, waves: [] };
   // leere Spur mit eigenem Namen (z. B. „Leere Spur“) bleibt sichtbar – Platzhalter, den man gezielt angelegt hat
+  song.tracks.forEach(t => { if (t.kind !== 'EMPTY' && t.name === 'Leere Spur') t.name = { DRUMS: 'Schlagzeug', MELODY: 'Melodie' }[t.kind] || 'Aufnahme'; });
   const lastUsed = song.tracks.findLastIndex(t => t.kind !== 'EMPTY' || !/^Spur( \d+)?$/.test(t.name));
   const fillMenu = target => h('div', { class: 'menu', hidden: true },
       btn('▭  Leere Spur (Platzhalter, später füllen)', '', () => change(() => { song.tracks[target].name = 'Leere Spur'; })),
@@ -556,19 +557,33 @@ async function lautSearch(term) {
 
 /** Stream mitschneiden (Bytes sammeln), beim Stopp dekodieren und als Aufnahme-Spur einsetzen. */
 async function radioRecord(i, st) {
-  const ctl = new AbortController(), parts = [], at = seekPos, t0 = Date.now(), listen = new Audio(st.url);
+  const ctl = new AbortController(), parts = [], at = seekPos, t0 = Date.now(), listen = new Audio();
   let bytes = 0, title = st.name, stopped = false;
-  const info = h('p', {}, 'verbindet …'), d = dialog('● Radio-Aufnahme: ' + st.name, info, [['■ Stopp', 'red', null]]);
-  d.addEventListener('close', () => { stopped = true; ctl.abort(); listen.pause(); });
-  listen.play().catch(() => {});
+  const info = h('p', {}, 'verbindet …'), d = dialog('● Radio-Aufnahme: ' + st.name, info, [
+    ['🔊 Mithören an', '', b => { listen.muted = !listen.muted; b.textContent = listen.muted ? '🔇 Mithören aus' : '🔊 Mithören an'; return false; }], ['■ Stopp', 'red', null]]);
+  d.addEventListener('close', () => { stopped = true; ctl.abort(); listen.pause(); URL.revokeObjectURL(listen.src); });
+  // Mithören: dieselben Bytes, die aufgenommen werden, abspielen (geht auch über radio.php und bei http-Sendern); sonst direkt
+  const monitor = r => {
+    const ct = (r.headers.get('content-type') || '').toLowerCase(), type = /aac/.test(ct) ? 'audio/aac' : /mpeg|mp3/.test(ct) ? 'audio/mpeg' : '';
+    if (!type || !window.MediaSource?.isTypeSupported(type)) { listen.src = st.url; listen.play().catch(() => {}); return () => {}; }
+    const ms = new MediaSource(), q = []; let sb = null;
+    const pump = () => {
+      if (!sb || sb.updating || ms.readyState !== 'open') return;
+      const b = sb.buffered; if (b.length && listen.currentTime - b.start(0) > 60) { sb.remove(0, listen.currentTime - 30); return; } // Speicher klein halten
+      if (q.length) try { sb.appendBuffer(q.shift()); } catch { q.length = 0; }
+    };
+    ms.addEventListener('sourceopen', () => { try { sb = ms.addSourceBuffer(type); sb.mode = 'sequence'; sb.addEventListener('updateend', pump); pump(); } catch { } });
+    listen.src = URL.createObjectURL(ms); listen.play().catch(() => {});
+    return chunk => { q.push(chunk); pump(); };
+  };
   if (st.src === 'laut') fetch(`${LAUT}/station/${st.id}/current_song`).then(r => r.json()).then(s => { if (s?.title) title = `${s.artist?.name ? s.artist.name + ' – ' : ''}${s.title}`; }).catch(() => {});
   const timer = setInterval(() => { info.textContent = `${title} · ${fmtS((Date.now() - t0) / 1000)} · ${(bytes / 1e6).toFixed(1)} MB (mit „Stopp“ beenden)`; }, 500);
   try {
     // viele Sender erlauben keinen direkten Abruf aus dem Browser (oder senden nur http) – dann über radio.php auf dem Webspace
     let r; try { r = await fetch(st.url, { signal: ctl.signal }); } catch (e) { if (stopped) throw e; r = await fetch('radio.php?u=' + encodeURIComponent(st.url), { signal: ctl.signal, headers: { 'X-SC-Auth': cloud.r.auth } }); }
     if (!r.ok) throw new Error(r.status === 415 ? 'kein Audio-Stream' : 'Sender antwortet ' + r.status);
-    const rd = r.body.getReader();
-    for (;;) { const x = await rd.read(); if (x.done) break; parts.push(x.value); bytes += x.value.length; if (bytes > 120e6) { d.close(); break; } } // max. ca. 2 Stunden
+    const rd = r.body.getReader(), hear = monitor(r);
+    for (;;) { const x = await rd.read(); if (x.done) break; parts.push(x.value); hear(x.value); bytes += x.value.length; if (bytes > 120e6) { d.close(); break; } } // max. ca. 2 Stunden
   } catch (e) { if (!stopped) { clearInterval(timer); return alert('Radio-Aufnahme abgebrochen: ' + e.message); } }
   clearInterval(timer);
   if (bytes < 20000) return alert('Zu kurz aufgenommen.');
