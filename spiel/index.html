@@ -2021,6 +2021,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.30.1','29.12.2026','Online: Spiele aussuchen geht jetzt auch noch während der Partie. Vor dem Start siehst du, wer noch nichts gewählt hat'],
 ['1.30.0','29.12.2026','Online ohne Zeitlimit: Wer drei Tage nicht antwortet, wird angezählt. Nach vier Tagen gewinnt, wer rechtzeitig geantwortet hat'],
 ['1.29.0','29.12.2026','Online ohne Zeitlimit: Kommt eine Antwort, während du in einer anderen App bist, meldet sich das Handy, auch noch nach Tagen, wenn Benachrichtigungen an sind'],
 ['1.28.0','29.12.2026','Online gegeneinander: Mit „Ich bin mal weg“ meldest du dich für bis zu zwei Stunden ab, das Spiel wartet dann nicht auf dich'],
@@ -2352,13 +2353,18 @@ const wegBox=()=>{const ich=chatIch(),b=wegBis(ich),A=WEG.filter(x=>x[0]!==ich&&
 // Vom Server: wer nach drei Tagen angezählt ist, siehe frist.inc.php
 let GEZ=null;
 const gezText=()=>GEZ&&GEZ.key===(MASTER?cardKey():G?.key)&&!(MASTER?S.open:G.open)?`<p class="dazu">${esc(und(GEZ.n))} ${GEZ.n.length>1?'sind':'ist'} angezählt: Ohne Antwort bis ${new Date(GEZ.bis*1000).toLocaleString('de-DE',{weekday:'long',hour:'2-digit',minute:'2-digit'})} Uhr ist das Spiel aus, und es gewinnt, wer geantwortet hat.</p>`:'';
-const steuer=()=>gezText()+wegBox()+`<p class="time" id="fern">${esc(uhrzeit())}</p><div class="row">${fern().sek||fern().pause?`<button class="line" data-do="fpause">${fern().pause?'Weiter geht’s':'Pause'}</button>`:''}<button class="${!fern().sek&&S.open?'go':'line'}" data-do="fweiter">${S.open?'Nächste Frage':fern().sek?'Jetzt auflösen':'Trotzdem auflösen'}</button></div>`;
+const steuer=()=>gezText()+wunschBox()+wegBox()+`<p class="time" id="fern">${esc(uhrzeit())}</p><div class="row">${fern().sek||fern().pause?`<button class="line" data-do="fpause">${fern().pause?'Weiter geht’s':'Pause'}</button>`:''}<button class="${!fern().sek&&S.open?'go':'line'}" data-do="fweiter">${S.open?'Nächste Frage':fern().sek?'Jetzt auflösen':'Trotzdem auflösen'}</button></div>`;
 const gutText=L=>L.length?`${S?.view==='zahl'||G?.view==='zahl'?'Am nächsten dran':'Richtig'}: ${esc(und(L))}`:'Diesmal hatte es niemand.';
 // Wunschspiele: Pro Durchgang kommt von jeder Person mit Wünschen genau ein Spiel dran.
 const ERLAUBT=a=>[...new Set((a||'').split(' '))].filter(g=>BUNT.online.includes(g)).slice(0,3);
 const wunschliste=L=>`<div class="row">${BUNT.online.map(g=>`<button class="line" data-do="wunsch" data-v="${g}" aria-pressed="${L.includes(g)}">${GAMES.find(x=>x[0]===g)[1]}</button>`).join('')}</div>`;
-const gewaehlt=()=>{const L=[...new Set([...folk(),...war])].filter(n=>ERLAUBT(given(n)).length);return L.length?`Ausgesucht haben schon: ${und(L)}`:'Von den anderen Handys kam noch kein Wunsch.'};
+const gewaehlt=()=>{const L=[...new Set([...folk(),...war])].filter(n=>ERLAUBT(given(n)).length);const N=[...joined,...war].filter(n=>n!==S.onl?.ich&&!L.includes(n));return[L.length&&`Ausgesucht haben schon: ${und(L)}.`,N.length&&`Noch nichts ausgesucht: ${und(N)}. Das geht auch später noch, während ihr spielt.`].filter(Boolean).join(' ')||'Von den anderen Handys kam noch kein Wunsch.'};
 const meinWunsch=()=>S.wu?.key===G.key?S.wu.L:[];
+// Wünsche gehen auch noch während der Partie. o.wm: je Name die gewählten Spiele, o.wu: dieselben gemischt, daraus wird gezogen.
+let wuAuf=false;
+const wuensche=E=>{const o=fern();if(!o)return;o.wm??=Object.fromEntries((o.wu||[]).map((L,k)=>['#'+k,L]));let neu=false;for(const[n,w]of E){const L=ERLAUBT(w);if((o.wm[n]||[]).join()===L.join())continue;if(L.length)o.wm[n]=L;else delete o.wm[n];neu=true}if(neu){o.wu=Object.values(o.wm).map(L=>misch([...L]));S.sack=null;save()}};
+const meineSpiele=()=>MASTER?S.onl?.w||[]:S.wg??S.wu?.L??[];
+const wunschBox=()=>{const L=meineSpiele();return wuAuf?`<p><strong>Such dir bis zu drei Spiele aus</strong></p><p>Sie kommen ab einer der nächsten Fragen dran, gerecht auf alle verteilt.</p>${wunschliste(L)}<p id="wunsch" role="status"></p><button class="go" data-do="wuauf">Fertig</button>`:`<button class="line" data-do="wuauf">${L.length?'Meine Wunschspiele ändern':'Spiele aussuchen'}</button>`};
 const ziehe=()=>{const o=fern();if(!S.sack?.length&&o?.wu?.length){o.zug=(o.zug??-1)+1;S.sack=misch(o.wu.map(L=>L[o.zug%L.length]))}if(!S.sack?.length)S.sack=misch(BUNT[fern()?'online':S.modus].filter(g=>g!==S.view.replace('2','')&&!(S.jung&&ALT.test(g))));const k=S.sack.findLastIndex(x=>x!==S.view.replace('2','')),g=S.sack.splice(k,1)[0],st=S.stufe||'gemischt',v=zwei(g)&&(st==='knifflig'||st==='gemischt'&&Math.random()<.5)?g+'2':g;if(S.modus==='turnier')S.tour.v=v;S.r=0;go(v)};
 const naechste=()=>{const U=S.tour;if(S.modus==='turnier'){if(SOLO[S.view]&&S.r<U.wer.length)return show();S.min+=3;if(++U.r>=U.von){U.v='tsieg';return go('tsieg')}}else{S.min+=2;S.p++}ziehe()};
 const tbest=()=>{const U=S.tour;if(U.aus)return{m:1,w:U.aus.w};const z=n=>U.ind[K(n)]||0,m=Math.max(0,...U.wer.map(z));return{m,w:m?U.wer.filter(n=>z(n)===m):[]}};
@@ -2381,7 +2387,7 @@ const fernText=()=>G.fern.pause?'Pause':G.fern.ohne&&!G.open?'Ohne Zeitlimit, la
 const guest=()=>{
 if(!S.me||rename)return`<div id="hero">${hero()}<div class="t"><div class="wrap"><h1 tabindex="-1">Spieleabend</h1><p id="until">${until()}</p></div></div></div><div class="wrap"><div class="card" style="margin-top:20px"><h1>Wie heißt du?</h1>${G?.who?.length?`<div class="row">${G.who.map((n,k)=>`<button class="${'ab'[k%2]}" data-do="iam" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><p>Nicht dabei? Dann hier eintragen:</p>`:''}<label>Dein Name<input id="me" maxlength="20" autocomplete="off"></label><button class="go" data-do="join">Mitspielen</button></div></div>`;
 const bar=`<div class="bar"><strong>${esc(S.me)}</strong><button data-do="rename">Name ändern</button><button data-do="size">Schrift: ${['groß','größer','riesig'][S.size]}</button>${document.fullscreenEnabled?`<button id="full" data-do="full">${fullText()}</button>`:''}</div>${online?'':'<p class="link off" role="status">Keine Verbindung zum Server. Ich versuche es weiter.</p>'}`;
-const box=x=>`<div class="wrap"><div class="card" style="margin-top:20px">${G?.mod?`<p class="modus">${esc(G.mod)}</p>`:''}${x}${G?.fern?(G.fern.gut?`<p class="sol">${gutText(G.fern.gut)}</p>`:'')+`<p class="time" id="fern">${fernText()}</p>`+gezText()+wegBox():''}</div>${bar}</div>`,h=x=>`<h1 tabindex="-1">${x}</h1>`;
+const box=x=>`<div class="wrap"><div class="card" style="margin-top:20px">${G?.mod?`<p class="modus">${esc(G.mod)}</p>`:''}${x}${G?.fern?(G.fern.gut?`<p class="sol">${gutText(G.fern.gut)}</p>`:'')+`<p class="time" id="fern">${fernText()}</p>`+gezText()+wunschBox()+wegBox():''}</div>${bar}</div>`,h=x=>`<h1 tabindex="-1">${x}</h1>`;
 if(!G)return box(h('Gleich geht es los')+'<p>Das Master-Handy ist noch nicht verbunden.</p>');
 const v=G.view,t=GAMES.find(x=>x[0]===v)?.[1];
 if(v==='ende')return`<div class="wrap"><div id="mid">${sieg(G.win.w)}</div><p>Das ist die Ansicht für Gäste. Weiterspielen kann nur das Master-Handy, über den Master-Link.</p>${kritik()}${bar}</div>`;
@@ -2442,7 +2448,7 @@ if(v==='uhr'){const p=party();return`<div class="wrap"><div id="mid">${p.now?h('
 return`<div id="hero">${hero()}<div class="t"><div class="wrap">${h('Spieleabend')}<p id="until">${until()}</p></div></div></div>${box(`<h1>${G.cur===S.me?'Du darfst etwas aussuchen':G.cur?`${esc(G.cur)} sucht etwas aus`:'Gleich geht es weiter'}</h1><p>${G.cur===S.me?'Sag es dem Spielmacher.':'Hier erscheint gleich, was gespielt wird.'}</p>${CREDIT}`)}`};
 const answer=async a=>{const m=mine();m.val=a;const k=m.key;let ok=false;try{ok=(await post('answer',{name:S.me,key:k,a})).ok}catch{}if(A.key!==k)return;if(ok)A.sent=a;A.late=!ok;refresh()};
 const up=y=>{if(online!==y){online=y;if(MASTER){const l=$('.link');if(l){l.className='link'+(y?'':' off');l.textContent=line()}}else refresh()}};
-const gotState=({state,age})=>{const old=G;G=state;if(!G)return refresh();if(G.t)G.end=Date.now()+G.t.left-age;if(G.fern)G.ende=Date.now()+G.fern.left-age;
+const gotState=({state,age})=>{const old=G;G=state;if(G?.view==='online'){wuAuf=false;if(S.wu?.key!==G.key)S.wu=S.wg=null}if(!G)return refresh();if(G.t)G.end=Date.now()+G.t.left-age;if(G.fern)G.ende=Date.now()+G.fern.left-age;
 if(/^(sieger|tsieg|ende)$/.test(G.view)&&G.open&&G.win?.w.length&&!(old?.view===G.view&&old.open))fire(9);else if(old&&old.view!==G.view){stop=0;bits=[]}
 if(G.view==='klick'&&old?.view==='klick'&&old.n===G.n&&!old.open&&!G.open&&old.cur===G.cur&&$('.pic'))return uncover(G.n,G.h);
 const moved=!old||old.view!==G.view||old.n!==G.n||old.open!==G.open;const f=$('#me');if(f){if(!f.value&&document.activeElement!==f)paint()}else if(moved){paint();scrollTo(0,0);if(!$('#ans'))app.querySelector('h1')?.focus({preventScroll:true})}else refresh()};
@@ -2501,7 +2507,7 @@ const connect=async()=>{clearTimeout(timer);if(asking||document.hidden)return;as
 try{const q=await post('poll',{name:S.me,alt,c:CH.at(-1)?.i||0});if(q.status===403){wrong();clearInterval(ticker);return}if(!q.ok)throw 0;if(alt&&alt===S.alt)delete S.alt;const d=await q.json(),back=!online;// Neue Version auf dem Server: nur neu laden, wenn gerade kein Spiel läuft und niemand tippt.
 STANDV??=d.v;if(d.v!==STANDV&&(MASTER?S.view==='home'&&!S.schluss:S.me&&!rename&&(!G||G.view==='home'))&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName))return location.reload();
 if(back)try{localStorage.setItem('silvester-zuletzt',location.hash)}catch{}fails=0;up(true);if(d.chat?.length)gotChat(d.chat);{const a=JSON.stringify([WEG,GEZ]);WEG=d.weg||[];GEZ=d.gez;if(a!==JSON.stringify([WEG,GEZ])&&(MASTER?fern():G?.fern))refresh()}chatSchon=true;
-if(MASTER){if(d.aus&&fern()&&d.aus.key===cardKey()&&!S.open){S.tour.aus=d.aus;S.tour.v='tsieg';go('tsieg');DO.open()}else if(back)push();if(d.r!==GUEST){GUEST=d.r;if(S.view==='home'&&document.activeElement?.id!=='who')refresh()}const a=JSON.stringify(d.answers),n=JSON.stringify([d.names,d.war]);if(a!==seenA){seenA=a;gotAnswers(d.answers)}if(n!==seenN){seenN=n;gotNames(d.names,d.war)}}
+if(MASTER){if(d.aus&&fern()&&d.aus.key===cardKey()&&!S.open){S.tour.aus=d.aus;S.tour.v='tsieg';go('tsieg');DO.open()}else if(back)push();if(d.wu?.length)wuensche(d.wu);if(d.r!==GUEST){GUEST=d.r;if(S.view==='home'&&document.activeElement?.id!=='who')refresh()}const a=JSON.stringify(d.answers),n=JSON.stringify([d.names,d.war]);if(a!==seenA){seenA=a;gotAnswers(d.answers)}if(n!==seenN){seenN=n;gotNames(d.names,d.war)}}
 else if(d.at!==seenAt){seenAt=d.at;gotState(d)}}
 catch{if(++fails>1)up(false);wait=Math.min(10000,2000*fails)}finally{asking=false}
 timer=setTimeout(connect,wait)};
@@ -2519,21 +2525,22 @@ home(){const v=S.view;if(S.modus){if(S.modus==='turnier'){S.tour.sr=S.r;if(v==='
 bunt(){S.modus='zufall';S.sack=null;ziehe()},
 turnier(v){S.modus='turnier';S.sack=null;S.tour={wer:misch(folk()),ind:{},r:0,von:+v};ziehe()},
 fsek(v){S.onl={...S.onl,sek:+v};paint();$(`[data-do=fsek][data-v="${v}"]`).focus()},
-wunsch(v){const L=MASTER?S.onl?.w||[]:meinWunsch(),da=L.includes(v),voll=!da&&L.length>2,N=da?L.filter(x=>x!==v):voll?L:[...L,v];
-if(MASTER)S.onl={...S.onl,w:N};else{S.wu={key:G.key,L:N};if(!voll)answer(N.join(' ')||'-')}
+wunsch(v){const spiel=MASTER?!!fern():G.view!=='online',L=spiel?meineSpiele():MASTER?S.onl?.w||[]:meinWunsch(),da=L.includes(v),voll=!da&&L.length>2,N=da?L.filter(x=>x!==v):voll?L:[...L,v];
+if(MASTER){S.onl={...S.onl,w:N};if(spiel)wuensche([[chatIch(),N.join(' ')]])}else if(spiel){S.wg=N;if(!voll)post('wunsch',{name:S.me,w:N.join(' ')}).then(q=>{if(!q.ok)throw 0;const w=$('#wunsch');if(w)w.textContent='Angekommen.'}).catch(()=>{const w=$('#wunsch');if(w)w.textContent='Nicht angekommen. Bitte noch einmal antippen.'})}else{S.wg=null;S.wu={key:G.key,L:N};if(!voll)answer(N.join(' ')||'-')}
 refresh();const h=$('#wunsch');if(voll&&h)h.textContent='Mehr als drei gehen nicht. Tipp zuerst ein gewähltes Spiel wieder ab.';$(`[data-do=wunsch][data-v="${v}"]`)?.focus({preventScroll:true})},
 fpause(){const o=fern();o.pause=!o.pause;o.leer=0;if(!o.pause)o.t=frist(o);show()},
 fweiter(){const o=fern();o.pause=false;o.t=-1e4;lenken()},
 anz(v){S.onl={...S.onl,anz:+v};paint();$(`[data-do=anz][data-v="${v}"]`).focus()},
 raum(v){if(v){const n=($('#onl').value||'').replace(/,/g,' ').replace(/\s+/g,' ').trim(),h=t=>{$('#hint').textContent=t;$('#onl').focus()};S.onl={...S.onl,ich:n};if(!n)return h('Trag bitte zuerst oben deinen Namen ein.');if(joined.includes(n))return h('Diesen Namen hat schon ein anderes Handy. Nimm einen anderen.')}S.onl={...S.onl,raum:!!v};neuDa=[];show()},
 chat(){chatOffen=!chatOffen;if(chatOffen){alleGelesen();chatMalen();chatListe();$('#ct').focus()}else{chatMalen();$('#chatk').focus()}},
+wuauf(){wuAuf=!wuAuf;refresh();$('[data-do=wuauf]')?.focus({preventScroll:true})},
 wegauf(){wegAuf=!wegAuf;refresh();$('[data-do=wegauf]')?.focus({preventScroll:true})},
 async abwesend(v){try{const q=await post('weg',{name:chatIch(),min:+v});if(!q.ok)throw 0;WEG=(await q.json()).weg;wegAuf=false;refresh();if(+v)schreib(`Ich bin bis ${wegUhr(wegBis(chatIch()))} weg, spielt ruhig weiter.`)}catch{$('#wegn').textContent='Nicht angekommen. Bitte noch einmal antippen.'}},
 melden(){Notification.requestPermission().then(p=>p==='granted'?anmelden():refresh())},
 senden(){DO.raum(1);if(S.onl.raum)DO.gast()},
 online(){const o=S.onl,n=o.ich,L=mitspieler();if(joined.includes(n)){$('#hint').textContent='Deinen Namen hat jetzt auch ein anderes Handy. Ändere ihn bei den Einstellungen.';return}if(!L.length)return;
-const wu=[ERLAUBT((o.w||[]).join(' ')),...L.map(x=>ERLAUBT(given(x)))].filter(L=>L.length).map(L=>misch(L));
-o.raum=false;S.who=[...new Set([...folk(),n,...L])].join(', ');S.modus='turnier';S.sack=null;S.tour={wer:misch([n,...L]),ind:{},r:0,von:o.anz||10,on:{ich:n,sek:o.sek??40,wu}};ziehe()},
+const wm=Object.fromEntries([[n,ERLAUBT((o.w||[]).join(' '))],...L.map(x=>[x,ERLAUBT(given(x))])].filter(x=>x[1].length)),wu=Object.values(wm).map(L=>misch([...L]));wuAuf=false;
+o.raum=false;S.who=[...new Set([...folk(),n,...L])].join(', ');S.modus='turnier';S.sack=null;S.tour={wer:misch([n,...L]),ind:{},r:0,von:o.anz||10,on:{ich:n,sek:o.sek??40,wm,wu}};ziehe()},
 tweiter(){S.modus='turnier';S.sack=null;if(S.tour.on)S.tour.on.key='';S.r=S.tour.sr||0;go(S.tour.v)},
 stechen(){const U=S.tour;if(U.on)U.on.key='';U.wer=tbest().w;U.ind={};U.von=U.r+1;U.stechen=true;ziehe()},
 wolfStart(){const L=misch(folk().filter(n=>joined.includes(n))),R=rollen(L.length);if(L.length<5)return;const rolle={};L.forEach((n,k)=>rolle[n]=R[k]||'dorf');const alle=folk().filter(n=>rolle[n]);S.wolf={nr:Date.now()%1e7,rolle,alle,lebt:[...alle],tot:[],neu:[],tag:0,p:'karte',heil:true,gift:true};show()},
@@ -2652,7 +2659,7 @@ let tief=history.state?.z||0;
 const fang=()=>{while(tief<5)history.pushState({z:++tief},'')};
 const amAnfang=()=>{const t=$('#rand');t.textContent='Weiter zurück geht es hier nicht. Du bleibst in der Runde.';t.hidden=false;clearTimeout(t.weg);t.weg=setTimeout(()=>t.hidden=true,4000)};
 const zurueck=()=>{
-if(chatOffen)return DO.chat();if(wegAuf)return DO.wegauf();
+if(chatOffen)return DO.chat();if(wuAuf&&$('[data-do=wuauf]'))return DO.wuauf();if(wegAuf)return DO.wegauf();
 if(!MASTER){if(rename&&S.me){rename=false;return show()}if(G&&mine().zeig)return DO.zu();return amAnfang()}
 if(S.schluss)return DO.weiter();
 if(ask)return DO.noreset();if(tip){tip='';return paint()}if(qrOpen)return DO.qr();
