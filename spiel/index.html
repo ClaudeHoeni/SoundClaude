@@ -2021,6 +2021,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.31.1','29.12.2026','„Abend beenden“ beendet auch ein laufendes Online-Spiel oder Turnier'],
 ['1.31.0','29.12.2026','Online: Nach je fünf Fragen sucht der Führende das nächste Spiel aus, nach 15 Fragen ist Schluss'],
 ['1.30.1','29.12.2026','Online: Spiele aussuchen geht jetzt auch noch während der Partie. Vor dem Start siehst du, wer noch nichts gewählt hat'],
 ['1.30.0','29.12.2026','Online ohne Zeitlimit: Wer drei Tage nicht antwortet, wird angezählt. Nach vier Tagen gewinnt, wer rechtzeitig geantwortet hat'],
@@ -2578,7 +2579,7 @@ ton(v){const c=TOENE[nr()];$('#laut').textContent='Die Melodie läuft.';spiele(a
 bu(x){const c=SOLO[S.view][nr()];if(S.open||S.buch.includes(x))return;S.buch+=x;if(fertig(c,S.buch)||falsch(c,S.buch).length>=ENDE)return DO.open();paint();$('.abc').focus({preventScroll:true})},
 ende(){still();S.schluss=1;show()},
 endeJa(){S.schluss=2;T=null;show();if(counts()&&best().m)fire(9)},
-auswahl(){S.schluss=0;stop=0;bits=[];DO.home()},
+auswahl(){S.schluss=0;stop=0;bits=[];S.modus='';S.tour=null;if(S.onl)S.onl.raum=false;DO.home()},
 weiter(){S.schluss=0;stop=0;bits=[];show();nimm()},
 wahl(k){S.mio.w=+k;zeige('mioz')},
 mioPruefen(){const M=S.mio;if(M.w===0){if(++M.c===8)M.ende='million'}else M.ende='falsch';S.open=true;show();if(M.ende==='million')fire(9)},
