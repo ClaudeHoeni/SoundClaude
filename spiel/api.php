@@ -1,6 +1,7 @@
 <?php
 // Die Handys fragen hier alle zwei Sekunden nach. Dauerverbindungen würden auf Webhosting alle PHP-Prozesse belegen.
 require __DIR__ . '/runde.inc.php';
+require __DIR__ . '/push.inc.php';
 ini_set('display_errors', '0');
 
 function antwort(int $code, array $o): void {
@@ -59,8 +60,8 @@ $s = schluessel($id);
 $master = passt($s['m'] ?? null, $j['m'] ?? null);
 if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
 $do = $j['do'] ?? '';
-if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
-if (in_array($do, ['state', 'info'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
+if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik', 'push'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if (in_array($do, ['state', 'info', 'push'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
 if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
 // Kritik und Wünsche vom Schluss, ohne Namen. Höchstens 40 je Runde und 500 insgesamt.
@@ -79,6 +80,13 @@ if ($do === 'kritik') {
     antwort($ok ? 200 : 500, ['ok' => $ok]);
 }
 
+// Benachrichtigung: erst holt sich das Master-Handy den öffentlichen Schlüssel, dann meldet es sein Ziel. Es folgt gleich ein Probeanstoß.
+$ziel = $j['ziel'] ?? null;
+if ($do === 'push') {
+    if ($ziel === null) antwort(200, ['k' => ($k = pushschluessel()) ? b64($k[1]) : '']);
+    if (!pushziel($ziel)) antwort(400, ['error' => 'Unbekannter Dienst']);
+}
+
 $f = @fopen(datei($id, 'stand'), 'c+');
 if (!$f || !flock($f, LOCK_EX)) antwort(500, ['error' => 'Ordner daten ist nicht beschreibbar']);
 $d = json_decode(substr((string)stream_get_contents($f), strlen(SCHUTZ)), true);
@@ -87,6 +95,7 @@ $jetzt = (int)round(microtime(true) * 1000);
 $neu = false;
 $code = 200;
 $aus = ['ok' => true];
+$anstoss = null;
 
 // Anwesend ist, wer sich in den letzten zehn Sekunden gemeldet hat.
 // Drei Stunden lang bleibt bekannt, wer da war. So sieht der Spielmacher auch, wer kam, während er in einer anderen App war.
@@ -94,6 +103,7 @@ $alle = array_filter($d['da'], fn($x) => $jetzt - $x[1] < 3 * 3600000);
 if ($do === 'poll' && $master && $jetzt - $d['master'] > 3000) { $d['master'] = $jetzt; $neu = true; }
 if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
     $k = '_' . $n; // Vorsatz, damit PHP Namen wie "7" nicht in Zahlen umwandelt
+    if (!isset($alle[$k]) && !isset($alle['_' . sauber($j['alt'] ?? '', 20)]) && ($d['state']['raum'] ?? false) === true && count($alle) < 60) $anstoss = $d['abo'] ?? null;
     if (isset($alle[$k]) ? $jetzt - $alle[$k][1] > 3000 : count($alle) < 60) { $alle[$k] = [$n, $jetzt]; $neu = true; }
     $alt = '_' . sauber($j['alt'] ?? '', 20); // nach dem Umbenennen
     if ($alt !== $k && isset($alle[$alt])) {
@@ -123,6 +133,9 @@ if ($do === 'state') {
     if ($n === '' || $a === '' || $key === '' || ($j['key'] ?? null) !== $key || !empty($d['state']['open'])) { $code = 409; $aus = ['error' => 'Zu spät']; }
     elseif (count($d['by']) >= 60 && !isset($d['by']['_' . $n])) { $code = 429; $aus = ['error' => 'Zu viele Mitspieler']; }
     else { $d['by']['_' . $n] = [$n, $a]; $neu = true; }
+} elseif ($do === 'push') {
+    $d['abo'] = $ziel;
+    $neu = true;
 } elseif ($do === 'info') {
     $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000];
 } elseif ($master) {
@@ -137,5 +150,7 @@ if ($neu) {
     if (fwrite($f, $t) !== strlen($t) || !ftruncate($f, strlen($t)) || !fflush($f)) { $code = 500; $aus = ['error' => 'Speichern hat nicht geklappt']; }
 }
 flock($f, LOCK_UN);
+if ($do === 'push') $aus['status'] = anstossen($ziel);
+if ($anstoss) anstossen($anstoss);
 if ($do === 'poll') $aus['v'] = (int)@filemtime(__DIR__ . '/index.html');
 antwort($code, $aus);
