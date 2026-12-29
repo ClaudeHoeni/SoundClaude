@@ -2,6 +2,7 @@
 // Die Handys fragen hier alle zwei Sekunden nach. Dauerverbindungen würden auf Webhosting alle PHP-Prozesse belegen.
 require __DIR__ . '/runde.inc.php';
 require __DIR__ . '/push.inc.php';
+require __DIR__ . '/frist.inc.php';
 ini_set('display_errors', '0');
 
 function antwort(int $code, array $o): void {
@@ -99,8 +100,8 @@ $jetzt = (int)round(microtime(true) * 1000);
 $neu = false;
 $code = 200;
 $aus = ['ok' => true];
-$anstoss = [];
 if (!is_array($d['abo'] ?? null)) $d['abo'] = [];
+$anstoss = frist($d, $neu);
 $d['weg'] = array_filter($d['weg'] ?? [], fn($x) => $x[1] > time()); // wer sich abgemeldet hat, bis wann
 $d['chat'] = array_values(array_filter($d['chat'] ?? [], fn($x) => time() - $x['z'] < 604800));
 
@@ -125,7 +126,9 @@ if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
 $da = array_filter($alle, fn($x) => $jetzt - $x[1] < 10000);
 $namen = array_column(array_values($da), 0);
 
-if ($do === 'state') {
+if ($do === 'state' && isset($d['aus']) && ($j['state']['key'] ?? '') === $d['aus']['key']) {
+    // Das Spiel ist inzwischen abgelaufen, das Master-Handy weiß es nur noch nicht.
+} elseif ($do === 'state') {
     $alt = $d['state'];
     $d['state'] = $j['state'];
     mitzaehlen($d, $alt, count($da));
@@ -136,7 +139,7 @@ if ($do === 'state') {
     }
     $d['at'] = max($jetzt, $d['at'] + 1);
     $key = $j['state']['key'] ?? '';
-    if (is_string($key) && $key !== '' && $key !== $d['key']) { $d['key'] = $key; $d['by'] = []; }
+    if (is_string($key) && $key !== '' && $key !== $d['key']) { $d['key'] = $key; $d['by'] = []; $d['seit'] = time(); unset($d['aus'], $d['gez']); }
     $neu = true;
 } elseif ($do === 'answer') {
     $n = sauber($j['name'] ?? '', 20);
@@ -187,6 +190,8 @@ if ($do === 'state') {
     $aus = ['at' => $d['at'], 'state' => $d['state'], 'age' => $jetzt - $d['at']];
 }
 
+if ($do === 'poll') $aus['gez'] = $d['gez'] ?? null;
+if ($do === 'poll' && $master) $aus['aus'] = $d['aus'] ?? null;
 if ($do === 'poll') $aus['weg'] = array_values($d['weg']);
 if ($do === 'poll') $aus['chat'] = array_values(array_filter($d['chat'], fn($x) => $x['i'] > (int)($j['c'] ?? 0)));
 if ($neu) {
@@ -197,5 +202,6 @@ if ($neu) {
 flock($f, LOCK_UN);
 if ($do === 'push' && $ziel) $aus['status'] = anstossen([$ziel])[0];
 if ($anstoss) anstossen(array_values($anstoss));
+alleRunden();
 if ($do === 'poll') $aus['v'] = (int)@filemtime(__DIR__ . '/index.html');
 antwort($code, $aus);
