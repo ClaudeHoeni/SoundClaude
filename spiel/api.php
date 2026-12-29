@@ -10,6 +10,10 @@ function antwort(int $code, array $o): void {
     echo json_encode($o, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
+// Freier Text behält seine Kommas.
+function satz($s, int $n): string {
+    return str_replace("\u{201A}", ',', sauber(str_replace(',', "\u{201A}", is_scalar($s) ? (string)$s : ''), $n));
+}
 function sauber($s, int $n): string {
     $s = is_scalar($s) ? (string)$s : '';
     $s = trim((string)preg_replace('/[\x00-\x1f\x7f,\s]+/u', ' ', $s));
@@ -60,8 +64,8 @@ $s = schluessel($id);
 $master = passt($s['m'] ?? null, $j['m'] ?? null);
 if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
 $do = $j['do'] ?? '';
-if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik', 'push'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
-if (in_array($do, ['state', 'info', 'push'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
+if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik', 'push', 'chat'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if (in_array($do, ['state'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
 if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
 // Kritik und Wünsche vom Schluss, ohne Namen. Höchstens 40 je Runde und 500 insgesamt.
@@ -95,7 +99,9 @@ $jetzt = (int)round(microtime(true) * 1000);
 $neu = false;
 $code = 200;
 $aus = ['ok' => true];
-$anstoss = null;
+$anstoss = [];
+if (!is_array($d['abo'] ?? null)) $d['abo'] = [];
+$d['chat'] = array_values(array_filter($d['chat'] ?? [], fn($x) => time() - $x['z'] < 43200));
 
 // Anwesend ist, wer sich in den letzten zehn Sekunden gemeldet hat.
 // Drei Stunden lang bleibt bekannt, wer da war. So sieht der Spielmacher auch, wer kam, während er in einer anderen App war.
@@ -103,11 +109,12 @@ $alle = array_filter($d['da'], fn($x) => $jetzt - $x[1] < 3 * 3600000);
 if ($do === 'poll' && $master && $jetzt - $d['master'] > 3000) { $d['master'] = $jetzt; $neu = true; }
 if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
     $k = '_' . $n; // Vorsatz, damit PHP Namen wie "7" nicht in Zahlen umwandelt
-    if (!isset($alle[$k]) && !isset($alle['_' . sauber($j['alt'] ?? '', 20)]) && ($d['state']['raum'] ?? false) === true && count($alle) < 60) $anstoss = $d['abo'] ?? null;
+    if (!isset($alle[$k]) && !isset($alle['_' . sauber($j['alt'] ?? '', 20)]) && ($d['state']['raum'] ?? false) === true && count($alle) < 60) $anstoss = array_filter([$d['abo'][''] ?? '']);
     if (isset($alle[$k]) ? $jetzt - $alle[$k][1] > 3000 : count($alle) < 60) { $alle[$k] = [$n, $jetzt]; $neu = true; }
     $alt = '_' . sauber($j['alt'] ?? '', 20); // nach dem Umbenennen
     if ($alt !== $k && isset($alle[$alt])) {
         unset($alle[$alt]);
+        if (isset($d['abo'][$alt])) { $d['abo'][$k] = $d['abo'][$alt]; unset($d['abo'][$alt]); }
         if (isset($d['by'][$alt])) { $d['by'][$k] ??= [$n, $d['by'][$alt][1]]; unset($d['by'][$alt]); }
         $neu = true;
     }
@@ -126,31 +133,43 @@ if ($do === 'state') {
     $neu = true;
 } elseif ($do === 'answer') {
     $n = sauber($j['name'] ?? '', 20);
-    $a = sauber(str_replace(',', "\u{201A}", is_scalar($j['a'] ?? null) ? (string)$j['a'] : ''), 120);
-    $a = str_replace("\u{201A}", ',', $a);
+    $a = satz($j['a'] ?? '', 120);
     $key = $d['state']['key'] ?? '';
     // Nach dem Auflösen zählt keine Antwort mehr.
     if ($n === '' || $a === '' || $key === '' || ($j['key'] ?? null) !== $key || !empty($d['state']['open'])) { $code = 409; $aus = ['error' => 'Zu spät']; }
     elseif (count($d['by']) >= 60 && !isset($d['by']['_' . $n])) { $code = 429; $aus = ['error' => 'Zu viele Mitspieler']; }
     else { $d['by']['_' . $n] = [$n, $a]; $neu = true; }
 } elseif ($do === 'push') {
-    $d['abo'] = $ziel;
-    $neu = true;
+    $k = $master ? '' : '_' . sauber($j['name'] ?? '', 20);
+    if ($k === '_' || (count($d['abo']) >= 60 && !isset($d['abo'][$k]))) { $code = 429; $ziel = null; }
+    else { $d['abo'] = array_diff($d['abo'], [$ziel]); $d['abo'][$k] = $ziel; $neu = true; }
+} elseif ($do === 'chat') {
+    $n = sauber($j['name'] ?? '', 20);
+    $t = satz($j['t'] ?? '', 300);
+    if ($n === '' || $t === '' || ($d['state']['chat'] ?? false) !== true) { $code = 409; $aus = ['error' => 'Kein Chat']; }
+    elseif (count(array_filter($d['chat'], fn($x) => $x['n'] === $n && time() - $x['z'] < 10)) >= 8) { $code = 429; $aus = ['error' => 'Zu schnell']; }
+    else {
+        $d['cn'] = ($d['cn'] ?? 0) + 1;
+        $d['chat'] = array_slice([...$d['chat'], ['i' => $d['cn'], 'n' => $n, 't' => $t, 'z' => time()]], -60);
+        $anstoss = array_values(array_diff_key($d['abo'], [$master ? '' : '_' . $n => 1]));
+        $neu = true;
+    }
 } elseif ($do === 'info') {
-    $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000];
+    $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000, 'chat' => array_slice($d['chat'], -1), 'raum' => $master && ($d['state']['raum'] ?? false) === true];
 } elseif ($master) {
     $aus = ['answers' => ['key' => $d['key'], 'by' => (object)array_column(array_values($d['by']), 1, 0)], 'names' => $namen, 'war' => array_column(array_values(array_diff_key($alle, $da)), 0), 'r' => $s['r']];
 } else {
     $aus = ['at' => $d['at'], 'state' => $d['state'], 'age' => $jetzt - $d['at']];
 }
 
+if ($do === 'poll') $aus['chat'] = array_values(array_filter($d['chat'], fn($x) => $x['i'] > (int)($j['c'] ?? 0)));
 if ($neu) {
     $t = SCHUTZ . json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     rewind($f);
     if (fwrite($f, $t) !== strlen($t) || !ftruncate($f, strlen($t)) || !fflush($f)) { $code = 500; $aus = ['error' => 'Speichern hat nicht geklappt']; }
 }
 flock($f, LOCK_UN);
-if ($do === 'push') $aus['status'] = anstossen($ziel);
-if ($anstoss) anstossen($anstoss);
+if ($do === 'push' && $ziel) $aus['status'] = anstossen([$ziel])[0];
+if ($anstoss) anstossen(array_values($anstoss));
 if ($do === 'poll') $aus['v'] = (int)@filemtime(__DIR__ . '/index.html');
 antwort($code, $aus);
