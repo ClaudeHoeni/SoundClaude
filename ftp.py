@@ -17,11 +17,16 @@ def namen():
 
 
 def leeren():
-    for n in namen():
+    # .htaccess taucht je nach Server nicht in der Liste auf, der Ordner wäre dann nicht leer.
+    for n in sorted({*namen(), '.htaccess'}):
         try:
             ftp.cwd(n)
         except ftplib.error_perm:
-            ftp.delete(n)
+            try:
+                ftp.delete(n)
+            except ftplib.error_perm:
+                if n != '.htaccess':
+                    raise
         else:
             leeren()
             ftp.cwd('..')

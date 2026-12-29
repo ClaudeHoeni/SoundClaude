@@ -1,0 +1,14 @@
+# spiel.3dib.de zeigt auf diesen Ordner, die Adresse heißt aber spiel.3dib.de/Silvester2026.
+# Den Ordner gibt es nicht wirklich, so bleiben Runden und Daten, wo sie sind.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{HTTP_HOST} ^spiel\. [NC]
+RewriteCond %{THE_REQUEST} \s/(start\.php)?[?\s]
+RewriteRule ^ https://%{HTTP_HOST}/Silvester2026/start.php [R=302,L]
+RewriteCond %{HTTP_HOST} ^spiel\. [NC]
+RewriteRule ^silvester2026$ https://%{HTTP_HOST}/Silvester2026/ [NC,R=302,L]
+RewriteCond %{HTTP_HOST} ^spiel\. [NC]
+RewriteRule ^silvester2026/$ index.html [NC,L]
+RewriteCond %{HTTP_HOST} ^spiel\. [NC]
+RewriteRule ^silvester2026/(.+)$ $1 [NC,L]
+</IfModule>
