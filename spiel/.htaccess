@@ -12,3 +12,9 @@ RewriteRule ^silvester2026/$ index.html [NC,L]
 RewriteCond %{HTTP_HOST} ^spiel\. [NC]
 RewriteRule ^silvester2026/(.+)$ $1 [NC,L]
 </IfModule>
+# Browser sollen vor jedem Öffnen nachfragen, ob es eine neue Version gibt.
+<IfModule mod_headers.c>
+<FilesMatch "\.(html|js)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>

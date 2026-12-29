@@ -51,7 +51,7 @@ if (($j['do'] ?? '') === 'statistik') {
     $alle = [zahlen('') + ['eigen' => true]];
     foreach (glob(DATEN . '/????????-schluessel.php') ?: [] as $x) $alle[] = zahlen(substr(basename($x), 0, 8));
     foreach (array_slice(@file(DATEN . '/archiv.php', FILE_IGNORE_NEW_LINES) ?: [], 1) as $x) if (is_array($x = json_decode($x, true))) $alle[] = $x;
-    antwort(200, ['runden' => $alle]);
+    antwort(200, ['runden' => $alle, 'kritik' => array_reverse(array_values(array_filter(array_map(fn($x) => json_decode($x, true), array_slice(@file(DATEN . '/kritik.php', FILE_IGNORE_NEW_LINES) ?: [], 1)))))]);
 }
 
 $id = kennung($j['m'] ?? $j['r'] ?? null);
@@ -59,9 +59,24 @@ $s = schluessel($id);
 $master = passt($s['m'] ?? null, $j['m'] ?? null);
 if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
 $do = $j['do'] ?? '';
-if (!in_array($do, ['poll', 'state', 'answer', 'info'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
 if (in_array($do, ['state', 'info'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
 if ($do === 'state' && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
+
+// Kritik und Wünsche vom Schluss, ohne Namen. Höchstens 40 je Runde und 500 insgesamt.
+if ($do === 'kritik') {
+    $t = sauber($j['t'] ?? '', 600);
+    $i = sauber($j['i'] ?? '', 600);
+    if ($t . $i === '') antwort(400, ['error' => 'Kein Text']);
+    $f = @fopen(DATEN . '/kritik.php', 'c+');
+    if (!$f || !flock($f, LOCK_EX)) antwort(500, ['error' => 'Ordner daten ist nicht beschreibbar']);
+    $alt = (string)stream_get_contents($f);
+    if (substr_count($alt, "\n") > 500 || substr_count($alt, '"r":"' . $id . '"') >= 40) antwort(429, ['error' => 'Zu viele']);
+    $zeile = ($alt === '' ? SCHUTZ : '') . json_encode(['z' => time(), 'r' => $id, 't' => $t, 'i' => $i], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n";
+    $ok = fwrite($f, $zeile) === strlen($zeile) && fflush($f);
+    flock($f, LOCK_UN);
+    antwort($ok ? 200 : 500, ['ok' => $ok]);
+}
 
 $f = @fopen(datei($id, 'stand'), 'c+');
 if (!$f || !flock($f, LOCK_EX)) antwort(500, ['error' => 'Ordner daten ist nicht beschreibbar']);
@@ -112,4 +127,5 @@ if ($neu) {
     if (fwrite($f, $t) !== strlen($t) || !ftruncate($f, strlen($t)) || !fflush($f)) { $code = 500; $aus = ['error' => 'Speichern hat nicht geklappt']; }
 }
 flock($f, LOCK_UN);
+if ($do === 'poll') $aus['v'] = (int)@filemtime(__DIR__ . '/index.html');
 antwort($code, $aus);
