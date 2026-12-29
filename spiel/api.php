@@ -89,12 +89,21 @@ $code = 200;
 $aus = ['ok' => true];
 
 // Anwesend ist, wer sich in den letzten zehn Sekunden gemeldet hat.
-$da = array_filter($d['da'], fn($x) => $jetzt - $x[1] < 10000);
+// Drei Stunden lang bleibt bekannt, wer da war. So sieht der Spielmacher auch, wer kam, während er in einer anderen App war.
+$alle = array_filter($d['da'], fn($x) => $jetzt - $x[1] < 3 * 3600000);
 if ($do === 'poll' && $master && $jetzt - $d['master'] > 3000) { $d['master'] = $jetzt; $neu = true; }
 if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
     $k = '_' . $n; // Vorsatz, damit PHP Namen wie "7" nicht in Zahlen umwandelt
-    if (isset($da[$k]) ? $jetzt - $da[$k][1] > 3000 : count($da) < 60) { $da[$k] = [$n, $jetzt]; $d['da'] = $da; $neu = true; }
+    if (isset($alle[$k]) ? $jetzt - $alle[$k][1] > 3000 : count($alle) < 60) { $alle[$k] = [$n, $jetzt]; $neu = true; }
+    $alt = '_' . sauber($j['alt'] ?? '', 20); // nach dem Umbenennen
+    if ($alt !== $k && isset($alle[$alt])) {
+        unset($alle[$alt]);
+        if (isset($d['by'][$alt])) { $d['by'][$k] ??= [$n, $d['by'][$alt][1]]; unset($d['by'][$alt]); }
+        $neu = true;
+    }
+    $d['da'] = $alle;
 }
+$da = array_filter($alle, fn($x) => $jetzt - $x[1] < 10000);
 $namen = array_column(array_values($da), 0);
 
 if ($do === 'state') {
@@ -117,7 +126,7 @@ if ($do === 'state') {
 } elseif ($do === 'info') {
     $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000];
 } elseif ($master) {
-    $aus = ['answers' => ['key' => $d['key'], 'by' => (object)array_column(array_values($d['by']), 1, 0)], 'names' => $namen, 'r' => $s['r']];
+    $aus = ['answers' => ['key' => $d['key'], 'by' => (object)array_column(array_values($d['by']), 1, 0)], 'names' => $namen, 'war' => array_column(array_values(array_diff_key($alle, $da)), 0), 'r' => $s['r']];
 } else {
     $aus = ['at' => $d['at'], 'state' => $d['state'], 'age' => $jetzt - $d['at']];
 }

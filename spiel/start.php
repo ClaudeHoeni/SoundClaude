@@ -51,7 +51,7 @@ $s = $meine ? schluessel($id) : null;
 $wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('d.m., H:i') . ' Uhr';
 ?>
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Silvester-Spieleabend einrichten</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#4a0d2b;color:#fff3e0;font:24px/1.45 Verdana,sans-serif}
 main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.8rem/1.1 Georgia,serif;margin:0 0 8px}p{margin:0 0 12px}main>p a{color:#ffd98a}
@@ -65,24 +65,24 @@ button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;
 <h1>Die Runde ist bereit</h1><p>Eingerichtet am <?= $wann($meine[$id]) ?></p><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
 <div class="two"><section><h2>1. Master-Handy</h2><p>Nur für den Spielmacher. Diesen Code nicht weitergeben.</p><div id="qm"></div><p><a id="am" target="_blank" rel="noopener">Master-Link öffnen</a></p><details><summary>Spielmacher ist jemand anderes?</summary><p>Wer diesen Link hat, steuert die ganze Runde. Schick ihn nur an diese eine Person.</p><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></details></section>
 <section><h2>2. Mitspieler dazuholen</h2><p>Mit QR-Code oder Einladung spielt man in dieser Runde mit.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
-<h3>Das Spiel weiterempfehlen</h3><p>Für Leute, die woanders feiern. Sie spielen damit unter sich, nicht mit euch.</p>
+<h3>Das Spiel weiterempfehlen</h3><p>Für Leute, die woanders spielen. Sie spielen damit unter sich, nicht mit euch.</p>
 <button id="tf">Spiel weiterempfehlen</button><p id="mf" role="status"></p>
 <?php if (count($meine) > 1): ?><h3>Deine anderen Runden</h3><ul><?php foreach ($meine as $k => $t): if ((string)$k !== $id): ?><li><a href="?runde=<?= $k ?>">Runde vom <?= $wann($t) ?></a></li><?php endif; endforeach ?></ul><?php endif ?>
 <h3>Noch eine Runde</h3><p>Sie ist völlig getrennt, mit eigenem Spielmacher, eigenen Mitspielern und eigenen Punkten. Diese hier läuft weiter.</p>
 <form method="post" action="start.php"><button>Weitere Runde einrichten</button></form>
 <script src="qrcode.js"></script><script src="teilen.js"></script><script>
-const K=<?= json_encode($s) ?>,$=i=>document.getElementById(i),base=location.hostname==='musik.3dib.de'?'https://spiel.3dib.de/Silvester2026/':new URL('./',location.href).href.split(/[?#]/)[0];
+const K=<?= json_encode($s) ?>,$=i=>document.getElementById(i),base=/^(musik|spiel)\.3dib\.de$/.test(location.hostname)?'https://spiel.3dib.de/Spieleabend/':new URL('./',location.href).href.split(/[?#]/)[0];
 const qr=t=>{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
 for(const[k,q,a]of[['m','qm','am'],['r','qg','ag']]){const u=base+'#'+k+'='+K[k];$(q).innerHTML=qr(u);$(a).href=u}
 $('tg').onclick=()=>einladen.gast(base,K.r,$('mg'));$('tf').onclick=()=>einladen.freunde(base,$('mf'));
-$('tm').onclick=()=>teilen('Du bist Spielmacher beim Silvester-Spieleabend. Diesen Link bitte nicht weitergeben:',base+'#m='+K.m,$('mm'));
+$('tm').onclick=()=>teilen('Du bist Spielmacher beim Spieleabend. Diesen Link bitte nicht weitergeben:',base+'#m='+K.m,$('mm'));
 if(location.protocol==='http:'){$('http').hidden=false;$('tls').href=location.href.replace(/^http:/,'https:')}
 async function load(){if(document.hidden)return;try{const q=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({do:'info',m:K.m})}),d=await q.json();if(!q.ok)throw Error(d.error);
 $('on').textContent=(d.master?'Master-Handy verbunden. ':'Master-Handy noch nicht verbunden. ')+(d.phones.length?'Mitspieler: '+d.phones.join(', '):'Noch keine Mitspieler.')}catch(e){$('on').textContent='Der Server antwortet nicht richtig: '+e.message}}
 load();setInterval(load,4000);
 </script>
 <?php else: ?>
-<h1>Silvester-Spieleabend</h1>
+<h1>Spieleabend</h1>
 <p>Hier richtest du eine eigene Runde ein. Danach erscheinen zwei QR-Codes, einer für das Master-Handy und einer für alle anderen. Nur dieser Browser zeigt sie wieder an.</p>
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
 <form method="post" action="start.php"><button>Runde einrichten</button></form>

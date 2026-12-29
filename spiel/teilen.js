@@ -11,6 +11,6 @@ async function teilen(text, url, meldung) {
   }
 }
 const einladen = {
-  gast: (basis, r, m) => teilen('Einladung zu unserem Silvester-Spieleabend: Du spielst in unserer Runde mit. Link öffnen, Namen eintragen, fertig:', basis + '#r=' + r, m),
-  freunde: (basis, m) => teilen('Spieltipp für euren Silvesterabend: Damit spielt ihr unter euch. Link öffnen und auf „Runde einrichten“ tippen:', basis + 'start.php', m)
+  gast: (basis, r, m) => teilen('Einladung zu unserem Spieleabend: Du spielst in unserer Runde mit. Link öffnen, Namen eintragen, fertig:', basis + '#r=' + r, m),
+  freunde: (basis, m) => teilen('Spieltipp für euren Spieleabend: Damit spielt ihr unter euch. Link öffnen und auf „Runde einrichten“ tippen:', basis + 'start.php', m)
 };
