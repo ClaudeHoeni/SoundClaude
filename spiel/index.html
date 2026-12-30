@@ -2035,6 +2035,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.35.1','30.12.2026','Fehler behoben: Eine Benachrichtigung konnte eine alte Nachricht wiederholen, obwohl niemand geschrieben hat'],
 ['1.35.0','30.12.2026','Aus „Zu zweit spielen“ wird „Master-Handy spielt mit“, das geht jetzt auch zu dritt und mit noch mehr Leuten'],
 ['1.34.0','30.12.2026','Mehrere Online-Spiele nebeneinander: Liste „Deine laufenden Spiele“ mit Stand und Wechsel per Tipp, ein neues Spiel ersetzt das laufende nicht mehr. „Ich bin mal weg“: ein paar Minuten, wenige Stunden oder „Ich weiß noch nicht“'],
 ['1.33.0','29.12.2026','Online gegeneinander: Filmzitate, Lieder raten und Dalli Klick, jeweils mit vier Antworten zum Antippen'],
@@ -2494,10 +2495,10 @@ const KANN='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in
 const raum=()=>S.view==='online'&&!!S.onl?.raum;
 const meldung=(t='Bescheid geben, wenn jemand dazukommt')=>!KANN?'':abo==='an'?'<p>Benachrichtigung ist an: Du bekommst Bescheid, auch wenn du gerade in einer anderen App bist.</p>':Notification.permission==='denied'?'<p>Benachrichtigungen sind für diese Seite im Browser gesperrt. Das lässt sich in den Einstellungen der Seite ändern.</p>':`<button class="line" data-do="melden">${abo==='warte'?'Einen Augenblick …':t}</button>${abo==='nein'?'<p>Das hat nicht geklappt. Auf dieser Seite siehst du es trotzdem.</p>':''}`;
 const zeigAbo=()=>raum()||!MASTER&&G?.view==='online'?refresh():chatMalen();
-const anmelden=async()=>{abo='warte';zeigAbo();try{const w=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;SPIELE.merke(HIER(),laeuft()?S.tour.on.ich:chatIch());
+const anmelden=async(probe=false)=>{abo='warte';zeigAbo();try{const w=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;SPIELE.merke(HIER(),laeuft()?S.tour.on.ich:chatIch());
 const k=(await(await post('push',{})).json()).k,b=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),o={userVisibleOnly:true,applicationServerKey:b};
 let a;try{a=await w.pushManager.subscribe(o)}catch{await(await w.pushManager.getSubscription())?.unsubscribe();a=await w.pushManager.subscribe(o)}
-const q=await(await post('push',{ziel:a.endpoint,name:S.me})).json();abo=q.status>=200&&q.status<300?'an':'nein'}catch{abo='nein'}zeigAbo()};
+const q=await(await post('push',{ziel:a.endpoint,name:S.me,probe})).json();abo=q.status>=200&&q.status<300?'an':'nein'}catch{abo='nein'}zeigAbo()};
 // Mehrere Online-Spiele nebeneinander. Welche es sind, weiß nur dieses Handy (spiele.js).
 const HIER=()=>MASTER?'#m='+TOKEN:'#r='+ROUND_ID;let ZEIT=0,spieleOffen=false,spieleNeu=0;
 const andere=()=>SPIELE.lies().filter(x=>x.h!==HIER());
@@ -2596,7 +2597,7 @@ chat(){chatOffen=!chatOffen;if(chatOffen){alleGelesen();chatMalen();chatListe();
 wuauf(){wuAuf=!wuAuf;refresh();$('[data-do=wuauf]')?.focus({preventScroll:true})},
 wegauf(){wegAuf=!wegAuf;refresh();$('[data-do=wegauf]')?.focus({preventScroll:true})},
 async abwesend(v){try{const q=await post('weg',{name:chatIch(),min:+v});if(!q.ok)throw 0;WEG=(await q.json()).weg;wegAuf=false;refresh();if(+v)schreib(`Ich bin ${+v===7200?'weg und weiß noch nicht, wie lange':WEGART[v]+' weg'}, spielt ruhig weiter.`)}catch{$('#wegn').textContent='Nicht angekommen. Bitte noch einmal antippen.'}},
-melden(){Notification.requestPermission().then(p=>p==='granted'?anmelden():refresh())},
+melden(){Notification.requestPermission().then(p=>p==='granted'?anmelden(true):refresh())},
 async senden(){if(benutzt()&&$('#onl').value.trim()){const h=$('#hint');if(h.dataset.lauf)return;h.dataset.lauf=1;S.onl={...S.onl,ich:$('#onl').value.replace(/,/g,' ').replace(/\s+/g,' ').trim()};h.textContent='Einen Augenblick …';const ok=await neueRunde();delete h.dataset.lauf;h.textContent='';if(!ok){h.textContent='Das hat nicht geklappt. Bitte noch einmal antippen.';return}}DO.raum(1);if(S.onl.raum)DO.gast()},
 online(){const o=S.onl,n=o.ich,L=mitspieler();if(joined.includes(n)){$('#hint').textContent='Deinen Namen hat jetzt auch ein anderes Handy. Ändere ihn bei den Einstellungen.';return}if(!L.length)return;
 const wm=Object.fromEntries([[n,ERLAUBT((o.w||[]).join(' '))],...L.map(x=>[x,ERLAUBT(given(x))])].filter(x=>x[1].length)),wu=Object.values(wm).map(L=>misch([...L]));wuAuf=false;

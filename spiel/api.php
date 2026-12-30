@@ -186,7 +186,7 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
 } elseif ($do === 'push') {
     $k = $master ? '' : '_' . sauber($j['name'] ?? '', 20);
     if ($k === '_' || (count($d['abo']) >= 60 && !isset($d['abo'][$k]))) { $code = 429; $ziel = null; }
-    else { $d['abo'] = array_diff($d['abo'], [$ziel]); $d['abo'][$k] = $ziel; $d['neu'][$master ? 'm' : 'g'] ??= ['Benachrichtigung ist an', 'So meldet sich der Spieleabend.', time()]; $neu = true; }
+    else { $d['abo'] = array_diff($d['abo'], [$ziel]); $d['abo'][$k] = $ziel; if (($j['probe'] ?? false) === true) $d['neu'][$master ? 'm' : 'g'] ??= ['Benachrichtigung ist an', 'So meldet sich der Spieleabend.', time()]; $neu = true; }
 } elseif ($do === 'weg') {
     $n = sauber($j['name'] ?? '', 20);
     $min = min(7200, max(0, (int)($j['min'] ?? 0))); // 7200 heißt „weiß noch nicht“, die Frist von vier Tagen endet vorher
@@ -244,7 +244,8 @@ if ($neu) {
     if (fwrite($f, $t) !== strlen($t) || !ftruncate($f, strlen($t)) || !fflush($f)) { $code = 500; $aus = ['error' => 'Speichern hat nicht geklappt']; }
 }
 flock($f, LOCK_UN);
-if ($do === 'push' && $ziel) $aus['status'] = anstossen([$ziel])[0];
+// Zur Probe angestoßen wird nur, wenn jemand die Benachrichtigung gerade einschaltet, nicht bei jedem Öffnen der Seite.
+if ($do === 'push' && $ziel) $aus['status'] = ($j['probe'] ?? false) === true ? anstossen([$ziel])[0] : 201;
 if ($anstoss) anstossen(array_values($anstoss));
 alleRunden();
 if ($do === 'poll') $aus['v'] = (int)@filemtime(__DIR__ . '/index.html');
