@@ -30,7 +30,7 @@ $s = $meine ? schluessel($id) : null;
 $wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('d.m., H:i') . ' Uhr';
 ?>
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#4a0d2b;color:#fff3e0;font:24px/1.45 Verdana,sans-serif}
 main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.8rem/1.1 Georgia,serif;margin:0 0 8px}p{margin:0 0 12px}main>p a{color:#ffd98a}

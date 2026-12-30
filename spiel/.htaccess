@@ -2,6 +2,10 @@
 # Den Ordner gibt es nicht wirklich, so bleiben Runden und Daten, wo sie sind.
 <IfModule mod_rewrite.c>
 RewriteEngine On
+# Bis Neujahr bekommen nur die Vorschau-Abrufer der Messenger den Rutsch-Gruß. Danach gilt der Text in index.html.
+RewriteCond %{TIME} <20270102000000
+RewriteCond %{HTTP_USER_AGENT} ^WhatsApp/|facebookexternalhit|^TelegramBot
+RewriteRule ^((silvester2026|spieleabend)/)?(index\.html)?$ vorschau.html [NC,L]
 RewriteCond %{HTTP_HOST} ^spiel\. [NC]
 RewriteCond %{THE_REQUEST} \s/(start\.php)?[?\s]
 RewriteRule ^ https://%{HTTP_HOST}/Spieleabend/start.php [R=302,L]
