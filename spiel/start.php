@@ -34,13 +34,15 @@ $arten = '<h2>So könnt ihr spielen</h2><div class="two arten"><section><h2>Zusa
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
+/* Great Vibes, freie Lizenz: schrift/OFL-gruss.txt */
+@font-face{font-family:Gruss;src:url(schrift/gruss.woff2) format('woff2');font-display:swap}
 *{box-sizing:border-box}body{margin:0;background:#4a0d2b;color:#fff3e0;font:24px/1.45 Verdana,sans-serif}
 main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.8rem/1.1 Georgia,serif;margin:0 0 8px}p{margin:0 0 12px}main>p a{color:#ffd98a}
 .two{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin:20px 0}
-section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.9rem}.gruss{margin:36px 0 0;font:italic 1.8rem/1.3 Georgia,serif;color:#ffd98a}h3{margin:28px 0 6px}summary{cursor:pointer;padding:12px 0}input{display:block;width:100%;font:inherit;padding:12px;margin-top:8px}[role=status]:not(:empty){margin-top:10px}ul{margin:0;padding:0;list-style:none}li a{display:inline-block;padding:10px 0;color:#ffd98a}
+section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.9rem}.gruss{margin:44px 0 12px;font:clamp(2rem,10.5vw,3.4rem)/1.25 Gruss,Georgia,serif;color:#ffd98a;text-align:center;text-wrap:balance}h3{margin:28px 0 6px}summary{cursor:pointer;padding:12px 0}input{display:block;width:100%;font:inherit;padding:12px;margin-top:8px}[role=status]:not(:empty){margin-top:10px}ul{margin:0;padding:0;list-style:none}li a{display:inline-block;padding:10px 0;color:#ffd98a}
 svg{width:min(100%,320px);height:auto;background:#fff;border-radius:12px}section a{color:#8a1f45;font-weight:700}
 button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:12px 24px;cursor:pointer}
-main>h2{margin-top:28px}.arten{margin:12px 0 16px}
+h1,main>h2{text-align:center;text-wrap:balance;font:clamp(3rem,15vw,5rem)/1.15 Gruss,Georgia,serif}main>h2{margin-top:28px;font-size:clamp(2.2rem,11vw,3.6rem);color:#ffd98a}.arten{margin:12px 0 16px}
 a.los{display:inline-block;border-radius:12px;background:#ff6a5c;color:#34071d;padding:16px 24px;text-decoration:none}
 </style></head><body><main>
 <div id="laeuft" hidden><h1>Deine laufenden Spiele</h1><ul></ul></div>
