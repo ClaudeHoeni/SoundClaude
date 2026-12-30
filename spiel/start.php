@@ -29,7 +29,7 @@ $id = $wahl !== null && isset($meine[$wahl]) ? $wahl : (string)(array_key_first(
 $s = $meine ? schluessel($id) : null;
 $wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('d.m., H:i') . ' Uhr';
 // Beide Spielarten, damit sie schon hier zu sehen sind. Gewählt wird erst im Spiel.
-$arten = '<h2>So könnt ihr spielen</h2><div class="two arten"><section><h2>Zusammen in einem Raum</h2><p>Ihr sitzt beieinander. Ein Handy leitet den Abend, die anderen scannen den QR-Code und spielen am eigenen Handy mit.</p></section><section><h2>Online gegeneinander</h2><p>Jeder spielt von zu Hause. Ihr bekommt dieselben Fragen und könnt euch im Chat schreiben.</p></section></div><p>Was es sein soll, wählst du gleich im Spiel, ganz oben bei „Wie spielt ihr?“.</p>';
+$arten = '<h2>So könnt ihr spielen</h2><div class="two arten"><section><h2>Zusammen in einem Raum</h2><p>Ihr sitzt beieinander. Schon zu zweit reicht ein einziges Handy oder ein Laptop, ihr schaut gemeinsam darauf. Wer mag, scannt den QR-Code und spielt am eigenen Handy mit.</p></section><section><h2>Online gegeneinander</h2><p>Jeder spielt von zu Hause. Ihr bekommt dieselben Fragen und könnt euch im Chat schreiben.</p></section></div><p>Was es sein soll, wählst du gleich im Spiel, ganz oben bei „Wie spielt ihr?“.</p>';
 ?>
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -51,7 +51,7 @@ a.los{display:inline-block;border-radius:12px;background:#ff6a5c;color:#34071d;p
 <h1>Die Runde ist bereit</h1><p>Eingerichtet am <?= $wann($meine[$id]) ?></p><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
 <?= $arten ?>
 <div class="two"><section><h2>1. Spiel öffnen</h2><p>Das Gerät, auf dem du tippst, leitet das Spiel.</p><p><a id="am" class="los">Auf diesem Gerät spielen</a></p><details><summary>Soll ein anderes Handy leiten?</summary><p>Zum Beispiel, wenn du am Laptop eingerichtet hast. Scanne diesen Code mit dem Handy, das leiten soll.</p><div id="qm"></div><p>Leitet jemand anderes, schick dieser Person den Link. Wer Code oder Link hat, steuert die ganze Runde.</p><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></details></section>
-<section><h2>2. Mitspieler dazuholen</h2><p>Mit QR-Code oder Einladung spielt man in dieser Runde mit.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
+<section><h2>2. Mitspieler dazuholen</h2><p>Nur nötig, wenn andere am eigenen Handy mitspielen. Mit QR-Code oder Einladung sind sie dabei.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
 <h3>Das Spiel weiterempfehlen</h3><p>Für Leute, die woanders spielen. Sie spielen damit unter sich, nicht mit euch.</p>
 <button id="tf">Spiel weiterempfehlen</button><p id="mf" role="status"></p>
 <?php if (count($meine) > 1): ?><h3>Deine anderen Runden</h3><ul><?php foreach ($meine as $k => $t): if ((string)$k !== $id): ?><li><a href="?runde=<?= $k ?>">Runde vom <?= $wann($t) ?></a></li><?php endif; endforeach ?></ul><?php endif ?>
@@ -71,7 +71,7 @@ load();setInterval(load,4000);
 <?php else: ?>
 <h1>Spieleabend</h1>
 <?= $arten ?>
-<p>Hier richtest du eine eigene Runde ein. Dieses Gerät leitet dann das Spiel, die anderen kommen per QR-Code oder Einladung dazu. Richtest du am Laptop ein, kannst du das Leiten danach an ein Handy abgeben.</p>
+<p>Hier richtest du eine eigene Runde ein. Dieses Gerät leitet dann das Spiel. Wer am eigenen Handy mitspielt, kommt per QR-Code oder Einladung dazu. Richtest du am Laptop ein, kannst du das Leiten danach an ein Handy abgeben.</p>
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
 <form method="post" action="start.php"><button>Runde einrichten</button></form>
 <?php endif ?>
