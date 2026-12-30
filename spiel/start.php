@@ -28,6 +28,8 @@ $wahl = is_string($_GET['runde'] ?? null) ? $_GET['runde'] : null;
 $id = $wahl !== null && isset($meine[$wahl]) ? $wahl : (string)(array_key_first($meine) ?? '');
 $s = $meine ? schluessel($id) : null;
 $wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('d.m., H:i') . ' Uhr';
+// Beide Spielarten, damit sie schon hier zu sehen sind. Gewählt wird erst auf dem Master-Handy.
+$arten = '<h2>So könnt ihr spielen</h2><div class="two arten"><section><h2>Zusammen in einem Raum</h2><p>Ihr sitzt beieinander. Das Master-Handy leitet den Abend, die anderen scannen den QR-Code und spielen am eigenen Handy mit.</p></section><section><h2>Online gegeneinander</h2><p>Jeder spielt von zu Hause. Ihr bekommt dieselben Fragen und könnt euch im Chat schreiben.</p></section></div><p>Was es sein soll, wählst du gleich auf dem Master-Handy, ganz oben bei „Wie spielt ihr?“.</p>';
 ?>
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -38,11 +40,13 @@ main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.8rem/1.1 Georg
 section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.9rem}.gruss{margin:36px 0 0;font:italic 1.8rem/1.3 Georgia,serif;color:#ffd98a}h3{margin:28px 0 6px}summary{cursor:pointer;padding:12px 0}input{display:block;width:100%;font:inherit;padding:12px;margin-top:8px}[role=status]:not(:empty){margin-top:10px}ul{margin:0;padding:0;list-style:none}li a{display:inline-block;padding:10px 0;color:#ffd98a}
 svg{width:min(100%,320px);height:auto;background:#fff;border-radius:12px}section a{color:#8a1f45;font-weight:700}
 button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:12px 24px;cursor:pointer}
+main>h2{margin-top:28px}.arten{margin:12px 0 16px}
 </style></head><body><main>
 <div id="laeuft" hidden><h1>Deine laufenden Spiele</h1><ul></ul></div>
 <?php if ($fehler): ?><p role="alert"><?= htmlspecialchars($fehler) ?></p><?php endif ?>
 <?php if ($s): ?>
 <h1>Die Runde ist bereit</h1><p>Eingerichtet am <?= $wann($meine[$id]) ?></p><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
+<?= $arten ?>
 <div class="two"><section><h2>1. Master-Handy</h2><p>Nur für den Spielmacher. Diesen Code nicht weitergeben.</p><div id="qm"></div><p><a id="am" target="_blank" rel="noopener">Master-Link öffnen</a></p><details><summary>Spielmacher ist jemand anderes?</summary><p>Wer diesen Link hat, steuert die ganze Runde. Schick ihn nur an diese eine Person.</p><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></details></section>
 <section><h2>2. Mitspieler dazuholen</h2><p>Mit QR-Code oder Einladung spielt man in dieser Runde mit.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
 <h3>Das Spiel weiterempfehlen</h3><p>Für Leute, die woanders spielen. Sie spielen damit unter sich, nicht mit euch.</p>
@@ -63,6 +67,7 @@ load();setInterval(load,4000);
 </script>
 <?php else: ?>
 <h1>Spieleabend</h1>
+<?= $arten ?>
 <p>Hier richtest du eine eigene Runde ein. Danach erscheinen zwei QR-Codes, einer für das Master-Handy und einer für alle anderen. Nur dieser Browser zeigt sie wieder an.</p>
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
 <form method="post" action="start.php"><button>Runde einrichten</button></form>
