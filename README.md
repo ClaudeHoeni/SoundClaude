@@ -12,6 +12,7 @@ Liegt unter https://spiel.3dib.de/Spieleabend/ (früher /Silvester2026/, gilt we
 
 | Version | Commit |
 |---|---|
+| 1.38.2 | 0114f2e |
 | 1.38.1 | e76eb1e |
 | 1.38.0 | 6cc46b2 |
 | 1.37.1 | e6b6f0e |
