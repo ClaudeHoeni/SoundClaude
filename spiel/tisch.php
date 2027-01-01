@@ -156,6 +156,15 @@ function plaetze(array $d, array $R, $ort): array {
         return null;
     }, $R);
 }
+// Steine vom Tisch, die in eine andere Reihe gewandert sind. Zu Hause ist eine alte Reihe dort, wo die meisten ihrer Steine liegen.
+function umgelegt(array $alt, array $R): array {
+    $um = [];
+    foreach ($alt as $a) {
+        $n = array_map(fn($r) => count(array_intersect($a, $r)), $R);
+        array_push($um, ...array_diff($a, $R[array_search(max($n), $n, true)]));
+    }
+    return $um;
+}
 // Nimmt den neuen Tisch nur an, wenn nichts verschwindet, nichts dazuerfunden ist und alles passt.
 function legen(array &$d, $R, $ort = null): string {
     if (!is_array($R) || count($R) > 40) return 'Das geht nicht';
@@ -176,17 +185,18 @@ function legen(array &$d, $R, $ort = null): string {
         $d['raus'][$d['dran']] = true;
     }
     $d['ort'] = plaetze($d, $R, $ort);
+    $d['um'] = umgelegt($d['tisch'], $R);
     $d['tisch'] = array_values(array_map('array_values', $R));
     $d['hand'][$d['dran']] = array_values(array_diff($d['hand'][$d['dran']], $neu));
     $d['neu'] = $neu;
     $d['passe'] = 0;
-    meldung($d, ['gelegt', $d['dran'], count($neu)]);
+    meldung($d, ['gelegt', $d['dran'], count($neu), count($d['um'])]);
     if (!$d['hand'][$d['dran']]) { $d['phase'] = 'ende'; $d['sieger'] = [$d['dran']]; }
     else weiter($d);
     return '';
 }
 function ziehen(array &$d): void {
-    $d['neu'] = [];
+    $d['neu'] = $d['um'] = [];
     if ($d['sack']) { $d['hand'][$d['dran']][] = array_pop($d['sack']); meldung($d, ['gezogen', $d['dran']]); }
     else {
         meldung($d, ['passt', $d['dran']]);
@@ -265,7 +275,7 @@ function start(array &$d, string $spiel, int $stufe = 1): void {
     foreach ($d['sp'] as &$x) $x['auto'] = false;
     unset($x);
     $d = ['spiel' => $spiel, 'stufe' => $stufe, 'phase' => 'spiel', 'dran' => random_int(0, $n - 1), 't0' => time(), 'ev' => [], 'w' => 0, 'vers' => 0, 'sieger' => [], 'nr' => ($d['nr'] ?? 0) + 1] + $d;
-    unset($d['pos'], $d['platz'], $d['sack'], $d['hand'], $d['tisch'], $d['neu'], $d['passe'], $d['raus'], $d['ort'], $d['karten'], $d['fort'], $d['auf']);
+    unset($d['pos'], $d['platz'], $d['sack'], $d['hand'], $d['tisch'], $d['neu'], $d['um'], $d['passe'], $d['raus'], $d['ort'], $d['karten'], $d['fort'], $d['auf']);
     if ($spiel === 'stall') {
         $d['platz'] = PLAETZE[$n];
         $d['pos'] = array_fill(0, $n, $n > 4 ? [0, -1] : [0, -1, -1]);
@@ -287,7 +297,7 @@ function sicht(array $d, string $g): array {
         'sp' => array_map(fn($x) => ['n' => $x['n'], 'auto' => !empty($x['auto']), 'frei' => $x['g'] === ''], $d['sp']), 'dran' => $d['dran'] ?? 0, 'sieger' => $d['sieger'] ?? [], 'ev' => $d['ev'] ?? []] + zeit($d);
     if (isset($d['pos'])) $o += ['pos' => $d['pos'], 'platz' => $d['platz'], 'w' => $d['w'], 'wahl' => $d['phase'] === 'spiel' && $d['w'] ? (object)laufbar($d, $d['w']) : null];
     if (isset($d['karten'])) $o += ['fort' => $d['fort'], 'stufe' => $d['stufe'], 'karten' => array_map(fn($m, $f, $k) => $f >= 0 || $k === $d['auf'] ? $m : -1, $d['karten'], $d['fort'], array_keys($d['karten']))]; // Verdeckte Bilder verrät der Server nicht
-    if (isset($d['hand'])) $o += ['raus' => $d['raus'] ?? null, 'ort' => $d['ort'] ?? [], 'tisch' => $d['tisch'], 'neu' => $d['neu'], 'sack' => count($d['sack']), 'zahl' => array_map('count', $d['hand']), 'hand' => (object)($d['phase'] === 'ende' ? $d['hand'] : array_intersect_key($d['hand'], array_flip($ich)))];
+    if (isset($d['hand'])) $o += ['raus' => $d['raus'] ?? null, 'ort' => $d['ort'] ?? [], 'tisch' => $d['tisch'], 'neu' => $d['neu'], 'um' => $d['um'] ?? [], 'sack' => count($d['sack']), 'zahl' => array_map('count', $d['hand']), 'hand' => (object)($d['phase'] === 'ende' ? $d['hand'] : array_intersect_key($d['hand'], array_flip($ich)))];
     return $o;
 }
 function darfVertreten(array $d): bool { return $d['phase'] === 'spiel' && !frist($d); }
