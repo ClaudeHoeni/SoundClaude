@@ -26,9 +26,11 @@ function frist(array &$d, bool &$neu): array {
     $wir = aufzaehlen($fehlt);
     if ($alter >= SCHLUSS) {
         $punkte = fn($n) => (int)($f['pkt'][$n] ?? 0);
-        $topf = $da ?: $wer;
+        // Beim Buchstabenrad fehlt immer nur, wer dran ist. Dann gewinnt jemand von den anderen.
+        $rest = array_values(array_filter(array_diff(is_array($f['alle'] ?? null) ? $f['alle'] : [], $wer), 'is_string'));
+        $topf = $da ?: $rest ?: $wer;
         $m = max(array_map($punkte, $topf));
-        $w = $da || $m ? array_values(array_filter($topf, fn($n) => $punkte($n) === $m)) : [];
+        $w = $da || $rest || $m ? array_values(array_filter($topf, fn($n) => $punkte($n) === $m)) : [];
         $d['aus'] = ['key' => $d['key'], 'w' => $w, 'fehlt' => $fehlt];
         $d['state'] = ['view' => 'tsieg', 'open' => true, 'key' => '', 'fern' => null, 'raum' => false, 'win' => ['w' => $w], 'aus' => $fehlt] + $d['state'];
         $d['at'] = max((int)round(microtime(true) * 1000), $d['at'] + 1);

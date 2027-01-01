@@ -139,7 +139,7 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
     $fern = is_array($z['fern'] ?? null) ? $z['fern'] : null;
     $l = is_array($z['lauf'] ?? null) ? $z['lauf'] : [];
     $aus = ['view' => $z['view'] ?? '', 'raum' => ($z['raum'] ?? false) === true, 'fern' => $fern !== null, 'offen' => !empty($z['open']), 'r' => $l['r'] ?? 0, 'von' => $l['von'] ?? 0,
-        'wer' => $l['wer'] ?? $fern['wer'] ?? array_column(array_values($alle), 0), 'da' => array_merge(array_column(array_values($d['by']), 0), !empty($fern['eigen']) ? [$fern['ich'] ?? ''] : []), 'wahl' => empty($fern['wahl']['g']) ? $fern['wahl']['wer'] ?? null : null];
+        'wer' => $l['wer'] ?? $fern['wer'] ?? array_column(array_values($alle), 0), 'da' => array_merge(array_column(array_values($d['by']), 0), !empty($fern['eigen']) ? [$fern['ich'] ?? ''] : []), 'dran' => is_string($fern['dran'] ?? null) ? $fern['dran'] : null, 'wahl' => empty($fern['wahl']['g']) ? $fern['wahl']['wer'] ?? null : null];
 } elseif ($do === 'neu') {
     // Neues Online-Spiel: eigene leere Runde mit eigenem Link. Die alte ist damit zu und meldet sich nicht mehr.
     $n = isset($d['weiter']) ? schluessel(kennung($d['weiter'])) : null; // zweimal getippt

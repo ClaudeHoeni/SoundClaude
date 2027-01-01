@@ -17,6 +17,7 @@ const SPIELE = (() => {
     const f = d.r ? `Frage ${d.r} von ${d.von}. ` : '';
     if (!d.fern) return A(f + (m ? 'Angehalten, tippe zum Weiterspielen' : 'Macht gerade Pause'), m);
     if (d.offen) return d.wahl === n ? A(f + 'Du darfst das nächste Spiel aussuchen', true) : m ? A(f + 'Die nächste Frage wartet auf dich', true) : A(f + 'Die Lösung ist da');
+    if (d.dran) return A(f + (d.dran === n ? 'Du bist dran' : d.dran + ' ist dran'), d.dran === n);
     if (!d.da.includes(n)) return A(f + 'Du bist dran', true);
     const fehlt = (d.wer || []).filter(x => !d.da.includes(x));
     return fehlt.length ? A(f + 'Wartet auf ' + und(fehlt)) : A(f + 'Alle haben geantwortet', m);
