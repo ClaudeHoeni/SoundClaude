@@ -54,16 +54,17 @@ main{max-width:1100px;margin:auto;padding:28px 20px}h1{font:400 2.8rem/1.1 Georg
 section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center}h2{margin:0 0 6px;font-size:1.9rem}.gruss{margin:44px 0 12px;font:clamp(2rem,10.5vw,3.4rem)/1.25 Gruss,Georgia,serif;color:#ffd98a;text-align:center;text-wrap:balance}h3{margin:28px 0 6px}summary{cursor:pointer;padding:12px 0}input{display:block;width:100%;font:inherit;padding:12px;margin-top:8px}[role=status]:not(:empty){margin-top:10px}ul{margin:0;padding:0;list-style:none}li a{display:inline-block;padding:10px 0;color:#ffd98a}
 svg{width:min(100%,320px);height:auto;background:#fff;border-radius:12px}section a{color:#8a1f45;font-weight:700}
 button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:12px 24px;cursor:pointer}
-h1,main>h2{text-align:center;text-wrap:balance;font:clamp(3rem,15vw,5rem)/1.15 Gruss,Georgia,serif}main>h2{margin-top:28px;font-size:clamp(2.2rem,11vw,3.6rem);color:#ffd98a}.arten{margin:12px 0 16px}
+h1,main>h2,#familie>h2{text-align:center;text-wrap:balance;font:clamp(3rem,15vw,5rem)/1.15 Gruss,Georgia,serif}main>h2,#familie>h2{margin-top:28px;font-size:clamp(2.2rem,11vw,3.6rem);color:#ffd98a}.arten{margin:12px 0 16px}#famruf:not(:empty){margin-bottom:24px}
 .mitte{text-align:center}.karte{display:flex;flex-direction:column;align-items:center;gap:12px;background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center;text-decoration:none;font-weight:400;cursor:pointer}.karte strong{font-size:1.9rem;line-height:1.2}.karte b{margin-top:auto;border-radius:12px;background:#ff6a5c;padding:14px 28px}.karte:hover b,.karte:focus-visible b{background:#34071d;color:#fff6e8}.karte:focus-visible{outline:5px solid #ffd98a;outline-offset:4px}
-a.los{display:inline-block;border-radius:12px;background:#ff6a5c;color:#34071d;padding:16px 24px;text-decoration:none}
+.karte{width:100%}button.karte,a.karte{font-family:inherit}a.los{display:inline-block;border-radius:12px;background:#ff6a5c;color:#34071d;padding:16px 24px;text-decoration:none}
 </style></head><body><main>
-<div id="laeuft" hidden><h1>Deine laufenden Spiele</h1><ul></ul></div>
+<div id="famruf"></div><div id="laeuft" hidden><h1>Deine laufenden Spiele</h1><ul></ul></div>
 <?php if ($fehler): ?><p role="alert"><?= htmlspecialchars($fehler) ?></p><?php endif ?>
 <?php if ($s): ?>
 <h1>Spieleabend</h1><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
 <?= $arten ?>
 <p>Dieses Gerät leitet dann das Spiel. Mitspieler kannst du auch im Spiel noch einladen.</p>
+<div id="familie"></div>
 <?= $brett ?>
 <details class="mehr"<?= $wahl !== null ? ' open' : '' ?>><summary>Anderes Handy leiten lassen oder Mitspieler einladen</summary><p>Runde vom <?= $wann($meine[$id]) ?>. <span id="on" role="status"></span></p>
 <div class="two"><section><h2>Anderes Handy leitet</h2><p>Zum Beispiel, wenn du am Laptop sitzt. Scanne diesen Code mit dem Handy, das leiten soll. Wer Code oder Link hat, steuert die ganze Runde.</p><div id="qm"></div><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></section>
@@ -92,10 +93,11 @@ load();setInterval(load,4000);
 <?= $arten ?>
 <p>Dieses Gerät leitet dann das Spiel. Wer am eigenen Handy mitspielt, kommt per QR-Code oder Einladung dazu.</p>
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
+<div id="familie"></div>
 <?= $brett ?>
 <details><summary>Soll ein anderes Handy leiten?</summary><p>Zum Beispiel, wenn du am Laptop sitzt. Richte die Runde hier ein, danach gibst du das Leiten per Code ab.</p><form method="post" action="start.php"><button>Runde einrichten</button></form></details>
 <?php endif ?>
-<div id="app"></div><script src="spiele.js"></script><script src="app.js"></script><script>
+<div id="app"></div><script src="familie.js"></script><script>FAM.kasten(document.getElementById('familie'),document.getElementById('famruf'))</script><script src="spiele.js"></script><script src="app.js"></script><script>
 document.getElementById('app').innerHTML=alsApp;
 {const box=document.getElementById('laeuft'),malen=()=>{const L=SPIELE.lies();box.hidden=!L.length;box.lastChild.replaceChildren(...L.map(x=>{const s=SPIELE.stand(x),a=document.createElement('a'),li=document.createElement('li');a.href='./'+x.h;a.textContent=(s.mit||'Laufendes Spiel')+': '+s.text;li.append(a);return li}));
 // Die App hat keine Adresszeile. Ohne diesen Eintrag käme niemand nach dem Schließen in eine Runde im Raum zurück.
