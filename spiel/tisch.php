@@ -192,9 +192,10 @@ function vertreten(array &$d): void {
     if ($v[1] < 0) $R[] = $v[0]; else array_push($R[$v[1]], ...$v[0]);
     if (legen($d, $R) !== '') ziehen($d);
 }
-// Wer nicht mehr da ist, wird vertreten, bis er „Ich bin wieder da“ tippt. Sind alle weg, bleibt das Spiel stehen.
+// Wer weg ist, wird vertreten, bis sein Handy sich wieder meldet. Sind alle weg, bleibt das Spiel stehen.
+function weg(array $d, int $s): bool { return time() - ($d['da'][$d['sp'][$s]['g']] ?? 0) > 60; }
 function vertretung(array &$d): void {
-    for ($i = 0; $i < 60 && $d['phase'] === 'spiel' && !empty($d['sp'][$d['dran']]['auto']); $i++) {
+    for ($i = 0; $i < 60 && $d['phase'] === 'spiel' && !empty($d['sp'][$d['dran']]['auto']) && weg($d, $d['dran']); $i++) {
         if (!array_filter($d['sp'], fn($x) => empty($x['auto']))) return;
         vertreten($d);
     }
@@ -223,16 +224,15 @@ function start(array &$d, string $spiel, int $stufe = 1): void {
 function sicht(array $d, string $g): array {
     $ich = array_keys(array_filter($d['sp'], fn($x) => $x['g'] === $g));
     $o = ['v' => $d['v'], 'z' => $d['z'], 'nr' => $d['nr'] ?? 0, 'spiel' => $d['spiel'], 'phase' => $d['phase'], 'ich' => $ich, 'leiter' => $d['leiter'] === $g,
-        'sp' => array_map(fn($x) => ['n' => $x['n'], 'auto' => !empty($x['auto'])], $d['sp']), 'dran' => $d['dran'] ?? 0, 'sieger' => $d['sieger'] ?? [], 'ev' => $d['ev'] ?? [], 'fuer' => darfVertreten($d)];
+        'sp' => array_map(fn($x) => ['n' => $x['n'], 'auto' => !empty($x['auto']), 'frei' => $x['g'] === ''], $d['sp']), 'dran' => $d['dran'] ?? 0, 'sieger' => $d['sieger'] ?? [], 'ev' => $d['ev'] ?? [], 'fuer' => darfVertreten($d)];
     if (isset($d['pos'])) $o += ['pos' => $d['pos'], 'platz' => $d['platz'], 'w' => $d['w'], 'wahl' => $d['phase'] === 'spiel' && $d['w'] ? (object)laufbar($d, $d['w']) : null];
     if (isset($d['karten'])) $o += ['fort' => $d['fort'], 'stufe' => $d['stufe'], 'karten' => array_map(fn($m, $f, $k) => $f >= 0 || $k === $d['auf'] ? $m : -1, $d['karten'], $d['fort'], array_keys($d['karten']))]; // Verdeckte Bilder verrät der Server nicht
     if (isset($d['hand'])) $o += ['tisch' => $d['tisch'], 'neu' => $d['neu'], 'sack' => count($d['sack']), 'zahl' => array_map('count', $d['hand']), 'hand' => (object)($d['phase'] === 'ende' ? $d['hand'] : array_intersect_key($d['hand'], array_flip($ich)))];
     return $o;
 }
-// Nach 25 Sekunden ohne Lebenszeichen oder zwei Minuten Bedenkzeit dürfen die anderen weitermachen.
+// Nach einer Minute ohne Lebenszeichen oder drei Minuten Bedenkzeit dürfen die anderen weitermachen.
 function darfVertreten(array $d): bool {
-    if ($d['phase'] !== 'spiel') return false;
-    return time() - ($d['da'][$d['sp'][$d['dran']]['g']] ?? 0) > 25 || time() - $d['t0'] > 120;
+    return $d['phase'] === 'spiel' && (weg($d, $d['dran']) || time() - $d['t0'] > 180);
 }
 
 if (PHP_SAPI === 'cli') return; // für tisch_test.php
@@ -265,7 +265,11 @@ if (!is_array($d)) raus(500, ['fehler' => 'Dieser Spieltisch ist beschädigt']);
 $schreib = false;
 $neu = false;
 $fehler = '';
-if (isset($d['da'][$g]) || count($d['da']) < 40) if (time() - ($d['da'][$g] ?? 0) > 4) { $d['da'][$g] = time(); $schreib = true; }
+// Ein Handy mit dunklem Bildschirm oder anderer App davor zählt nicht als da. Sobald es wieder offen ist, endet die Vertretung von selbst.
+$offen = ($j['sicht'] ?? true) !== false;
+if ($offen) foreach ($d['sp'] as &$x) if ($x['g'] === $g && !empty($x['auto'])) { $x['auto'] = false; $d['v']++; $schreib = true; }
+unset($x);
+if ($offen && (isset($d['da'][$g]) || count($d['da']) < 40)) if (time() - ($d['da'][$g] ?? 0) > 4) { $d['da'][$g] = time(); $schreib = true; }
 
 $ruht = $d['phase'] !== 'spiel';
 $meins = !$ruht && $d['sp'][$d['dran']]['g'] === $g;
@@ -279,14 +283,15 @@ if ($do === 'dazu') {
     elseif ($da) {
         // Gleicher Name von einem anderen Gerät: Platz übernehmen, wenn das alte Gerät weg ist.
         $x = &$d['sp'][$da[0]];
-        if ($x['g'] === $g) $fehler = $n . ' ist schon dabei';
+        if (($j['frei'] ?? false) === true) $fehler = $n . ' ist schon dabei';
+        elseif ($x['g'] === $g) $fehler = $n . ' ist schon dabei';
         elseif (time() - ($d['da'][$x['g']] ?? 0) < 20) $fehler = 'Den Namen gibt es hier schon. Nimm bitte einen anderen.';
         else { $x['g'] = $g; $x['auto'] = false; $neu = true; }
         unset($x);
     }
     elseif (!$ruht) $fehler = 'Das Spiel läuft schon. Beim nächsten bist du dabei.';
     elseif (count($d['sp']) >= 6) $fehler = 'Mehr als sechs können nicht mitspielen';
-    else { $d['sp'][] = ['n' => $n, 'g' => $g]; if ($d['phase'] === 'ende') $d['phase'] = 'lobby'; $neu = true; }
+    else { $d['sp'][] = ['n' => $n, 'g' => ($j['frei'] ?? false) === true && $d['leiter'] === $g ? '' : $g]; /* leer: Platz für ein Handy, das gleich kommt */ if ($d['phase'] === 'ende') $d['phase'] = 'lobby'; $neu = true; }
 } elseif ($do === 'raus') {
     $k = $j['k'] ?? -1;
     if ($ruht && $frisch && is_int($k) && isset($d['sp'][$k]) && ($d['sp'][$k]['g'] === $g || $d['leiter'] === $g)) { array_splice($d['sp'], $k, 1); $d['phase'] = 'lobby'; $neu = true; }
@@ -301,7 +306,12 @@ if ($do === 'dazu') {
     foreach ($d['sp'] as &$x) if ($x['g'] === $g && !empty($x['auto'])) { $x['auto'] = false; $neu = true; }
     unset($x);
 } elseif ($do === 'fuer') {
-    if (!$ruht && $frisch && $mit && darfVertreten($d)) { $d['sp'][$d['dran']]['auto'] = true; $neu = true; }
+    if (!$ruht && $frisch && $mit && darfVertreten($d)) {
+        $s = $d['dran'];
+        $d['sp'][$s]['auto'] = weg($d, $s); // Ist das Handy offen, gilt die Vertretung nur für diesen Zug.
+        for ($i = 0; $i < 60 && $d['phase'] === 'spiel' && $d['dran'] === $s; $i++) vertreten($d);
+        $neu = true;
+    }
 } elseif ($do === 'wurf') {
     if ($meins && $frisch && $d['spiel'] === 'stall' && !$d['w']) { wuerfeln($d); $neu = true; }
 } elseif ($do === 'huhn') {
