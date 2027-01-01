@@ -32,7 +32,7 @@ $wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTime
 $arten = '<h2>So könnt ihr spielen</h2><div class="two arten"><section><h2>Zusammen in einem Raum</h2><p>Ihr sitzt beieinander. Ein einziges Handy oder ein Laptop reicht für alle, ob ihr zwei seid oder zehn. Ihr schaut gemeinsam darauf. Wer mag, scannt den QR-Code und spielt am eigenen Handy mit.</p></section><section><h2>Online gegeneinander</h2><p>Jeder spielt von zu Hause. Ihr bekommt dieselben Fragen und könnt euch im Chat schreiben.</p></section></div><p>Was es sein soll, wählst du gleich im Spiel, ganz oben bei „Wie spielt ihr?“.</p>';
 ?>
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a0d2b"><link rel="icon" href="symbol/app192.png"><link rel="apple-touch-icon" href="symbol/voll180.png">
 <style>
 /* Great Vibes, freie Lizenz: schrift/OFL-gruss.txt */
 @font-face{font-family:Gruss;src:url(schrift/gruss.woff2) format('woff2');font-display:swap}
@@ -75,8 +75,11 @@ load();setInterval(load,4000);
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
 <form method="post" action="start.php"><button>Runde einrichten</button></form>
 <?php endif ?>
-<script src="spiele.js"></script><script>
-{const box=document.getElementById('laeuft'),malen=()=>{const L=SPIELE.lies();box.hidden=!L.length;box.lastChild.replaceChildren(...L.map(x=>{const s=SPIELE.stand(x),a=document.createElement('a'),li=document.createElement('li');a.href='./'+x.h;a.textContent=(s.mit||'Laufendes Spiel')+': '+s.text;li.append(a);return li}))};
+<div id="app"></div><script src="spiele.js"></script><script src="app.js"></script><script>
+document.getElementById('app').innerHTML=alsApp;
+{const box=document.getElementById('laeuft'),malen=()=>{const L=SPIELE.lies();box.hidden=!L.length;box.lastChild.replaceChildren(...L.map(x=>{const s=SPIELE.stand(x),a=document.createElement('a'),li=document.createElement('li');a.href='./'+x.h;a.textContent=(s.mit||'Laufendes Spiel')+': '+s.text;li.append(a);return li}));
+// Die App hat keine Adresszeile. Ohne diesen Eintrag käme niemand nach dem Schließen in eine Runde im Raum zurück.
+let z='';try{z=localStorage.getItem('silvester-zuletzt')||''}catch{}if(/^#[mr]=[0-9a-f-]+$/.test(z)&&!L.some(x=>x.h===z)){const a=document.createElement('a'),li=document.createElement('li');a.href='./'+z;a.textContent='Zurück in die letzte Runde';li.append(a);box.lastChild.append(li);box.hidden=false}};
 const holen=async()=>{if(document.hidden)return;await SPIELE.frage();malen()};malen();holen();setInterval(holen,10000);document.addEventListener('visibilitychange',holen)}
 </script><p class="gruss">Einen lieben Gruß von Chrissie</p>
 </main></body></html>
