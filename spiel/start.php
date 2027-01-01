@@ -10,7 +10,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $neu = anlegen();
     if (is_array($neu)) {
         merken($neu['m']);
-        header('Location: start.php?runde=' . kennung($neu['m']), true, 303);
+        // Kam der Tipp von einer der beiden Karten, geht es gleich weiter ins Spiel (siehe Skript unten).
+        $art = in_array($_POST['art'] ?? '', ['raum', 'online'], true) ? '&art=' . $_POST['art'] : '';
+        header('Location: start.php?runde=' . kennung($neu['m']) . $art, true, 303);
         exit;
     }
     $fehler = $neu;
@@ -28,8 +30,11 @@ $wahl = is_string($_GET['runde'] ?? null) ? $_GET['runde'] : null;
 $id = $wahl !== null && isset($meine[$wahl]) ? $wahl : (string)(array_key_first($meine) ?? '');
 $s = $meine ? schluessel($id) : null;
 $wann = fn(int $t): string => (new DateTime('@' . $t))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('d.m., H:i') . ' Uhr';
-// Beide Spielarten, damit sie schon hier zu sehen sind. Gewählt wird erst im Spiel.
-$arten = '<h2>So könnt ihr spielen</h2><div class="two arten"><section><h2>Zusammen in einem Raum</h2><p>Ihr sitzt beieinander. Ein einziges Handy oder ein Laptop reicht für alle, ob ihr zwei seid oder zehn. Ihr schaut gemeinsam darauf. Wer mag, scannt den QR-Code und spielt am eigenen Handy mit.</p></section><section><h2>Online gegeneinander</h2><p>Jeder spielt von zu Hause. Ihr bekommt dieselben Fragen und könnt euch im Chat schreiben.</p></section></div><p>Was es sein soll, wählst du gleich im Spiel, ganz oben bei „Wie spielt ihr?“.</p>';
+// Beide Spielarten zum Antippen. Ohne Runde richtet der Tipp eine ein, sonst führt er in die vorhandene.
+$karte = fn(string $art, string $titel, string $text): string => ($s ? '<a class="karte" data-art="' . $art . '">' : '<button class="karte" name="art" value="' . $art . '">') . '<strong>' . $titel . '</strong><span>' . $text . '</span><b>So spielen</b>' . ($s ? '</a>' : '</button>');
+$arten = '<h2>So könnt ihr spielen</h2><p class="mitte">Tippt an, wie ihr spielen wollt.</p><form method="post" action="start.php" class="two arten">'
+    . $karte('raum', 'Zusammen in einem Raum', 'Ihr sitzt beieinander. Ein einziges Handy oder ein Laptop reicht für alle, ob ihr zwei seid oder zehn. Wer mag, spielt am eigenen Handy mit.')
+    . $karte('online', 'Online gegeneinander', 'Jeder spielt von zu Hause. Ihr bekommt dieselben Fragen und könnt euch im Chat schreiben.') . '</form>';
 ?>
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a0d2b"><link rel="icon" href="symbol/app192.png"><link rel="apple-touch-icon" href="symbol/voll180.png">
@@ -43,24 +48,30 @@ section{background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-al
 svg{width:min(100%,320px);height:auto;background:#fff;border-radius:12px}section a{color:#8a1f45;font-weight:700}
 button{font:inherit;font-weight:700;min-height:68px;border-radius:12px;border:0;background:#ff6a5c;color:#34071d;padding:12px 24px;cursor:pointer}
 h1,main>h2{text-align:center;text-wrap:balance;font:clamp(3rem,15vw,5rem)/1.15 Gruss,Georgia,serif}main>h2{margin-top:28px;font-size:clamp(2.2rem,11vw,3.6rem);color:#ffd98a}.arten{margin:12px 0 16px}
+.mitte{text-align:center}.karte{display:flex;flex-direction:column;align-items:center;gap:12px;background:#fff6e8;color:#34071d;border-radius:24px;padding:24px;text-align:center;text-decoration:none;font-weight:400;cursor:pointer}.karte strong{font-size:1.9rem;line-height:1.2}.karte b{margin-top:auto;border-radius:12px;background:#ff6a5c;padding:14px 28px}.karte:hover b,.karte:focus-visible b{background:#34071d;color:#fff6e8}.karte:focus-visible{outline:5px solid #ffd98a;outline-offset:4px}
 a.los{display:inline-block;border-radius:12px;background:#ff6a5c;color:#34071d;padding:16px 24px;text-decoration:none}
 </style></head><body><main>
 <div id="laeuft" hidden><h1>Deine laufenden Spiele</h1><ul></ul></div>
 <?php if ($fehler): ?><p role="alert"><?= htmlspecialchars($fehler) ?></p><?php endif ?>
 <?php if ($s): ?>
-<h1>Die Runde ist bereit</h1><p>Eingerichtet am <?= $wann($meine[$id]) ?></p><p id="on" role="status"></p><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
+<h1>Spieleabend</h1><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
 <?= $arten ?>
-<div class="two"><section><h2>1. Spiel öffnen</h2><p>Das Gerät, auf dem du tippst, leitet das Spiel.</p><p><a id="am" class="los">Auf diesem Gerät spielen</a></p><details><summary>Soll ein anderes Handy leiten?</summary><p>Zum Beispiel, wenn du am Laptop eingerichtet hast. Scanne diesen Code mit dem Handy, das leiten soll.</p><div id="qm"></div><p>Leitet jemand anderes, schick dieser Person den Link. Wer Code oder Link hat, steuert die ganze Runde.</p><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></details></section>
-<section><h2>2. Mitspieler dazuholen</h2><p>Nur nötig, wenn andere am eigenen Handy mitspielen. Mit QR-Code oder Einladung sind sie dabei.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
+<p>Dieses Gerät leitet dann das Spiel. Mitspieler kannst du auch im Spiel noch einladen.</p>
+<details class="mehr"<?= $wahl !== null ? ' open' : '' ?>><summary>Anderes Handy leiten lassen oder Mitspieler einladen</summary><p>Runde vom <?= $wann($meine[$id]) ?>. <span id="on" role="status"></span></p>
+<div class="two"><section><h2>Anderes Handy leitet</h2><p>Zum Beispiel, wenn du am Laptop sitzt. Scanne diesen Code mit dem Handy, das leiten soll. Wer Code oder Link hat, steuert die ganze Runde.</p><div id="qm"></div><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></section>
+<section><h2>Mitspieler einladen</h2><p>Nur nötig, wenn andere am eigenen Handy mitspielen.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
+</details>
 <h3>Das Spiel weiterempfehlen</h3><p>Für Leute, die woanders spielen. Sie spielen damit unter sich, nicht mit euch.</p>
 <button id="tf">Spiel weiterempfehlen</button><p id="mf" role="status"></p>
 <?php if (count($meine) > 1): ?><h3>Deine anderen Runden</h3><ul><?php foreach ($meine as $k => $t): if ((string)$k !== $id): ?><li><a href="?runde=<?= $k ?>">Runde vom <?= $wann($t) ?></a></li><?php endif; endforeach ?></ul><?php endif ?>
-<h3>Noch eine Runde</h3><p>Sie ist völlig getrennt, mit eigenem Spielmacher, eigenen Mitspielern und eigenen Punkten. Diese hier läuft weiter.</p>
-<form method="post" action="start.php"><button>Weitere Runde einrichten</button></form>
+<details><summary>Noch eine Runde einrichten</summary><p>Sie ist völlig getrennt, mit eigenem Spielmacher, eigenen Mitspielern und eigenen Punkten. Diese hier läuft weiter.</p>
+<form method="post" action="start.php"><button>Weitere Runde einrichten</button></form></details>
 <script src="qrcode.js"></script><script src="teilen.js"></script><script>
 const K=<?= json_encode($s) ?>,$=i=>document.getElementById(i),base=/^(musik|spiel)\.3dib\.de$/.test(location.hostname)?'https://spiel.3dib.de/Spieleabend/':new URL('./',location.href).href.split(/[?#]/)[0];
 const qr=t=>{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:6,margin:12,scalable:true})};
-for(const[k,q,a]of[['m','qm','am'],['r','qg','ag']]){const u=base+'#'+k+'='+K[k];$(q).innerHTML=qr(u);$(a).href=u}
+for(const[k,q]of[['m','qm'],['r','qg']])$(q).innerHTML=qr(base+'#'+k+'='+K[k]);$('ag').href=base+'#r='+K.r;
+for(const a of document.querySelectorAll('[data-art]'))a.href=base+'#m='+K.m+'&art='+a.dataset.art;
+{const a=new URLSearchParams(location.search).get('art');if(a==='raum'||a==='online')location.replace(base+'#m='+K.m+'&art='+a)}
 $('tg').onclick=()=>einladen.gast(base,K.r,$('mg'));$('tf').onclick=()=>einladen.freunde(base,$('mf'));
 $('tm').onclick=()=>teilen('Du bist Spielmacher beim Spieleabend. Diesen Link bitte nicht weitergeben:',base+'#m='+K.m,$('mm'));
 if(location.protocol==='http:'){$('http').hidden=false;$('tls').href=location.href.replace(/^http:/,'https:')}
@@ -71,9 +82,9 @@ load();setInterval(load,4000);
 <?php else: ?>
 <h1>Spieleabend</h1>
 <?= $arten ?>
-<p>Hier richtest du eine eigene Runde ein. Dieses Gerät leitet dann das Spiel. Wer am eigenen Handy mitspielt, kommt per QR-Code oder Einladung dazu. Richtest du am Laptop ein, kannst du das Leiten danach an ein Handy abgeben.</p>
+<p>Dieses Gerät leitet dann das Spiel. Wer am eigenen Handy mitspielt, kommt per QR-Code oder Einladung dazu.</p>
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
-<form method="post" action="start.php"><button>Runde einrichten</button></form>
+<details><summary>Soll ein anderes Handy leiten?</summary><p>Zum Beispiel, wenn du am Laptop sitzt. Richte die Runde hier ein, danach gibst du das Leiten per Code ab.</p><form method="post" action="start.php"><button>Runde einrichten</button></form></details>
 <?php endif ?>
 <div id="app"></div><script src="spiele.js"></script><script src="app.js"></script><script>
 document.getElementById('app').innerHTML=alsApp;

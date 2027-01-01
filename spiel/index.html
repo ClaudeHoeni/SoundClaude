@@ -2038,6 +2038,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.43.0','1.1.2027','Startseite: „Zusammen in einem Raum“ und „Online gegeneinander“ lassen sich direkt antippen'],
 ['1.42.1','1.1.2027','Die Seite startet auch dann, wenn eine Nebendatei einmal nicht geladen wurde'],
 ['1.42.0','1.1.2027','Buchstabenrad auch nur zum Spaß: Alle raten zusammen dasselbe Wort, ohne Rad und ohne Punkte'],
 ['1.41.0','1.1.2027','Aus Hangman wird „Buchstabenrad“: Rad drehen, Mitlaute raten, Punkte sammeln und Selbstlaute kaufen. Das bisherige Glücksrad, das Personen auslost, heißt jetzt „Losrad“'],
@@ -2105,7 +2106,8 @@ const STAND=[
 ];
 const CREDIT=`<details><summary>Quellen</summary><p>Einige Wissensfragen gehen auf die Sammlung <a href="https://github.com/amazon-science/mintaka" target="_blank" rel="noopener">Mintaka</a> von Amazon Science zurück, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Sie wurden umformuliert und mit neuen Antworten versehen.</p><p>Die Fotos von „Dalli Klick“ stammen von Wikimedia Commons und sind verkleinert. Urheber und Lizenz stehen beim aufgelösten Bild.</p></details><details class="ver"><summary>Version ${STAND[0][0]}</summary><ul>${STAND.map(([v,d,t])=>`<li><b>${v}</b> vom ${d}: ${t}</li>`).join('')}</ul></details>`;
 let tip='';
-const $=s=>document.querySelector(s),app=$('#app'),LINK=new URLSearchParams(location.hash.slice(1)),ROUND_ID=LINK.get('r');
+const $=s=>document.querySelector(s),app=$('#app'),LINK=new URLSearchParams(location.hash.slice(1)),ROUND_ID=LINK.get('r'),ART=LINK.get('art');
+if(ART)history.replaceState(history.state,'',location.hash.replace(/&art=\w*/,'')); // Von start.php gewählte Spielart, gilt nur für dieses Öffnen.
 let TOKEN=LINK.get('m');const MASTER=!!TOKEN,speicher=()=>(MASTER?'silvester-master':'silvester-gast')+((TOKEN||ROUND_ID||'').match(/^[0-9a-f]{8}-/)?.[0].slice(0,8).replace(/^/,'-')||'');let KEY=speicher();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fresh=()=>({view:'home',i:{},open:false,h:1,guess:[],size:0,blei:null,who:'',p:0,r:0,min:0,uhr:false,seen:{},ind:{},last:[],cast:[],on:true,run:Date.now(),now:null,picks:null});
@@ -2784,7 +2786,11 @@ if(S.view==='uhr'&&!p.now){const z=n=>String(n).padStart(2,'0'),h=Math.floor(p.l
 if(S.view==='home'){$('#until').textContent=until();const d=new Date();$('#hh').setAttribute('transform',`rotate(${d.getHours()%12*30+d.getMinutes()/2} 860 270)`);$('#mh').setAttribute('transform',`rotate(${d.getMinutes()*6} 860 270)`)}
 if(T&&!T.done){const s=Math.ceil((T.end-Date.now())/1000);if(s<=0){T.done=true;bell(0,440);if(S.view==='bombe'){navigator.vibrate?.(900);bell(.15,220)}show()}else if(S.view==='bombe'){if(T.s!==s){T.s=s;navigator.vibrate?.(40)}}else if($('#sec'))$('#sec').textContent=s+' Sekunden'}};
 
-const start=d=>{let o={};try{o=JSON.parse(localStorage.getItem(KEY))||{}}catch{}S={...fresh(),...o,...d?.S};if(d?.T)T=d.T;if(!DECK[S.view]&&!MEDIA[S.view]&&!V[S.view]||/^(card|media)$/.test(S.view)||S.view==='mio'&&!S.mio)S.view='home';if(CODE)return statSeite();if(!TOKEN&&!ROUND_ID)return wrong();paint();ticker=setInterval(tick,250);connect()};
+const start=d=>{let o={};try{o=JSON.parse(localStorage.getItem(KEY))||{}}catch{}S={...fresh(),...o,...d?.S};if(d?.T)T=d.T;if(!DECK[S.view]&&!MEDIA[S.view]&&!V[S.view]||/^(card|media)$/.test(S.view)||S.view==='mio'&&!S.mio)S.view='home';if(CODE)return statSeite();if(!TOKEN&&!ROUND_ID)return wrong();paint();ticker=setInterval(tick,250);if(MASTER&&ART)artWahl();connect()};
+// Direkt in die angetippte Spielart, ein laufendes Spiel dieser Art geht einfach weiter.
+const artWahl=()=>{const on=!!S.tour?.on&&S.modus==='turnier';if(S.schluss)return;if(ART==='online'){if(on||S.view==='online')return;if(S.view!=='home')DO.home();DO.play('online')}else if(ART==='raum'){
+if(S.tour?.on&&S.view!=='tsieg'&&S.tour.v!=='tsieg'){const f=document.createElement('form');f.method='post';f.action='start.php';f.innerHTML='<input name="art" value="raum">';document.body.append(f);return f.submit()} // Ein laufendes Online-Spiel bleibt ungestört, der Raum bekommt eine eigene Runde.
+if(on||S.view==='online')DO.home();if(S.view==='home'){qrOpen=true;paint()}}};
 // Buchstabenrad: am Laptop geht auch die Tastatur.
 const taste=t=>{const x=t==='ß'?t:t.toUpperCase();if(ABC.includes(x))$(`.abc [data-v$=":${x}"]:not(:disabled)`)?.click()};
 document.addEventListener('keydown',e=>{if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.tagName!=='INPUT')taste(e.key);if(e.key==='Enter'){if(e.target.id==='me')DO.join();if(e.target.id==='ans')DO.send();if(e.target.id==='ich')DO.ichText();if(e.target.id==='loes')DO.gr('pruefen')}});
