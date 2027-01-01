@@ -13,7 +13,7 @@ button,input,textarea,a.k{font:inherit}button,a.k{display:block;width:100%;text-
 a.k{display:grid;place-content:center}button.go{background:var(--hot);color:#2b0413}button.line,a.line{background:none;color:inherit;border:3px solid currentColor}button.klein{width:auto;min-height:48px;font-size:.9rem;padding:.3rem .7rem}button:disabled{opacity:.5}
 :focus-visible{outline:4px solid #fff;outline-offset:2px}.karte :focus-visible{outline-color:#8a1f45}
 label{display:grid;gap:6px;font-weight:700}input,textarea{width:100%;min-height:60px;border:3px solid #8a1f45;border-radius:12px;padding:.4rem .7rem;background:#fff;color:var(--dark);font-size:1.15rem}
-.karte{background:var(--card);color:var(--dark);border-radius:22px;padding:18px;display:grid;gap:14px}.ruf{background:var(--a)}.leute{list-style:none;padding:0;display:grid;gap:8px}.leute li{display:flex;gap:10px;align-items:center;font-weight:700;overflow-wrap:anywhere}.leute span{flex:1}
+.karte{background:var(--card);color:var(--dark);border-radius:22px;padding:18px;display:grid;gap:14px}.ruf{background:var(--a)}.leute{list-style:none;padding:0;display:grid;gap:8px}.leute li{display:flex;gap:10px;align-items:center;font-weight:700;overflow-wrap:anywhere}.leute span{flex:1}.tipps li{font-weight:400}.tipps i{font-style:normal;font-weight:700}
 .qr{text-align:center}.qr svg{width:min(70%,240px);height:auto;background:#fff;border-radius:10px}summary{cursor:pointer;font-weight:700;padding:8px 0}details[open]>summary{margin-bottom:10px}details>div{display:grid;gap:14px}
 #sag{position:sticky;top:8px;z-index:3;background:var(--a);color:var(--dark);border-radius:12px;padding:.6rem .8rem;font-weight:700;box-shadow:0 4px 14px #0008}#sag:empty{display:none}
 </style></head><body><main><p id="sag" role="status"></p><div id="app" style="display:grid;gap:16px"></div></main>
@@ -43,11 +43,18 @@ return`<h1>${esc(D.n)}</h1>
 ${E.map((e,i)=>`<section class="karte ruf"><h2>${esc(e.w)} lädt dich zum Spielen ein</h2><p>Um ${new Date(e.t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr.</p><button class="go" data-do="mit" data-v="${esc(e.r)}">Mitspielen</button></section>`).join('')}
 ${!D.an&&darf?`<section class="karte"><h2>Einladungen aufs Handy</h2><p>Damit du Bescheid bekommst, auch wenn diese Seite zu ist.</p><button class="${E.length?'line':'go'}" data-do="melden">Benachrichtigung einschalten</button></section>`:''}
 <section class="karte"><h2>Zusammen spielen</h2>${andere.length?`<p>Lädt ${esc(und(andere.map(x=>x[1])))} ein. Du stellst ein, was ihr spielt, und startest.</p><button class="go" data-do="laden">Alle zum Spielen einladen</button>`:'<p>Noch bist du allein hier. Hol zuerst jemanden dazu.</p>'}</section>
-${typeof mehr==='function'?mehr(ichn):''}
+${tagesKasten()}
 <section class="karte"><h2>Wer dabei ist</h2><ul class="leute">${Object.entries(D.m).map(([k,n])=>`<li><span>${esc(n)}${k===D.ich?' (du)':''}</span>${D.ich===D.chef&&k!==D.ich?frage==='weg:'+k?`<button class="klein go" data-do="weg" data-v="${k}">Wirklich entfernen</button>`:`<button class="klein line" data-do="frage" data-v="weg:${k}">Entfernen</button>`:''}</li>`).join('')}</ul>
 <button class="${andere.length?'line':'go'}" data-do="teilen">Jemanden dazuholen</button><p id="tm" role="status"></p><details id="qrauf"><summary>QR-Code zeigen</summary><div><p>Wer neben dir sitzt, scannt ihn mit der Kamera.</p><div id="qr" class="qr"></div></div></details></section>
 <section class="karte">${frage==='raus'?`<h2>Wirklich verlassen?</h2><p>Du bekommst dann keine Einladungen mehr von „${esc(D.n)}“.</p><button class="go" data-do="raus">Ja, verlassen</button><button class="line" data-do="frage" data-v="">Nein, ich bleibe</button>`:`${D.an?'<p>Benachrichtigung ist auf diesem Gerät an.</p>':FAM.KANN&&!darf?'<p>Benachrichtigungen sind für diese Seite im Browser gesperrt. Das lässt sich in den Einstellungen der Seite ändern.</p>':''}${FAM.lies().length>1?'<a class="k line" href="#">Andere Familienrunde</a>':''}<button class="line" data-do="frage" data-v="raus">Familienrunde verlassen</button>`}</section>${heim}`};
-let neuAuf=false;
+const tagText=d=>new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+const antworten=x=>x.a.length?`<ul class="leute tipps">${x.a.map(([n,t])=>`<li><span>${esc(n)}: <i>${esc(t)}</i></span></li>`).join('')}</ul>`:'<p>Darauf hat niemand geantwortet.</p>';
+const tagesKasten=()=>{const[x,...alt]=D.tage,A=alt.filter(y=>y.a.length);if(!x)return'<section class="karte"><h2>Frage des Tages</h2><p>Jeden Tag um 9 Uhr kommt hier eine Frage für alle. Ab 19 Uhr seht ihr, wer was geantwortet hat.</p></section>';
+const offen=x.ich==null||aendern;return`<section class="karte"><p>Frage des Tages, ${tagText(x.d)}</p><h2 id="tf">${esc(x.q)}</h2>${x.z?antworten(x):x.a.length?`<p>Schon geantwortet: ${esc(und(x.a.map(y=>y[0])))}. Ab 19 Uhr seht ihr alle Antworten.</p>`:'<p>Noch hat niemand geantwortet. Ab 19 Uhr seht ihr alle Antworten.</p>'}
+${offen?`<label>Deine Antwort<textarea id="ta" rows="2" maxlength="200" placeholder="Hier tippen">${esc(x.ich||'')}</textarea></label><button class="go" data-do="antw" data-v="${x.d}">Antwort abschicken</button>`:`${x.z?'':`<p>Deine Antwort: <strong>${esc(x.ich)}</strong></p>`}<button class="line" data-do="aendern">Antwort ändern</button>`}
+${A.length?`<details id="frueher"><summary>Frühere Fragen</summary><div>${A.map(y=>`<div><p>${tagText(y.d)}</p><h2>${esc(y.q)}</h2>${antworten(y)}</div>`).join('')}</div></details>`:''}
+${D.an?`<button class="klein line" data-do="still" data-v="${D.still?1:''}">${D.still?'Zur Frage des Tages wieder Bescheid geben':'Zur Frage des Tages keinen Bescheid mehr geben'}</button>`:''}</section>`};
+let neuAuf=false,aendern=false;
 const holen=async()=>{if(!X||document.hidden)return;const x=X;try{const d=await FAM.frag(x,{do:'stand'});if(X!==x)return;D=d;if(d.n!==x.n)FAM.merke({...x,n:d.n});malen()}catch(e){if(e.code===403||e.code===404){X=D=null;history.replaceState(null,'','#');sag(e.message,15000);malen()}else if(!D)sag('Keine Verbindung. Ich versuche es weiter.')}};
 const los=async()=>{X=mein();D=schau=null;frage='';neuAuf=false;const g=H().get('g')?.split('-');
 if(!X&&g?.length===2){try{schau={...await FAM.frag({f:g[0]},{do:'schau',c:g[1]}),f:g[0],c:g[1]}}catch(e){sag(e.code?e.message:'Keine Verbindung. Lade die Seite bitte neu.',20000)}}
@@ -63,6 +70,9 @@ async laden(){const d=await FAM.frag(X,{do:'einladen'});FAM.spiele('m',d.m,D.m[D
 mit(v){FAM.spiele('r',v,D.m[D.ich])},
 teilen(){return teilen(`Komm in unsere Familienrunde „${D.n}“. Link öffnen, Namen eintragen, fertig:`,link(),$('#tm'))},
 frage(v){frage=v;malen()},
+aendern(){aendern=true;malen()},
+async antw(v){if(!wert('ta'))return $('#ta').focus();await FAM.frag(X,{do:'antw',d:v,a:wert('ta')});aendern=false;sag('Angekommen.');await holen()},
+async still(v){await FAM.frag(X,{do:'still',an:!!v});await holen()},
 async weg(v){await FAM.frag(X,{do:'raus',wen:v});frage='';await holen()},
 async raus(){await FAM.frag(X,{do:'raus'});FAM.vergiss(X.f);location.href='start.php'}};
 let laeuft=false;

@@ -73,6 +73,8 @@ $ziele = [];
 $aus = ['ok' => true];
 $code = 200;
 
+$ziele = famtag($d, $neu);
+
 // Einladungen gelten einen Tag und nur, solange die Runde läuft.
 $d['einl'] = array_values(array_filter($d['einl'], function ($e) use ($jetzt) {
     $r = kennung($e['r']);
@@ -81,6 +83,10 @@ $d['einl'] = array_values(array_filter($d['einl'], function ($e) use ($jetzt) {
 }));
 
 if ($do === 'info') {
+    // Der eigene Anstoß kommt gerade erst an, geschrieben wird nur, wenn der Tag gewechselt hat.
+    if ($neu) famschreiben($f, $d);
+    fclose($f);
+    if ($ziele) anstossen(array_slice($ziele, 0, 100));
     antwort(200, ['neu' => $d['m'][$ich]['neu'] ?? null, 'jetzt' => $jetzt]);
 } elseif ($do === 'push') {
     $ziel = $j['ziel'] ?? null;
@@ -88,7 +94,7 @@ if ($do === 'info') {
     if (!pushziel($ziel)) antwort(400, ['error' => 'Unbekannter Dienst']);
     foreach ($d['m'] as $k => $x) $d['m'][$k]['abo'] = array_diff($x['abo'] ?? [], [$ziel]);
     $d['m'][$ich]['abo'][substr($h, 0, 16)] = $ziel;
-    if (($j['probe'] ?? false) === true) $ziele = famsagen($d, [$ich], 'Benachrichtigung ist an', 'So meldet sich „' . $d['n'] . '“.');
+    if (($j['probe'] ?? false) === true) $ziele = [...$ziele, ...famsagen($d, [$ich], 'Benachrichtigung ist an', 'So meldet sich „' . $d['n'] . '“.')];
     $neu = true;
 } elseif ($do === 'einladen') {
     // Ohne eigene Runde wird eine neue angelegt. Mit Master-Code gilt die Einladung für die Runde, die gerade im Warteraum steht.
@@ -101,9 +107,18 @@ if ($do === 'info') {
     $aus = ['m' => $s['m'], 'n' => count($andere)];
     if ($jetzt - $alt >= 30) { // zweimal getippt
         $d['einl'] = array_slice([...array_filter($d['einl'], fn($e) => $e['r'] !== $s['r']), ['w' => $ich, 'r' => $s['r'], 't' => $jetzt]], -5);
-        $ziele = famsagen($d, $andere, $d['m'][$ich]['n'] . ' lädt zum Spielen ein', 'Familienrunde „' . $d['n'] . '“. Antippen, um mitzuspielen.');
+        $ziele = [...$ziele, ...famsagen($d, $andere, $d['m'][$ich]['n'] . ' lädt zum Spielen ein', 'Familienrunde „' . $d['n'] . '“. Antippen, um mitzuspielen.')];
         $neu = true;
     }
+} elseif ($do === 'antw') {
+    // Geantwortet wird auf die neueste Frage, auch noch nach 19 Uhr.
+    $n = count($d['tage']) - 1;
+    $t = text($j['a'] ?? '', 200);
+    if ($n < 0 || $d['tage'][$n]['d'] !== ($j['d'] ?? null) || $t === '') { $code = 409; $aus = ['error' => 'Inzwischen gibt es eine neue Frage.']; }
+    else { $d['tage'][$n]['a'][$ich] = [$d['m'][$ich]['n'], $t]; $neu = true; }
+} elseif ($do === 'still') {
+    $d['m'][$ich]['still'] = ($j['an'] ?? false) !== true;
+    $neu = true;
 } elseif ($do === 'raus') {
     // Selbst verlassen darf jeder, andere herausnehmen nur, wer die Gruppe angelegt hat. Danach gilt der alte Einladungslink nicht mehr.
     $wen = is_string($j['wen'] ?? null) ? $j['wen'] : $ich;
@@ -116,7 +131,10 @@ if ($do === 'info') {
     $neu = true;
 } elseif ($do === 'stand') {
     $aus = ['n' => $d['n'], 'c' => $d['c'], 'ich' => $ich, 'chef' => $d['chef'], 'm' => array_map(fn($x) => $x['n'], $d['m']), 'an' => isset($d['m'][$ich]['abo'][substr($h, 0, 16)]),
-        'einl' => array_map(fn($e) => ['w' => $d['m'][$e['w']]['n'] ?? '', 'selbst' => $e['w'] === $ich, 'r' => $e['r'], 't' => $e['t']], $d['einl'])];
+        'einl' => array_map(fn($e) => ['w' => $d['m'][$e['w']]['n'] ?? '', 'selbst' => $e['w'] === $ich, 'r' => $e['r'], 't' => $e['t']], $d['einl']),
+        'still' => !empty($d['m'][$ich]['still']),
+        // Vor 19 Uhr ist nur zu sehen, wer geantwortet hat.
+        'tage' => array_map(fn($x) => ['d' => $x['d'], 'q' => $x['q'], 'z' => $x['z'], 'ich' => $x['a'][$ich][1] ?? null, 'a' => $x['z'] ? array_values($x['a']) : array_map(fn($y) => [$y[0]], array_values($x['a']))], array_reverse(array_slice($d['tage'], -15)))];
 } else antwort(400, ['error' => 'Ungültige Anfrage']);
 
 if ($neu && !famschreiben($f, $d)) { $code = 500; $aus = ['error' => 'Speichern hat nicht geklappt.']; $ziele = []; }

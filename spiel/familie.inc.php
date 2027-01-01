@@ -26,3 +26,40 @@ function famsagen(array &$d, array $wer, string $titel, string $text): array {
 function famloeschen(string $id, array $d): void {
     @unlink(famdatei($id));
 }
+// Frage des Tages: ab 9 Uhr deutscher Zeit, ab 19 Uhr sehen alle die Antworten.
+// tage = Liste der letzten 30 Tage {d Datum, q Frage, a Antworten {Nummer: [Name, Text]}, z gezeigt}, tn = Nummer der nächsten Frage.
+const FRAGEAB = 9, LOESUNGAB = 19;
+function famuhr(): DateTime { return new DateTime('now', new DateTimeZone('Europe/Berlin')); }
+// Stellt die neue Frage und gibt abends die Antworten frei. Liefert die Handys, die Bescheid bekommen.
+function famtag(array &$d, bool &$neu): array {
+    $uhr = famuhr();
+    $tag = $uhr->format('Y-m-d');
+    $st = (int)$uhr->format('G');
+    $d['tage'] ??= [];
+    $n = count($d['tage']) - 1;
+    $alle = array_keys(array_filter($d['m'], fn($x) => empty($x['still'])));
+    if ($n >= 0 && !$d['tage'][$n]['z'] && ($d['tage'][$n]['d'] < $tag || $st >= LOESUNGAB)) {
+        $d['tage'][$n]['z'] = $neu = true;
+        $a = count($d['tage'][$n]['a']);
+        if ($d['tage'][$n]['d'] === $tag && $a) return famsagen($d, $alle, 'Die Antworten sind da', ($a > 1 ? $a . ' haben' : 'Eine Person hat') . ' geantwortet: ' . $d['tage'][$n]['q']);
+    }
+    if ($st < FRAGEAB || $st >= LOESUNGAB || ($n >= 0 && $d['tage'][$n]['d'] >= $tag)) return [];
+    $L = require __DIR__ . '/tagesfragen.php';
+    $d['tn'] ??= random_int(0, count($L) - 1);
+    $q = $L[$d['tn']++ % count($L)];
+    $d['tage'] = array_slice([...$d['tage'], ['d' => $tag, 'q' => $q, 'a' => [], 'z' => false]], -30);
+    $neu = true;
+    return famsagen($d, $alle, 'Frage des Tages', $q);
+}
+// Für den Cronjob und nebenbei bei Spielbetrieb, siehe alleRunden().
+function alleFamilien(): void {
+    foreach (glob(DATEN . '/familie-????????.php') ?: [] as $x) {
+        if (!($f = famoffen(substr(basename($x, '.php'), 8)))) continue;
+        $d = famlesen($f);
+        $neu = false;
+        $z = isset($d['m']) ? famtag($d, $neu) : [];
+        if ($neu && !famschreiben($f, $d)) $z = [];
+        fclose($f);
+        if ($z) anstossen(array_slice($z, 0, 100));
+    }
+}

@@ -101,4 +101,5 @@ function alleRunden(): void {
         fclose($f);
         if ($ziele) anstossen($ziele);
     }
+    alleFamilien();
 }
