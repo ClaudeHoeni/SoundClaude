@@ -24,6 +24,7 @@ function famsagen(array &$d, array $wer, string $titel, string $text): array {
     return $z;
 }
 function famloeschen(string $id, array $d): void {
+    foreach ($d['quiz'] ?? [] as $q) if ($q['b']) @unlink(famfoto($id, $q['b']));
     @unlink(famdatei($id));
 }
 // Frage des Tages: ab 9 Uhr deutscher Zeit, ab 19 Uhr sehen alle die Antworten.
@@ -62,4 +63,14 @@ function alleFamilien(): void {
         fclose($f);
         if ($z) anstossen(array_slice($z, 0, 100));
     }
+}
+// Fotos zum Familienquiz. Als PHP-Datei abgelegt, die beim direkten Aufruf sofort endet: Zu sehen sind sie nur über familie.php und nur für Mitglieder.
+const FOTOKOPF = "<?php exit; __halt_compiler();";
+function famfoto(string $id, string $b): string { return DATEN . '/familie-' . $id . '-' . $b . '.php'; }
+// Nimmt nur JPEG an. Das Handy hat es vorher verkleinert und dabei Ort und Kameradaten entfernt.
+function famfotoneu(string $id, $b64): ?string {
+    $x = is_string($b64) ? base64_decode($b64, true) : false;
+    if ($x === false || strlen($x) > 1500000 || !($g = @getimagesizefromstring($x)) || $g[2] !== IMAGETYPE_JPEG || max($g[0], $g[1]) > 2000) return null;
+    $b = bin2hex(random_bytes(8));
+    return @file_put_contents(famfoto($id, $b), FOTOKOPF . $x, LOCK_EX) !== false ? $b : null;
 }

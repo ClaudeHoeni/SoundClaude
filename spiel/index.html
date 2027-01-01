@@ -2049,6 +2049,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.53.0','1.1.2027','Familienquiz in der Familienrunde: eigene Fragen und Fotos, nur für die Mitglieder sichtbar. Getippte Antworten zählen auch mit Nachnamen allein, kleinen Tippfehlern, ohne Umlaute oder Artikel.'],
 ['1.52.0','1.1.2027','Frage des Tages in der Familienrunde: morgens um 9 eine Frage für alle, abends ab 19 Uhr alle Antworten.'],
 ['1.51.0','1.1.2027','Familienrunde: Gruppe einmal anlegen, danach lädt ein Tipp alle zum Spielen ein. Im Raum lassen sich die Antworten jetzt auch am Master-Handy antippen. Zwei Fragen zu Moderatoren genauer gestellt.'],
 ['1.50.0','1.1.2027','Ab dem 6. Januar steht „Schöne Spiele!“ statt des Neujahrsgrußes da, mit einem Spieltisch als Bild.'],
@@ -2207,7 +2208,21 @@ const cardKey=()=>S.view==='home'||S.view==='stufe'?gastWahl()?`${S.run}:${S.vie
 const given=n=>ANS.key===cardKey()&&Object.hasOwn(ANS.by,n)?ANS.by[n]:null;
 const norm=x=>String(x).toLowerCase().replace(/^(der|die|das|ein|eine|einen)\s+/,'').replace(/[^a-zäöüß0-9]/g,'');
 // Antworttext und ob er stimmt; ob ein Punkt vergeben wird, entscheidet am Ende der Spielmacher
-const judge=(c,a)=>(a=basis(a),Array.isArray(c[1])?{t:c[1][a]??a,ok:a==='0'}:{t:a,ok:norm(a)===norm(c[1])});
+// Getippte Antworten vergleichen: Groß und klein, Umlaute, Artikel, Zahlwörter und kleine Tippfehler sind egal, bei Personen reicht der Nachname.
+const ZAHLW={null:0,eins:1,einmal:1,zwei:2,zweite:2,zweiten:2,zweimal:2,drei:3,dritte:3,dreimal:3,vier:4,funf:5,sechs:6,sieben:7,acht:8,achte:8,achten:8,neun:9,zehn:10,elf:11,elfmal:11,zwolf:12,zwolfmal:12,dreizehn:13,siebzehn:17},LEER=/^(platz|der|die|das|dem|den|ein|eine|einen|einem|im|in|am|auf|zum|es|ist|sind|alle|mal|buchstabe|wort|zahl)$/;
+const falte=x=>String(x).toLowerCase().replace(/ß/g,'ss').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/([aou])e/g,'$1'),worte=x=>{const W=falte(x).replace(/['’‘]/g,'').replace(/(\d)(?=[a-z])/g,'$1 ').split(/[^a-z0-9]+/).filter(Boolean).map(w=>Object.hasOwn(ZAHLW,w)?String(ZAHLW[w]):w),L=W.filter(w=>!LEER.test(w));return L.length?L:W};
+const schritte=(a,b)=>{let v=[...Array(b.length+1).keys()],vv;for(let i=1;i<=a.length;i++){const z=[i];for(let j=1;j<=b.length;j++)z[j]=Math.min(z[j-1]+1,v[j]+1,v[j-1]+(a[i-1]!==b[j-1]),i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]?vv[j-2]+1:99);vv=v;v=z}return v[b.length]};
+// Kurze Wörter müssen genau stimmen (Messe und Messer, Mantel und Mangel), Namen ab fünf Buchstaben nicht.
+const fast=(a,b,ab=7)=>a===b||!/\d/.test(a+b)&&/(kein|nicht)/.test(a)===/(kein|nicht)/.test(b)&&schritte(a,b)<=(b.length<ab?0:b.length<9?1:b.length<25?2:3);
+// Nachnamen, bei denen auch jemand anderes gemeint sein kann.
+const DOPPELT=/^(benz|merian)$/,leute=()=>leute.L??=[...RATEN,...RATEN2].filter(c=>c[0]==='Wer bin ich?'&&!/^(Der|Die|Das) /.test(c[1])).map(c=>worte(c[1]));
+const passend=(soll,a,frage='',falsch=[])=>{const A=worte(a),L=worte(soll),x=A.join(''),l=L.join('');if(!x)return false;if(x===l||x===worte(frage+' '+soll).join(''))return true;if(falsch.some(f=>worte(f).join('')===x))return false;
+if(fast(x,l))return true;const z=L.filter(w=>/^\d+$/.test(w));
+if(z.length===1&&L[0]===z[0]&&A.filter(w=>/^\d+$/.test(w)).join()===z[0]&&A.every(w=>L.includes(w)))return true; // „5“ statt „Fünf Cent“
+if(L.length>1&&A.length>L.length&&l.length>7&&A.slice(-L.length).join('')===l)return true; // ganzer Satz statt nur der Ergänzung
+if(frage==='Wer bin ich?'&&!/^(Der|Die|Das) /.test(soll)){const N=L.filter(w=>!/^(ii|konigin)$/.test(w)),n=N.at(-1),B=A.filter(w=>!/^(ii|konigin|quen|herr|frau|von)$/.test(w));return B.length===1&&N.length+L.length>2&&!DOPPELT.test(n)&&leute().filter(P=>P.includes(n)||P.includes(B[0])).length<2&&fast(B[0],n,5)}
+return false};
+const judge=(c,a)=>(a=basis(a),Array.isArray(c[1])?{t:c[1][a]??a,ok:a==='0'}:{t:a,ok:passend(c[1],a,c[0],FALSCH[S.view]?.[nr()])});
 // Jede Runde mischt jede Liste einmal selbst: S.i zählt die gespielten Karten, S.mix sagt, welche Karte an der Stelle liegt.
 // So kommt nichts doppelt, bis alles dran war. In schon laufenden Runden bleiben die gespielten Karten vorn liegen.
 const nr=(g=S.view,d=0)=>{const N=(DECK[g]||SOLO[g]||{wort:WORT,...STUFEN}[g])?.length,i=S.i[g]||0;if(!N)return i;let P=(S.mix??={})[g];
@@ -2310,7 +2325,7 @@ const turn=()=>S.view==='ohang'?(g=>{g.wer??=[...kreis()];return g.wer[((S.tour?
 // e Verdienst im laufenden Wort je Person, nr zählt jeden Zug und steckt im Schlüssel der Antworten. S.konto gilt für den ganzen Abend.
 const gl=()=>S.gl??={z:0,ph:'wahl',f:0,von:0,w:0,t:0,s:0,e:{},nr:0,txt:''};
 const ABZUG=300,RAD=[300,100,500,`−${ABZUG}`,200,1000,150,400,'Aussetzen',250,600,350],LOHN=500,ROLLT=4200;
-const gross=w=>w.replace(/[^ß]/g,x=>x.toUpperCase()),fertig=(c,b)=>[...gross(c[0])].every(x=>b.includes(x)),glatt=w=>gross(w).replace(/ß/g,'SS').replace(/Ä/g,'AE').replace(/Ö/g,'OE').replace(/Ü/g,'UE').replace(/[^A-Z]/g,'');
+const gross=w=>w.replace(/[^ß]/g,x=>x.toUpperCase()),fertig=(c,b)=>[...gross(c[0])].every(x=>b.includes(x)),glatt=w=>gross(w).replace(/ß/g,'SS').replace(/Ä/g,'A').replace(/Ö/g,'O').replace(/Ü/g,'U').replace(/([AOU])E/g,'$1').replace(/[^A-Z]/g,'');
 const SPASS=[[':z','Alle zusammen, ohne Punkte, leicht'],['2:z','Alle zusammen, ohne Punkte, knifflig']];
 const offen=(c,b)=>[...gross(c[0])].some(x=>!b.includes(x));
 const konto=n=>(S.konto??={})[K(n)]||0;
@@ -2367,7 +2382,7 @@ const lang=w=>Math.max(...w.split(/[ -]/).map(x=>x.length));
 // Wer dran ist, schreibt oder tippt auf dem eigenen Handy. Filme und Lieder leihen sich die falschen Antworten von anderen Karten.
 const TAP=/^(klick|toene|worte|film2?)$/,ABC=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß'];
 const auswahl=(v,n)=>{const D=DECK[v]||SOLO[v],r=k=>D[k][v==='toene'?0:1];return[r(n),...FALSCH[v]?.[n]||[5,11,17].map(d=>r((n+d)%D.length))]};
-const stimmt=a=>norm(a)===norm(auswahl(S.view,nr())[0]);
+const stimmt=a=>{const[r,...F]=auswahl(S.view,nr());const k=S.view==='klick'?r.replace(/ in .*/,''):r,l=worte(k).at(-1);return passend(k,a,'',F)||k!==r&&passend(r,a)||S.view==='klick'&&!/^D.* von /.test(k)&&l.length>4&&fast(worte(a).join(''),l)};
 const feld=(v,n,tipp)=>{const W=/^(zahl|wilde)$/.test(v)?[]:auswahl(v,n),L=W.length;return`<label>${tipp}<input id="ans" placeholder="Hier tippen" maxlength="${v==='wilde'?120:60}" autocomplete="off" ${v==='zahl'?'inputmode="decimal"':''} value="${esc(A.val)}"></label><button class="go" data-do="send">Senden</button><p id="note" role="status">${A.late?'Nicht angekommen. Bitte noch einmal senden.':A.sent!=null?`Gesendet: ${esc(A.sent)}. Du kannst sie bis zur Auflösung ändern.`:''}</p>${!L?'':A.zeig?`<div class="opts vier">${W.map((_,k)=>(k*(n&1?L-1:1)+n*7+(n>>2))%L).map((x,k)=>`<button data-do="say" data-v="${esc(W[x])}" aria-pressed="${A.sent===W[x]}">${'ABCD'[k]}: ${W[x]}</button>`).join('')}</div>`:`<button class="line" data-do="zeig">Lieber aus ${L} Antworten auswählen</button>`}`};
 const getippt=()=>{const w=turn(),a=given(w);return a!=null?`${w} antwortet: ${a}`:joined.includes(w)?`${w} kann die Antwort auf dem eigenen Handy eingeben oder laut sagen.`:''};
 // Übernimmt auf dem Master, was die Person am Zug auf ihrem Handy getippt hat.

@@ -20,9 +20,9 @@ $klein = fn(string $s): string => function_exists('mb_strtolower') ? mb_strtolow
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') antwort(405, ['error' => 'Nur POST']);
 if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) antwort(415, ['error' => 'JSON erwartet']);
-$roh = (string)file_get_contents('php://input', false, null, 0, 10001);
-if (strlen($roh) > 10000) antwort(413, ['error' => 'Zu groß']);
-$j = json_decode($roh, true, 8);
+$roh = (string)file_get_contents('php://input', false, null, 0, 2100001);
+$j = strlen($roh) > 2100000 ? null : json_decode($roh, true, 8);
+if (strlen($roh) > 10000 && ($j['do'] ?? '') !== 'frage') antwort(413, ['error' => 'Zu groß']); // Nur ein Foto darf größer sein.
 if (!is_array($j)) antwort(400, ['error' => 'Ungültige Anfrage']);
 $do = $j['do'] ?? '';
 
@@ -44,6 +44,8 @@ $f = famoffen($id);
 if (!$f) antwort(404, ['error' => 'Diese Familienrunde gibt es nicht mehr.']);
 $d = famlesen($f);
 $jetzt = time();
+
+$d['quiz'] ??= [];
 
 // Mit dem Einladungslink: nachsehen und beitreten.
 if ($do === 'schau' || $do === 'rein') {
@@ -110,6 +112,40 @@ if ($do === 'info') {
         $ziele = [...$ziele, ...famsagen($d, $andere, $d['m'][$ich]['n'] . ' lädt zum Spielen ein', 'Familienrunde „' . $d['n'] . '“. Antippen, um mitzuspielen.')];
         $neu = true;
     }
+} elseif ($do === 'foto') {
+    $b = $j['b'] ?? null;
+    if (!is_string($b) || !in_array($b, array_column($d['quiz'], 'b'), true) || ($x = @file_get_contents(famfoto($id, $b))) === false) antwort(404, ['error' => 'Das Foto gibt es nicht mehr.']);
+    fclose($f);
+    kopf('image/jpeg');
+    echo substr($x, strlen(FOTOKOPF));
+    exit;
+} elseif ($do === 'frage') {
+    // Eigene Frage: erst die richtige Antwort, dann ein bis drei falsche. Gemischt wird hier, die richtige verrät der Server erst nach der Antwort.
+    $q = text($j['q'] ?? '', 200);
+    $W = is_array($j['w'] ?? null) ? $j['w'] : [];
+    $O = [text($j['r'] ?? '', 80), ...array_filter(array_map(fn($x) => text($x, 80), array_slice(array_values($W), 0, 3)), fn($x) => $x !== '')];
+    if ($q === '' || $O[0] === '' || count($O) < 2) { $code = 400; $aus = ['error' => 'Es fehlt noch etwas: die Frage, die richtige oder mindestens eine falsche Antwort.']; }
+    elseif (count(array_unique(array_map($klein, $O))) < count($O)) { $code = 400; $aus = ['error' => 'Zwei Antworten sind gleich.']; }
+    elseif (count($d['quiz']) >= 200 || (isset($j['bild']) && count(array_filter(array_column($d['quiz'], 'b'))) >= 80)) { $code = 429; $aus = ['error' => 'Das Quiz ist voll. Löscht zuerst ältere Fragen.']; }
+    elseif (($b = isset($j['bild']) ? famfotoneu($id, $j['bild']) : '') === null) { $code = 400; $aus = ['error' => 'Das Foto ließ sich nicht speichern.']; }
+    else {
+        $r = $O[0];
+        shuffle($O);
+        // Wer mehrere Fragen hintereinander einträgt, stößt die anderen nur einmal an.
+        $still = $jetzt - max([0, ...array_column(array_filter($d['quiz'], fn($x) => $x['von'] === $ich), 't')]) < 1800;
+        $d['quiz']['q' . bin2hex(random_bytes(4))] = ['von' => $ich, 'vn' => $d['m'][$ich]['n'], 'q' => $q, 'o' => $O, 'r' => array_search($r, $O, true), 'b' => $b, 't' => $jetzt, 'a' => []];
+        if (!$still) $ziele = [...$ziele, ...famsagen($d, $andere, 'Neue Frage im Familienquiz', $d['m'][$ich]['n'] . ' hat etwas für euch.')];
+        $neu = true;
+    }
+} elseif ($do === 'rate') {
+    $q = $d['quiz'][is_string($j['q'] ?? null) ? $j['q'] : ''] ?? null;
+    $o = $j['o'] ?? null;
+    if (!$q || !is_int($o) || !isset($q['o'][$o]) || $q['von'] === $ich || isset($q['a'][$ich])) { $code = 409; $aus = ['error' => 'Diese Frage ist schon beantwortet oder gelöscht.']; }
+    else { $d['quiz'][$j['q']]['a'][$ich] = [$d['m'][$ich]['n'], $o]; $neu = true; }
+} elseif ($do === 'fweg') {
+    $q = $d['quiz'][is_string($j['q'] ?? null) ? $j['q'] : ''] ?? null;
+    if (!$q || ($q['von'] !== $ich && !$chef)) { $code = 403; $aus = ['error' => 'Löschen darf, wer die Frage gestellt oder die Familienrunde angelegt hat.']; }
+    else { if ($q['b']) @unlink(famfoto($id, $q['b'])); unset($d['quiz'][$j['q']]); $neu = true; }
 } elseif ($do === 'antw') {
     // Geantwortet wird auf die neueste Frage, auch noch nach 19 Uhr.
     $n = count($d['tage']) - 1;
@@ -124,6 +160,10 @@ if ($do === 'info') {
     $wen = is_string($j['wen'] ?? null) ? $j['wen'] : $ich;
     if (!isset($d['m'][$wen]) || ($wen !== $ich && !$chef)) antwort(403, ['error' => 'Das darf nur, wer die Familienrunde angelegt hat.']);
     unset($d['m'][$wen]);
+    // Mit der Person verschwinden auch ihre Fotos und Fragen.
+    $weg = array_filter($d['quiz'], fn($x) => $x['von'] === $wen);
+    foreach ($weg as $x) if ($x['b']) @unlink(famfoto($id, $x['b']));
+    $d['quiz'] = array_diff_key($d['quiz'], $weg);
     if ($wen !== $ich) $d['c'] = bin2hex(random_bytes(8));
     if (!$d['m']) { famloeschen($id, $d); antwort(200, ['ok' => true]); }
     if (!isset($d['m'][$d['chef']])) $d['chef'] = (string)array_key_first($d['m']);
@@ -132,6 +172,10 @@ if ($do === 'info') {
 } elseif ($do === 'stand') {
     $aus = ['n' => $d['n'], 'c' => $d['c'], 'ich' => $ich, 'chef' => $d['chef'], 'm' => array_map(fn($x) => $x['n'], $d['m']), 'an' => isset($d['m'][$ich]['abo'][substr($h, 0, 16)]),
         'einl' => array_map(fn($e) => ['w' => $d['m'][$e['w']]['n'] ?? '', 'selbst' => $e['w'] === $ich, 'r' => $e['r'], 't' => $e['t']], $d['einl']),
+        'quiz' => array_map(function ($k, $x) use ($ich) {
+            $auf = $x['von'] === $ich || isset($x['a'][$ich]);
+            return ['id' => $k, 'vn' => $x['vn'], 'selbst' => $x['von'] === $ich, 'q' => $x['q'], 'o' => $x['o'], 'b' => $x['b'], 'n' => count($x['a'])] + ($auf ? ['r' => $x['r'], 'ich' => $x['a'][$ich][1] ?? null, 'a' => array_values($x['a'])] : []);
+        }, array_keys($d['quiz']), $d['quiz']),
         'still' => !empty($d['m'][$ich]['still']),
         // Vor 19 Uhr ist nur zu sehen, wer geantwortet hat.
         'tage' => array_map(fn($x) => ['d' => $x['d'], 'q' => $x['q'], 'z' => $x['z'], 'ich' => $x['a'][$ich][1] ?? null, 'a' => $x['z'] ? array_values($x['a']) : array_map(fn($y) => [$y[0]], array_values($x['a']))], array_reverse(array_slice($d['tage'], -15)))];
