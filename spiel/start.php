@@ -35,6 +35,13 @@ $karte = fn(string $art, string $titel, string $text): string => ($s ? '<a class
 $arten = '<h2>So könnt ihr spielen</h2><p class="mitte">Tippt an, wie ihr spielen wollt.</p><form method="post" action="start.php" class="two arten">'
     . $karte('raum', 'Zusammen in einem Raum', 'Ihr sitzt beieinander. Ein einziges Handy oder ein Laptop reicht für alle, ob ihr zwei seid oder zehn. Wer mag, spielt am eigenen Handy mit.')
     . $karte('online', 'Online gegeneinander', 'Jeder spielt von zu Hause. Ihr bekommt dieselben Fragen und könnt euch im Chat schreiben.') . '</form>';
+// Brettspiele laufen an eigenen Spieltischen (tisch.html) und brauchen keine Runde.
+$brett = '<h2>Brettspiele</h2><p class="mitte">Für zwei bis sechs Leute, an einem Handy oder jeder am eigenen, auch von zu Hause aus.</p><div class="two arten">'
+    . implode('', array_map(fn($x) => '<a class="karte" href="tisch.html#neu=' . $x[0] . '"><strong>' . $x[1] . '</strong><span>' . $x[2] . '</span><b>Spielen</b></a>', [
+        ['stall', 'Ab in den Stall!', 'Würfeln, Hühner nach Hause bringen und andere zurückscheuchen.'],
+        ['reihe', 'Rummeln', 'Zahlensteine ablegen und umbauen, bis die Hand leer ist.'],
+        ['paar', 'Pärchen finden', 'Karten aufdecken und gleiche Bilder merken.'],
+    ])) . '</div><p class="mitte"><a href="tisch.html">Zurück an einen offenen Spieltisch</a></p>';
 ?>
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a0d2b"><link rel="icon" href="symbol/app192.png"><link rel="apple-touch-icon" href="symbol/voll180.png">
@@ -57,6 +64,7 @@ a.los{display:inline-block;border-radius:12px;background:#ff6a5c;color:#34071d;p
 <h1>Spieleabend</h1><p id="http" hidden>Diese Seite läuft ohne Verschlüsselung. <a id="tls">Mit https öffnen</a></p>
 <?= $arten ?>
 <p>Dieses Gerät leitet dann das Spiel. Mitspieler kannst du auch im Spiel noch einladen.</p>
+<?= $brett ?>
 <details class="mehr"<?= $wahl !== null ? ' open' : '' ?>><summary>Anderes Handy leiten lassen oder Mitspieler einladen</summary><p>Runde vom <?= $wann($meine[$id]) ?>. <span id="on" role="status"></span></p>
 <div class="two"><section><h2>Anderes Handy leitet</h2><p>Zum Beispiel, wenn du am Laptop sitzt. Scanne diesen Code mit dem Handy, das leiten soll. Wer Code oder Link hat, steuert die ganze Runde.</p><div id="qm"></div><button id="tm">Master-Link verschicken</button><p id="mm" role="status"></p></section>
 <section><h2>Mitspieler einladen</h2><p>Nur nötig, wenn andere am eigenen Handy mitspielen.</p><div id="qg"></div><p><a id="ag" target="_blank" rel="noopener">Gäste-Link öffnen</a></p><button id="tg">Einladung verschicken</button><p id="mg" role="status"></p></section></div>
@@ -84,6 +92,7 @@ load();setInterval(load,4000);
 <?= $arten ?>
 <p>Dieses Gerät leitet dann das Spiel. Wer am eigenen Handy mitspielt, kommt per QR-Code oder Einladung dazu.</p>
 <p>Willst du nur mitspielen? Dann scanne den Code, den dein Spielmacher zeigt.</p>
+<?= $brett ?>
 <details><summary>Soll ein anderes Handy leiten?</summary><p>Zum Beispiel, wenn du am Laptop sitzt. Richte die Runde hier ein, danach gibst du das Leiten per Code ab.</p><form method="post" action="start.php"><button>Runde einrichten</button></form></details>
 <?php endif ?>
 <div id="app"></div><script src="spiele.js"></script><script src="app.js"></script><script>
