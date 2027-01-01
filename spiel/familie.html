@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Familienrunde</title>
+<meta property="og:title" content="Familienrunde vom Spieleabend"><meta property="og:description" content="Antippen, Namen eintragen, dabei sein.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#4a0d2b"><link rel="manifest" href="manifest.json"><link rel="icon" href="symbol/app192.png">
+<style>
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:swap;src:url(schrift/atkinson400.woff2) format('woff2')}
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:swap;src:url(schrift/atkinson700.woff2) format('woff2')}
+@font-face{font-family:Limelight;font-display:swap;src:url(schrift/limelight400.woff2) format('woff2')}
+:root{color-scheme:dark;--bg:#4a0d2b;--ink:#fff3e0;--card:#fff6e8;--dark:#34071d;--a:#ffd98a;--hot:#ff6a5c}
+*{box-sizing:border-box;min-width:0}html{font-size:20px}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.4 'Atkinson Hyperlegible',Verdana,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+main{max-width:720px;margin:auto;padding:16px;display:grid;gap:16px}h1{font:400 2rem/1.1 Limelight,Georgia,serif;margin:0;overflow-wrap:anywhere}h2{font-size:1.35rem;line-height:1.2;margin:0}p,ul{margin:0}
+button,input,textarea,a.k{font:inherit}button,a.k{display:block;width:100%;text-align:center;text-decoration:none;cursor:pointer;border:0;border-radius:14px;min-height:60px;padding:.5rem .8rem;font-weight:700;background:var(--a);color:var(--dark);overflow-wrap:anywhere}
+a.k{display:grid;place-content:center}button.go{background:var(--hot);color:#2b0413}button.line,a.line{background:none;color:inherit;border:3px solid currentColor}button.klein{width:auto;min-height:48px;font-size:.9rem;padding:.3rem .7rem}button:disabled{opacity:.5}
+:focus-visible{outline:4px solid #fff;outline-offset:2px}.karte :focus-visible{outline-color:#8a1f45}
+label{display:grid;gap:6px;font-weight:700}input,textarea{width:100%;min-height:60px;border:3px solid #8a1f45;border-radius:12px;padding:.4rem .7rem;background:#fff;color:var(--dark);font-size:1.15rem}
+.karte{background:var(--card);color:var(--dark);border-radius:22px;padding:18px;display:grid;gap:14px}.ruf{background:var(--a)}.leute{list-style:none;padding:0;display:grid;gap:8px}.leute li{display:flex;gap:10px;align-items:center;font-weight:700;overflow-wrap:anywhere}.leute span{flex:1}
+.qr{text-align:center}.qr svg{width:min(70%,240px);height:auto;background:#fff;border-radius:10px}summary{cursor:pointer;font-weight:700;padding:8px 0}details[open]>summary{margin-bottom:10px}details>div{display:grid;gap:14px}
+#sag{position:sticky;top:8px;z-index:3;background:var(--a);color:var(--dark);border-radius:12px;padding:.6rem .8rem;font-weight:700;box-shadow:0 4px 14px #0008}#sag:empty{display:none}
+</style></head><body><main><p id="sag" role="status"></p><div id="app" style="display:grid;gap:16px"></div></main>
+<script src="qrcode.js"></script><script src="teilen.js"></script><script src="familie.js"></script><script>
+{
+const $=s=>document.querySelector(s),app=$('#app'),esc=FAM.esc,H=()=>new URLSearchParams(location.hash.slice(1));
+const BASIS=/^(musik|spiel)\.3dib\.de$/.test(location.hostname)?'https://spiel.3dib.de/Spieleabend/':new URL('./',location.href).href.split(/[?#]/)[0];
+let X=null,D=null,schau=null,frage='',sagT;
+const sag=(t,ms=7000)=>{$('#sag').textContent=t;clearTimeout(sagT);sagT=setTimeout(()=>$('#sag').textContent='',ms)};
+const und=L=>L.length>1?L.slice(0,-1).join(', ')+' und '+L.at(-1):L[0]||'';
+const mein=()=>{const g=H().get('g')?.split('-')[0]||H().get('f'),L=FAM.lies();return L.find(x=>x.f===g)||(g?null:L.length===1?L[0]:null)};
+const heim='<a class="k line" href="start.php">Zum Spieleabend</a>';
+
+// Zeichnet nur neu, wenn sich etwas geändert hat, und lässt angefangene Eingaben stehen.
+let zuletzt='';
+const malen=(erzwungen=false)=>{const h=seite();if(h===zuletzt&&!erzwungen)return;zuletzt=h;
+const W=Object.fromEntries([...app.querySelectorAll('input[id]:not([type=file]),textarea[id]')].map(x=>[x.id,x.value])),auf=[...app.querySelectorAll('details[open]')].map(x=>x.id),a=document.activeElement?.id;
+app.innerHTML=h;for(const k in W)if(document.getElementById(k))document.getElementById(k).value=W[k];for(const k of auf)document.getElementById(k)?.setAttribute('open','');const q=$('#qr');if(q){const c=qrcode(0,'M');c.addData(link());c.make();q.innerHTML=c.createSvgTag({cellSize:6,margin:12,scalable:true})}
+if(a)document.getElementById(a)?.focus({preventScroll:true})};
+const link=()=>BASIS+'familie.html#g='+X.f+'-'+D.c;
+const seite=()=>{
+if(schau)return`<h1>${esc(schau.n)}</h1><section class="karte"><h2>Komm in die Familienrunde</h2><p>Danach lädt euch ein Tipp zum Spielen ein, ohne neuen Link.</p>${Object.keys(schau.m).length?`<details id="schonda"><summary>Ich bin schon dabei und habe ein neues Handy</summary><div>${Object.entries(schau.m).map(([k,n])=>`<button data-do="ich" data-v="${k}">Ich bin ${esc(n)}</button>`).join('')}</div></details>`:''}<label>Dein Name<input id="name" maxlength="20" autocomplete="off" placeholder="Hier tippen"></label><button class="go" data-do="rein">Dabei sein</button></section>${heim}`;
+if(!X){const L=FAM.lies(),tot=H().get('f')||H().get('g');return`<h1>Familienrunde</h1>${L.length&&!neuAuf?`<section class="karte"><h2>Deine Familienrunden</h2>${L.map(x=>`<a class="k" href="#f=${x.f}">${esc(x.n)}</a>`).join('')}<button class="line" data-do="neuauf">Noch eine anlegen</button></section>`:`<section class="karte"><h2>Einmal anlegen, immer einladen</h2><p>Gib eurer Runde einen Namen. Dann schickst du allen einmal den Link. Danach reicht ein Tipp, und alle sind zum Spielen eingeladen.</p><label>Wie heißt eure Runde?<input id="titel" maxlength="30" autocomplete="off" placeholder="Zum Beispiel: Familie Sonnenschein"></label><label>Dein Name<input id="name" maxlength="20" autocomplete="off" placeholder="Hier tippen"></label><button class="go" data-do="neu">Familienrunde anlegen</button></section>`}${heim}`}
+if(!D)return`<h1>${esc(X.n)}</h1><p>Einen Augenblick …</p>${heim}`;
+const ichn=D.m[D.ich],andere=Object.entries(D.m).filter(([k])=>k!==D.ich),E=D.einl.filter(e=>!e.selbst).reverse(),darf=FAM.KANN&&Notification.permission!=='denied';
+return`<h1>${esc(D.n)}</h1>
+${E.map((e,i)=>`<section class="karte ruf"><h2>${esc(e.w)} lädt dich zum Spielen ein</h2><p>Um ${new Date(e.t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr.</p><button class="go" data-do="mit" data-v="${esc(e.r)}">Mitspielen</button></section>`).join('')}
+${!D.an&&darf?`<section class="karte"><h2>Einladungen aufs Handy</h2><p>Damit du Bescheid bekommst, auch wenn diese Seite zu ist.</p><button class="${E.length?'line':'go'}" data-do="melden">Benachrichtigung einschalten</button></section>`:''}
+<section class="karte"><h2>Zusammen spielen</h2>${andere.length?`<p>Lädt ${esc(und(andere.map(x=>x[1])))} ein. Du stellst ein, was ihr spielt, und startest.</p><button class="go" data-do="laden">Alle zum Spielen einladen</button>`:'<p>Noch bist du allein hier. Hol zuerst jemanden dazu.</p>'}</section>
+${typeof mehr==='function'?mehr(ichn):''}
+<section class="karte"><h2>Wer dabei ist</h2><ul class="leute">${Object.entries(D.m).map(([k,n])=>`<li><span>${esc(n)}${k===D.ich?' (du)':''}</span>${D.ich===D.chef&&k!==D.ich?frage==='weg:'+k?`<button class="klein go" data-do="weg" data-v="${k}">Wirklich entfernen</button>`:`<button class="klein line" data-do="frage" data-v="weg:${k}">Entfernen</button>`:''}</li>`).join('')}</ul>
+<button class="${andere.length?'line':'go'}" data-do="teilen">Jemanden dazuholen</button><p id="tm" role="status"></p><details id="qrauf"><summary>QR-Code zeigen</summary><div><p>Wer neben dir sitzt, scannt ihn mit der Kamera.</p><div id="qr" class="qr"></div></div></details></section>
+<section class="karte">${frage==='raus'?`<h2>Wirklich verlassen?</h2><p>Du bekommst dann keine Einladungen mehr von „${esc(D.n)}“.</p><button class="go" data-do="raus">Ja, verlassen</button><button class="line" data-do="frage" data-v="">Nein, ich bleibe</button>`:`${D.an?'<p>Benachrichtigung ist auf diesem Gerät an.</p>':FAM.KANN&&!darf?'<p>Benachrichtigungen sind für diese Seite im Browser gesperrt. Das lässt sich in den Einstellungen der Seite ändern.</p>':''}${FAM.lies().length>1?'<a class="k line" href="#">Andere Familienrunde</a>':''}<button class="line" data-do="frage" data-v="raus">Familienrunde verlassen</button>`}</section>${heim}`};
+let neuAuf=false;
+const holen=async()=>{if(!X||document.hidden)return;const x=X;try{const d=await FAM.frag(x,{do:'stand'});if(X!==x)return;D=d;if(d.n!==x.n)FAM.merke({...x,n:d.n});malen()}catch(e){if(e.code===403||e.code===404){X=D=null;history.replaceState(null,'','#');sag(e.message,15000);malen()}else if(!D)sag('Keine Verbindung. Ich versuche es weiter.')}};
+const los=async()=>{X=mein();D=schau=null;frage='';neuAuf=false;const g=H().get('g')?.split('-');
+if(!X&&g?.length===2){try{schau={...await FAM.frag({f:g[0]},{do:'schau',c:g[1]}),f:g[0],c:g[1]}}catch(e){sag(e.code?e.message:'Keine Verbindung. Lade die Seite bitte neu.',20000)}}
+if(X&&H().get('f')!==X.f)history.replaceState(null,'','#f='+X.f);malen(true);holen()};
+const wert=k=>$('#'+k).value.trim();
+const DO={
+neuauf(){neuAuf=true;malen()},
+async neu(){const d=await FAM.frag({},{do:'neu',titel:wert('titel'),name:wert('name')});FAM.merke({f:d.f,k:d.k,n:wert('titel')});location.hash='f='+d.f},
+async rein(v){const d=await FAM.frag({f:schau.f},{do:'rein',c:schau.c,...(v?{ich:v}:{name:wert('name')})});FAM.merke({f:d.f,k:d.k,n:schau.n});location.hash='f='+d.f},
+ich(v){return DO.rein(v)},
+async melden(){if(!await FAM.melden(X))sag('Der Browser hat das nicht erlaubt.');await holen()},
+async laden(){const d=await FAM.frag(X,{do:'einladen'});FAM.spiele('m',d.m,D.m[D.ich],D.n)},
+mit(v){FAM.spiele('r',v,D.m[D.ich])},
+teilen(){return teilen(`Komm in unsere Familienrunde „${D.n}“. Link öffnen, Namen eintragen, fertig:`,link(),$('#tm'))},
+frage(v){frage=v;malen()},
+async weg(v){await FAM.frag(X,{do:'raus',wen:v});frage='';await holen()},
+async raus(){await FAM.frag(X,{do:'raus'});FAM.vergiss(X.f);location.href='start.php'}};
+let laeuft=false;
+app.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||laeuft)return;laeuft=true;try{await DO[b.dataset.do](b.dataset.v)}catch(x){sag(x.code?x.message:'Das hat nicht geklappt. Bitte noch einmal antippen.')}laeuft=false});
+addEventListener('hashchange',los);document.addEventListener('visibilitychange',holen);setInterval(holen,8000);
+navigator.serviceWorker?.addEventListener('message',e=>{if(/^familie\.html#f=[0-9a-f]{8}$/.test(e.data?.geh||''))location.hash=e.data.geh.split('#')[1]});
+los();
+}
+</script></body></html>
