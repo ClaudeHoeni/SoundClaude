@@ -18,7 +18,7 @@ label{display:grid;gap:6px;font-weight:700}input,textarea{width:100%;min-height:
 .foto{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:14px;background:#0002;min-height:80px}.wahl{display:grid;gap:10px}.wahl>*{text-align:left;font-weight:700}.wahl>div{border:2px solid #d9b9ae;border-radius:14px;padding:.6rem .8rem}.wahl .ok{background:#0a7a3c;border-color:#0a7a3c;color:#fff}.wahl small{display:block;font-weight:400;font-size:.9rem}.datei{border:3px dashed #8a1f45;border-radius:14px;padding:14px;cursor:pointer}.datei input{border:0;padding:0;font-size:.9rem;min-height:44px}#vor:empty{display:none}#quiz{scroll-margin-top:12px}
 #sag{position:sticky;top:8px;z-index:3;background:var(--a);color:var(--dark);border-radius:12px;padding:.6rem .8rem;font-weight:700;box-shadow:0 4px 14px #0008}#sag:empty{display:none}
 </style></head><body><main><p id="sag" role="status"></p><div id="app" style="display:grid;gap:16px"></div></main>
-<script src="qrcode.js"></script><script src="teilen.js"></script><script src="familie.js"></script><script>
+<script src="qrcode.js"></script><script src="teilen.js"></script><script src="familie.js"></script><script src="vorlesen.js"></script><script>
 {
 const $=s=>document.querySelector(s),app=$('#app'),esc=FAM.esc,H=()=>new URLSearchParams(location.hash.slice(1));
 const BASIS=/^(musik|spiel)\.3dib\.de$/.test(location.hostname)?'https://spiel.3dib.de/Spieleabend/':new URL('./',location.href).href.split(/[?#]/)[0];
@@ -33,6 +33,7 @@ let zuletzt='';
 const malen=(erzwungen=false)=>{const h=seite();if(h===zuletzt&&!erzwungen)return;zuletzt=h;
 const W=Object.fromEntries([...app.querySelectorAll('input[id]:not([type=file]),textarea[id]')].map(x=>[x.id,x.value])),auf=[...app.querySelectorAll('details[open]')].map(x=>x.id),a=document.activeElement?.id;
 app.innerHTML=h;for(const k in W)if(document.getElementById(k))document.getElementById(k).value=W[k];for(const k of auf)document.getElementById(k)?.setAttribute('open','');const q=$('#qr');if(q){const c=qrcode(0,'M');c.addData(link());c.make();q.innerHTML=c.createSvgTag({cellSize:6,margin:12,scalable:true})}
+const lt=q=>[...app.querySelectorAll(q)].map(e=>{const x=e.cloneNode(true);x.querySelectorAll('small').forEach(y=>y.remove());return x.textContent}),rk=$('#quiz .wahl')?.closest('.karte'),tk=$('#tf')?.closest('.karte');VORLESEN.setz([...(rk?[[rk,[...lt('#quiz h2'),...(lt('#quiz .wahl .ok').length?lt('#quiz .wahl .ok').map(x=>'Richtig ist: '+x):lt('#quiz .wahl>*'))]]]:[]),...(tk?[[tk,lt('#tf')]]:[])],true);
 fotos();if(a)document.getElementById(a)?.focus({preventScroll:true})};
 const link=()=>BASIS+'familie.html#g='+X.f+'-'+D.c;
 const seite=()=>{
