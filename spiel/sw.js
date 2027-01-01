@@ -12,7 +12,7 @@ self.addEventListener('push', e => e.waitUntil((async () => {
   const alle = (await Promise.all(spiele.map(async ({ h, n }) => {
     try {
       const d = await (await fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ do: 'info', [h[1]]: h.slice(3), name: n }) })).json(), x = d.chat?.[0];
-      if (x && x.z >= (d.neu?.[2] || 0)) return { h, titel: /^Ich bin .* spielt ruhig weiter\.$/.test(x.t) ? `${x.n} ist mal weg` : `${x.n} schreibt`, text: x.t, z: x.z, jetzt: d.jetzt };
+      if (x && x.z >= (d.neu?.[2] || 0)) return { h, titel: /^Ich mache Pause, /.test(x.t) ? `${x.n} macht Pause` : `${x.n} schreibt`, text: x.t, z: x.z, jetzt: d.jetzt };
       return d.neu ? { h, titel: d.neu[0], text: d.neu[1], z: d.neu[2], jetzt: d.jetzt } : null;
     } catch { fehler = true; return null }
   }))).filter(Boolean);

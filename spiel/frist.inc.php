@@ -7,11 +7,40 @@ function aufzaehlen(array $n): string {
     $l = array_pop($n);
     return $n ? implode(', ', $n) . ' und ' . $l : (string)$l;
 }
+// Wer gerade Pause macht und damit das Spiel für alle anhält. Mit gesetztem vierten Wert spielen die anderen solange ohne diese Person.
+function halte(array $d): array {
+    $wer = $d['state']['lauf']['wer'] ?? null;
+    return is_array($wer) ? array_values(array_intersect(array_column(array_values(array_filter($d['weg'] ?? [], fn($x) => empty($x[3]))), 0), $wer)) : [];
+}
+// Streicht abgelaufene Pausen und liefert die Namen.
+function pausenUm(array &$d, bool &$neu): array {
+    $um = array_filter($d['weg'] ?? [], fn($x) => $x[1] <= time());
+    if ($um) { $d['weg'] = array_diff_key($d['weg'], $um); $neu = true; }
+    return array_column(array_values($um), 0);
+}
+// Ist die Pause für alle vorbei, erfahren es alle, die das Spiel gerade nicht offen haben. $hielt: wer es vorher angehalten hat.
+function pauseVorbei(array &$d, array $hielt, array $um, array $ausser, bool &$neu): array {
+    if (!$hielt || halte($d) || !isset($d['state']['lauf'])) return [];
+    $ohne = array_values(array_filter($hielt, fn($n) => isset($d['weg']['_' . $n])));
+    $ab = array_values(array_intersect($hielt, $um));
+    $da = array_values(array_diff($hielt, $ohne, $ab, array_column(array_values($d['raus'] ?? []), 0)));
+    $t = $ohne ? 'Es geht ohne ' . aufzaehlen($ohne) . ' weiter.' : ($da ? aufzaehlen($da) . (count($da) > 1 ? ' sind' : ' ist') . ' wieder da. Es geht weiter.' : ($ab ? 'Die Zeit von ' . aufzaehlen($ab) . ' ist um. Es geht weiter.' : 'Es geht weiter.'));
+    $d['neu'] = ['m' => ['Die Pause ist vorbei', $t, time()], 'g' => ['Die Pause ist vorbei', $t, time()]];
+    $d['seit'] = time();
+    $neu = true;
+    foreach ($ausser as $n) $weg['_' . $n] = 1;
+    if (in_array($d['state']['fern']['ich'] ?? null, $ausser, true)) $weg[''] = 1;
+    return array_values(array_diff_key(is_array($d['abo'] ?? null) ? $d['abo'] : [], $weg ?? []));
+}
 // Prüft eine Runde und liefert die Handys, die angestoßen werden sollen. $neu wird wahr, wenn der Stand zu speichern ist.
 function frist(array &$d, bool &$neu): array {
     $f = $d['state']['fern'] ?? null;
     $wer = array_values(array_filter(is_array($f['wer'] ?? null) ? $f['wer'] : [], 'is_string'));
     if (($f['ohne'] ?? false) !== true || !empty($d['state']['open']) || !$wer) {
+        if (isset($d['gez'])) { unset($d['gez']); $neu = true; }
+        return [];
+    }
+    if (halte($d)) { // In der Pause läuft die Frist nicht.
         if (isset($d['gez'])) { unset($d['gez']); $neu = true; }
         return [];
     }
@@ -58,7 +87,12 @@ function alleRunden(): void {
         if (!($f = @fopen($x, 'r+')) || !flock($f, LOCK_EX)) continue;
         $d = json_decode(substr((string)stream_get_contents($f), strlen(SCHUTZ)), true);
         $neu = false;
-        $ziele = is_array($d) ? frist($d, $neu) : [];
+        $ziele = [];
+        if (is_array($d)) {
+            $hielt = halte($d);
+            $um = pausenUm($d, $neu);
+            $ziele = [...pauseVorbei($d, $hielt, $um, [], $neu), ...frist($d, $neu)];
+        }
         if ($neu) {
             $t = SCHUTZ . json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
             rewind($f);

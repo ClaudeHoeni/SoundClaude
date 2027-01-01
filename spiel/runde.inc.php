@@ -87,6 +87,12 @@ function anlegen() {
     if (($f = @fopen(datei($id, 'schluessel'), 'x')) && fwrite($f, SCHUTZ . json_encode($neu)) && fclose($f)) return $neu;
     return 'Der Server darf hier keine Dateien anlegen. Bitte im Dateimanager oder FTP-Programm einen Unterordner „daten“ anlegen und ihm Schreibrechte geben.';
 }
+// Gibt der Runde einen neuen Master-Link, der alte gilt ab sofort nicht mehr.
+function neuerMaster(string $id): bool {
+    if (!($s = schluessel($id))) return false;
+    $s['m'] = ($id === '' ? '' : $id . '-') . bin2hex(random_bytes(16));
+    return @file_put_contents(datei($id, 'schluessel'), SCHUTZ . json_encode($s), LOCK_EX) !== false;
+}
 // Damit start.php in diesem Browser die Codes der Runde zeigt.
 function merken(string $m): void {
     $https = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';

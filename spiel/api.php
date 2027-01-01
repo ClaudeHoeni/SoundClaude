@@ -41,9 +41,10 @@ function mitzaehlen(array &$d, $alt, int $handys): void {
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') antwort(405, ['error' => 'Nur POST']);
 if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) antwort(415, ['error' => 'JSON erwartet']);
-$roh = (string)file_get_contents('php://input', false, null, 0, 20001);
-if (strlen($roh) > 20000) antwort(413, ['error' => 'Zu groß']);
+$roh = (string)file_get_contents('php://input', false, null, 0, 150001);
+if (strlen($roh) > 150000) antwort(413, ['error' => 'Zu groß']);
 $j = json_decode($roh, true, 16);
+if (strlen($roh) > 20000 && ($j['do'] ?? '') !== 'state') antwort(413, ['error' => 'Zu groß']); // Nur der Spielstand darf größer sein.
 if (!is_array($j)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
 // Die Statistik über alle Runden gehört nur dem Betreiber. Er schaltet mit seinem geheimen Link genau ein Gerät frei, je Adresse einmal.
@@ -65,9 +66,9 @@ $s = schluessel($id);
 $master = passt($s['m'] ?? null, $j['m'] ?? null);
 if (!$master && !passt($s['r'] ?? null, $j['r'] ?? null)) antwort(403, ['error' => 'Falscher Link']);
 $do = $j['do'] ?? '';
-if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik', 'push', 'chat', 'weg', 'wunsch', 'neu', 'blick'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
-if (in_array($do, ['state', 'neu'], true) && !$master) antwort(403, ['error' => 'Nur für den Spielmacher']);
-if (($do === 'state' || $do === 'neu') && !is_array($j['state'] ?? null)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if (!in_array($do, ['poll', 'state', 'answer', 'info', 'kritik', 'push', 'chat', 'weg', 'wunsch', 'neu', 'blick', 'raus'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
+if ($do === 'neu' && !$master || $do === 'state' && !$master && !isset($j['v'])) antwort(403, ['error' => 'Nur für den Spielmacher']);
+if (($do === 'state' || $do === 'neu') && !is_array($j['state'] ?? null) || !in_array(gettype($j['voll'] ?? null), ['NULL', 'string'], true)) antwort(400, ['error' => 'Ungültige Anfrage']);
 
 // Kritik und Wünsche vom Schluss, ohne Namen. Höchstens 40 je Runde und 500 insgesamt.
 if ($do === 'kritik') {
@@ -101,15 +102,34 @@ $neu = false;
 $code = 200;
 $aus = ['ok' => true];
 if (!is_array($d['abo'] ?? null)) $d['abo'] = [];
-$anstoss = frist($d, $neu);
-$d['weg'] = array_filter($d['weg'] ?? [], fn($x) => $x[1] > time()); // wer sich abgemeldet hat, bis wann
+// Vertretung: Meldet sich das Master-Handy neun Sekunden lang nicht, leitet ein Gast-Handy das laufende Online-Spiel. Es darf nur nachfragen und den Stand schreiben.
+// amt: c = Erlaubnis, k = Seite, die sie hat, t = zuletzt gesehen. Das Master-Handy beendet sie mit seiner nächsten Nachfrage.
+$amt = !$master && passt($d['amt']['c'] ?? null, $j['v'] ?? null) && in_array($do, ['poll', 'state'], true) && !isset($d['weiter']);
+if (isset($j['v']) && !$amt) antwort(403, ['error' => 'Vertretung ist vorbei']);
+if ($amt && $jetzt - $d['amt']['t'] > 2000) { $d['amt']['t'] = $jetzt; $neu = true; }
+if ($master && $do === 'poll' && isset($d['amt'])) { unset($d['amt']); $neu = true; }
+$hielt = halte($d);
+$um = pausenUm($d, $neu);
+$vorbei = pauseVorbei($d, $hielt, $um, [], $neu);
+$anstoss = [...$vorbei, ...frist($d, $neu)];
+if ($vorbei || $um) $hielt = halte($d);
+$d['weg'] ??= []; // wer Pause macht, bis wann
+$d['raus'] = array_filter($d['raus'] ?? [], fn($x) => isset($x[1])); // wer ausgestiegen ist, wann
 $d['chat'] = array_values(array_filter($d['chat'] ?? [], fn($x) => time() - $x['z'] < 604800));
 
 // Anwesend ist, wer sich in den letzten zehn Sekunden gemeldet hat.
 // Drei Stunden lang bleibt bekannt, wer da war. So sieht der Spielmacher auch, wer kam, während er in einer anderen App war.
 $alle = array_filter($d['da'], fn($x) => $jetzt - $x[1] < 3 * 3600000);
 if ($do === 'poll' && $master && $jetzt - $d['master'] > 3000) { $d['master'] = $jetzt; $neu = true; }
-if ($do === 'poll' && !$master && ($n = sauber($j['name'] ?? '', 20)) !== '') {
+if ($master && $do === 'poll' && isset($d['frei'])) {
+    // Der neue Spielmacher ist da. Seine Benachrichtigung läuft ab jetzt als Master-Handy.
+    $k = '_' . $d['frei']['n'];
+    if (isset($d['abo'][$k])) { $d['abo'][''] = $d['abo'][$k]; unset($d['abo'][$k]); }
+    unset($d['frei'], $alle[$k], $d['da'][$k]);
+    $neu = true;
+}
+if ($do === 'poll' && !$master && !$amt && ($n = sauber($j['name'] ?? '', 20)) !== '' && time() - ($d['raus']['_' . $n][1] ?? 0) > 15) {
+    if (isset($d['raus']['_' . $n])) { unset($d['raus']['_' . $n]); $neu = true; } // wieder eingestiegen
     $k = '_' . $n; // Vorsatz, damit PHP Namen wie "7" nicht in Zahlen umwandelt
     $war = $alle[$k] ?? $alle['_' . sauber($j['alt'] ?? '', 20)] ?? null;
     // Auch wer nach mehr als zwei Minuten wiederkommt, wird gemeldet.
@@ -154,7 +174,13 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
     $ziel = null;
 } elseif ($do === 'state' && isset($d['aus']) && ($j['state']['key'] ?? '') === $d['aus']['key']) {
     // Das Spiel ist inzwischen abgelaufen, das Master-Handy weiß es nur noch nicht.
+} elseif ($do === 'state' && $master && isset($j['vn'], $d['voll']) && $j['vn'] !== ($d['vn'] ?? 0)) {
+    // Inzwischen wurde vertreten, das Master-Handy holt sich erst den neuen Stand.
+    $code = 409; $aus = ['error' => 'Veraltet'];
+} elseif ($do === 'state' && $amt && !is_array($j['state']['fern'] ?? null) && ($j['state']['view'] ?? '') !== 'tsieg') {
+    $code = 409; $aus = ['error' => 'Geht nicht'];
 } elseif ($do === 'state') {
+    if (isset($j['voll'])) { $d['voll'] = $j['voll']; $d['vt'] = $jetzt; } else unset($d['voll']);
     $alt = $d['state'];
     $d['state'] = $j['state'];
     mitzaehlen($d, $alt, count($da));
@@ -183,12 +209,32 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
         }
         $d['by']['_' . $n] = [$n, $a]; unset($d['weg']['_' . $n]); $neu = true;
     }
+} elseif ($do === 'raus') {
+    // Aussteigen: Die anderen spielen weiter. Steigt der Spielmacher aus, gilt sein Link nicht mehr und ein anderes Handy bekommt gleich einen neuen.
+    $n = sauber($j['name'] ?? '', 20);
+    $wer = $d['state']['lauf']['wer'] ?? [];
+    if (!is_array($wer) || !in_array($n, $wer, true) || ($master && ($n !== ($d['state']['fern']['ich'] ?? null) || !isset($d['voll']))) || (!$master && $n === ($d['state']['fern']['ich'] ?? null))) { $code = 409; $aus = ['error' => 'Geht nicht']; }
+    else {
+        $d['raus']['_' . $n] = [$n, time()];
+        unset($alle['_' . $n], $d['da']['_' . $n], $d['by']['_' . $n], $d['weg']['_' . $n], $d['abo'][$master ? '' : '_' . $n]);
+        if ($master) {
+            if (!neuerMaster($id)) { $code = 500; $aus = ['error' => 'Speichern hat nicht geklappt']; }
+            else { $d['frei'] = ['k' => '', 'n' => '', 't' => 0]; $d['vn'] = ($d['vn'] ?? 0) + 1; $d['master'] = 0; }
+        }
+        $neu = $code === 200;
+    }
 } elseif ($do === 'push') {
     $k = $master ? '' : '_' . sauber($j['name'] ?? '', 20);
     if ($k === '_' || (count($d['abo']) >= 60 && !isset($d['abo'][$k]))) { $code = 429; $ziel = null; }
     else { $d['abo'] = array_diff($d['abo'], [$ziel]); $d['abo'][$k] = $ziel; if (($j['probe'] ?? false) === true) $d['neu'][$master ? 'm' : 'g'] ??= ['Benachrichtigung ist an', 'So meldet sich der Spieleabend.', time()]; $neu = true; }
 } elseif ($do === 'weg') {
     $n = sauber($j['name'] ?? '', 20);
+    if (isset($j['ohne'])) {
+        // Die anderen wollen nicht warten.
+        $k = '_' . sauber($j['ohne'], 20);
+        if (isset($d['weg'][$k]) && $k !== '_' . $n) { $d['weg'][$k][3] = 1; $neu = true; }
+        $aus = ['weg' => array_values($d['weg'])];
+    } else {
     $min = min(7200, max(0, (int)($j['min'] ?? 0))); // 7200 heißt „weiß noch nicht“, die Frist von vier Tagen endet vorher
     if ($n === '' || ($min && count($d['weg']) >= 60)) { $code = 409; $aus = ['error' => 'Geht nicht']; }
     else {
@@ -196,6 +242,7 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
         if ($min) $d['weg']['_' . $n] = [$n, time() + $min * 60, $min];
         $neu = true;
         $aus = ['weg' => array_values($d['weg'])];
+    }
     }
 } elseif ($do === 'wunsch') {
     // Wunschspiele während der Partie. Welche es gibt, prüft das Master-Handy.
@@ -227,17 +274,33 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
     }
 } elseif ($do === 'info') {
     $aus = ['phones' => $namen, 'master' => $jetzt - $d['master'] < 10000, 'jetzt' => time(), 'chat' => array_slice(array_values(array_filter($d['chat'], fn($x) => $x['n'] !== sauber($j['name'] ?? '', 20))), -1), 'neu' => $d['neu'][$master ? 'm' : 'g'] ?? null];
-} elseif ($master) {
+} elseif ($master || $amt) {
     $aus = ['answers' => ['key' => $d['key'], 'by' => (object)array_column(array_values($d['by']), 1, 0)], 'names' => $namen, 'war' => array_column(array_values(array_diff_key($alle, $da)), 0), 'r' => $s['r']];
+    if (isset($j['vn']) && $j['vn'] !== ($d['vn'] ?? 0)) $aus += ['vn' => $d['vn'] ?? 0] + (isset($d['voll']) ? ['voll' => $d['voll'], 'alter' => $jetzt - $d['vt']] : []);
 } else {
     $aus = ['at' => $d['at'], 'state' => $d['state'], 'age' => $jetzt - $d['at']];
+    $k = $j['kann'] ?? null;
+    $kann = is_string($k) && preg_match('/^[0-9a-f]{16}$/D', $k);
+    if (isset($d['frei'])) {
+        // Das erste Handy, das mitspielt und gerade offen ist, wird Spielmacher. Meldet es sich nicht damit, kommt nach 20 Sekunden ein anderes dran.
+        $n = sauber($j['name'] ?? '', 20);
+        if ($kann && !isset($d['raus']['_' . $n]) && in_array($n, $d['state']['lauf']['wer'] ?? [], true) && !isset($d['weg']['_' . $n])) {
+            if ($d['frei']['k'] !== $k && $jetzt - $d['frei']['t'] > 20000 && neuerMaster($id)) { $d['frei'] = ['k' => $k, 'n' => $n, 't' => $jetzt]; $neu = true; }
+            if ($d['frei']['k'] === $k) { $aus['chef'] = schluessel($id)['m']; merken($aus['chef']); }
+        }
+    } elseif ($kann && isset($d['voll']) && !isset($d['weiter']) && is_array($d['state']['fern'] ?? null) && $jetzt - $d['master'] > 9000) {
+        // Die ersten Sekunden mehr braucht das Handy zum Laden.
+        if ($jetzt - ($d['amt']['t'] ?? 0) > 8000) { $d['amt'] = ['c' => bin2hex(random_bytes(16)), 'k' => $k, 't' => $jetzt + 7000]; $d['vn'] = ($d['vn'] ?? 0) + 1; $neu = true; }
+        if ($d['amt']['k'] === $k) $aus['amt'] = $d['amt']['c'];
+    }
 }
 
 if ($do === 'poll') $aus['jetzt'] = time();
 if ($do === 'poll') $aus['gez'] = $d['gez'] ?? null;
-if ($do === 'poll' && $master) $aus += ['aus' => $d['aus'] ?? null, 'wu' => array_values($d['wu'] ?? []), 'wahl' => $d['wahl'] ?? null, 'weiter' => $d['weiter'] ?? null];
+if ($do === 'poll' && ($master || $amt)) $aus += ['aus' => $d['aus'] ?? null, 'wu' => array_values($d['wu'] ?? []), 'wahl' => $d['wahl'] ?? null, 'weiter' => $master ? $d['weiter'] ?? null : null, 'raus' => array_column(array_values($d['raus']), 0)];
 if ($do === 'poll') $aus['weg'] = array_values($d['weg']);
 if ($do === 'poll') $aus['chat'] = array_values(array_filter($d['chat'], fn($x) => $x['i'] > (int)($j['c'] ?? 0)));
+$anstoss = [...array_values($anstoss), ...pauseVorbei($d, $hielt, [], [...$hielt, ...$namen, sauber($j['name'] ?? '', 20), ...($master || $jetzt - $d['master'] < 6000 ? [$d['state']['fern']['ich'] ?? ''] : [])], $neu)];
 if ($neu) {
     $t = SCHUTZ . json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     rewind($f);
