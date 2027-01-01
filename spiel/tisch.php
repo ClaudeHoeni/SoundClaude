@@ -146,8 +146,18 @@ function erstes(array $hand): ?array {
     };
     return $such(0, $da, 0, []);
 }
+// Platz jeder Reihe auf dem Tisch als [Zeile, Spalte], null heißt: Die Handys suchen selbst einen freien. Ohne Angabe behält jede Reihe den Platz der alten, aus der sie stammt.
+function plaetze(array $d, array $R, $ort): array {
+    $R = array_values($R);
+    if (is_array($ort) && $ort === array_values($ort) && count($ort) === count($R) && !array_filter($ort, fn($o) => !is_array($o) || count($o) !== 2 || !is_int($o[0] ?? null) || !is_int($o[1] ?? null) || $o[0] < 0 || $o[0] > 60 || $o[1] < 0 || $o[1] > 8)) return $ort;
+    $frei = $d['tisch'];
+    return array_map(function ($r) use (&$frei, $d) {
+        foreach ($frei as $i => $a) if (count(array_intersect($a, $r)) * 2 > count($a)) { unset($frei[$i]); return $d['ort'][$i] ?? null; }
+        return null;
+    }, $R);
+}
 // Nimmt den neuen Tisch nur an, wenn nichts verschwindet, nichts dazuerfunden ist und alles passt.
-function legen(array &$d, $R): string {
+function legen(array &$d, $R, $ort = null): string {
     if (!is_array($R) || count($R) > 40) return 'Das geht nicht';
     $alle = [];
     foreach ($R as $r) {
@@ -165,6 +175,7 @@ function legen(array &$d, $R): string {
         if ($w < RAUS) return ($w ? "Das sind erst $w. " : '') . 'Zum Herauskommen brauchst du eigene Reihen mit zusammen ' . RAUS;
         $d['raus'][$d['dran']] = true;
     }
+    $d['ort'] = plaetze($d, $R, $ort);
     $d['tisch'] = array_values(array_map('array_values', $R));
     $d['hand'][$d['dran']] = array_values(array_diff($d['hand'][$d['dran']], $neu));
     $d['neu'] = $neu;
@@ -247,7 +258,7 @@ function start(array &$d, string $spiel, int $stufe = 1): void {
     foreach ($d['sp'] as &$x) $x['auto'] = false;
     unset($x);
     $d = ['spiel' => $spiel, 'stufe' => $stufe, 'phase' => 'spiel', 'dran' => random_int(0, $n - 1), 't0' => time(), 'ev' => [], 'w' => 0, 'vers' => 0, 'sieger' => [], 'nr' => ($d['nr'] ?? 0) + 1] + $d;
-    unset($d['pos'], $d['platz'], $d['sack'], $d['hand'], $d['tisch'], $d['neu'], $d['passe'], $d['raus'], $d['karten'], $d['fort'], $d['auf']);
+    unset($d['pos'], $d['platz'], $d['sack'], $d['hand'], $d['tisch'], $d['neu'], $d['passe'], $d['raus'], $d['ort'], $d['karten'], $d['fort'], $d['auf']);
     if ($spiel === 'stall') {
         $d['platz'] = PLAETZE[$n];
         $d['pos'] = array_fill(0, $n, $n > 4 ? [0, -1] : [0, -1, -1]);
@@ -269,7 +280,7 @@ function sicht(array $d, string $g): array {
         'sp' => array_map(fn($x) => ['n' => $x['n'], 'auto' => !empty($x['auto']), 'frei' => $x['g'] === ''], $d['sp']), 'dran' => $d['dran'] ?? 0, 'sieger' => $d['sieger'] ?? [], 'ev' => $d['ev'] ?? [], 'fuer' => darfVertreten($d)];
     if (isset($d['pos'])) $o += ['pos' => $d['pos'], 'platz' => $d['platz'], 'w' => $d['w'], 'wahl' => $d['phase'] === 'spiel' && $d['w'] ? (object)laufbar($d, $d['w']) : null];
     if (isset($d['karten'])) $o += ['fort' => $d['fort'], 'stufe' => $d['stufe'], 'karten' => array_map(fn($m, $f, $k) => $f >= 0 || $k === $d['auf'] ? $m : -1, $d['karten'], $d['fort'], array_keys($d['karten']))]; // Verdeckte Bilder verrät der Server nicht
-    if (isset($d['hand'])) $o += ['raus' => $d['raus'] ?? null, 'tisch' => $d['tisch'], 'neu' => $d['neu'], 'sack' => count($d['sack']), 'zahl' => array_map('count', $d['hand']), 'hand' => (object)($d['phase'] === 'ende' ? $d['hand'] : array_intersect_key($d['hand'], array_flip($ich)))];
+    if (isset($d['hand'])) $o += ['raus' => $d['raus'] ?? null, 'ort' => $d['ort'] ?? [], 'tisch' => $d['tisch'], 'neu' => $d['neu'], 'sack' => count($d['sack']), 'zahl' => array_map('count', $d['hand']), 'hand' => (object)($d['phase'] === 'ende' ? $d['hand'] : array_intersect_key($d['hand'], array_flip($ich)))];
     return $o;
 }
 // Nach einer Minute ohne Lebenszeichen oder drei Minuten Bedenkzeit dürfen die anderen weitermachen.
@@ -362,7 +373,7 @@ if ($do === 'dazu') {
 } elseif ($do === 'karte') {
     if ($meins && $frisch && $d['spiel'] === 'paar' && in_array($j['k'] ?? null, zu($d), true)) { aufdecken($d, $j['k']); $neu = true; }
 } elseif ($do === 'lege') {
-    if ($meins && $frisch && $d['spiel'] === 'reihe') { $fehler = legen($d, $j['r'] ?? null); $neu = $fehler === ''; }
+    if ($meins && $frisch && $d['spiel'] === 'reihe') { $fehler = legen($d, $j['r'] ?? null, $j['o'] ?? null); $neu = $fehler === ''; }
 } elseif ($do === 'zieh') {
     if ($meins && $frisch && $d['spiel'] === 'reihe') { ziehen($d); $neu = true; }
 } elseif ($do !== 'poll' && $do !== 'tipp') raus(400, ['fehler' => 'Ungültige Anfrage']);
