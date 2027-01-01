@@ -23,7 +23,7 @@ function sauber($s, int $n): string {
 // Für die Statistik: Ein Abend beginnt mit dem ersten Spiel und endet, wenn drei Stunden nichts passiert.
 function mitzaehlen(array &$d, $alt, int $handys): void {
     $spiele = ['quiz', 'wissen', 'raten', 'jahr', 'klick', 'hang', 'mio', 'schar', 'brett', 'verb', 'film', 'toene', 'worte', 'schnell', 'spruch', 'lied', 'jugend', 'duell', 'stimmt', 'wenn', 'wilde', 'eher', 'lieber', 'wp', 'bombe', 'schw', 'rad', 'wolf', 'zahl', 'rede', 'wort', 'blei', 'video', 'musik', 'uhr'];
-    $sicht = fn($x) => is_string($x['view'] ?? null) ? (string)preg_replace('/^o(?=film|toene|klick)/', '', rtrim($x['view'], '2')) : ''; // Online-Fassungen zählen zum selben Spiel
+    $sicht = fn($x) => is_string($x['view'] ?? null) ? (string)preg_replace('/^o(?=film|toene|klick|hang)/', '', rtrim($x['view'], '2')) : ''; // Online-Fassungen zählen zum selben Spiel
     $v = $sicht($d['state']);
     $neu = in_array($v, $spiele, true) && $v !== $sicht($alt);
     $a = $d['abende'] ?? [];
@@ -161,7 +161,7 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
     // Ohne Zeitlimit: Wer die Seite gerade nicht offen hat, erfährt, dass aufgelöst ist. Wer sich abgemeldet hat, bleibt ungestört.
     if (($d['state']['fern']['ohne'] ?? false) === true && ($d['state']['open'] ?? false) === true && empty($alt['open'])) {
         $anstoss = array_values(array_diff_key($d['abo'], ['' => 1], $da, $d['weg']));
-        $d['neu']['g'] = ['Die Lösung ist da', (is_string($x = $d['state']['fern']['wahl']['wer'] ?? null) ? sauber($x, 20) . ' führt und darf das nächste Spiel aussuchen.' : 'Antippen, um zu sehen, wer richtig lag.'), time()];
+        $d['neu']['g'] = ['Die Lösung ist da', (is_string($x = $d['state']['fern']['wahl']['wer'] ?? null) ? sauber($x, 20) . ' ist an der Reihe und sucht das nächste Spiel aus.' : 'Antippen, um zu sehen, wer richtig lag.'), time()];
     }
     $d['at'] = max($jetzt, $d['at'] + 1);
     $key = $j['state']['key'] ?? '';
@@ -202,7 +202,7 @@ if ($do === 'neu' && ($j['daneben'] ?? false) === true) {
     $n = sauber($j['name'] ?? '', 20);
     if ($n === '' || (count($d['wu'] ?? []) >= 60 && !isset($d['wu']['_' . $n]))) { $code = 409; $aus = ['error' => 'Geht nicht']; }
     elseif (isset($j['g'])) {
-        // Der Führende sucht das nächste Spiel aus. Ob es wirklich der Führende ist, prüft das Master-Handy noch einmal.
+        // Wer an der Reihe ist, sucht das nächste Spiel aus. Ob das stimmt, prüft das Master-Handy noch einmal.
         if (($j['key'] ?? null) !== $d['key'] || empty($d['state']['open']) || ($d['state']['fern']['wahl']['wer'] ?? null) !== $n) { $code = 409; $aus = ['error' => 'Zu spät']; }
         else {
             $d['wahl'] = [$n, sauber($j['g'], 10), $d['key']];
