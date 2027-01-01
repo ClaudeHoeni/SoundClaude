@@ -288,7 +288,7 @@ const DO={
 };
 document.addEventListener('click',e=>{if(performance.now()-losgelassen<80)return;const k=e.target.closest('[data-do]');if(k&&!k.disabled)DO[k.dataset.do]?.(k.dataset.v,e)});
 // Steine ziehen. Auf dem Tisch sofort, gescrollt wird dort neben den Steinen. Scrollt die Hand selbst, hebt kurzes Halten oder seitliches Ziehen den Stein ab, sonst jede Bewegung.
-// Es zählt, wo der gezogene Stein zu sehen ist, nicht der Finger: Der liegt etwas tiefer, damit er ihn nicht verdeckt.
+// Es zählt, wo der gezogene Stein zu sehen ist, nicht der Finger.
 // Daneben gelegt genügt: Passt der Stein zu einer Reihe gleich nebenan, kommt er dazu. Um unfertige Reihen herum ist der Fang größer.
 const nachbar=(x,y)=>{
   const c=getComputedStyle($('.taktgeber')),b=parseFloat(c.width),l=parseFloat(c.height),L=griff.L,fest=gesperrt()?new Set(S.tisch.flat()):null;let n=null,a=1e9;
@@ -299,7 +299,8 @@ const nachbar=(x,y)=>{
 // Im Feld unter dem Tisch baut man eine Reihe Stein für Stein: Der nächste kommt zur zuletzt angefangenen, wenn er passt.
 const baustelle=()=>{const L=griff.L;for(let i=M.tisch.length-1;i>=0;i--){const R=M.tisch[i].filter(x=>!L.includes(x)),N=[...R,...L];if(R.length&&(gueltig(R)?R.includes(M.bau)&&gueltig(N):grund(N)?.[0]!=='falsch'))return i}return-1};
 const ziel=(x,y)=>{
-  const r0=griff.geist.getBoundingClientRect(),du=meins()&&!spielt;x=r0.left+r0.width/2;y=r0.top+r0.height/2;const e=document.elementFromPoint(x,y);
+  const du=meins()&&!spielt,b=$('.ablage').getBoundingClientRect();[x,y]=mitte();if(du&&y<b.top+9)y=b.top+parseFloat(getComputedStyle($('.taktgeber')).height)*.45; // Über den Tisch hinaus gezogen gilt für die oberste sichtbare Reihe
+  const e=document.elementFromPoint(x,y);
   if(!e||!app.contains(e))return null;
   if(du&&e.closest('.ablage')){entwurf();const g=e.closest('.gruppe')||nachbar(x,y);return g?{e:g,i:+g.dataset.i}:{i:-1,o:stelle(x,y,griff.L.length)}}if(du&&e.closest('.sag')){entwurf();const i=baustelle();return{e:i<0?$('.sag'):$(`.gruppe[data-i="${i}"]`),i,bau:true}}
   const h=e.closest('.hand');if(!h)return null;
@@ -307,15 +308,20 @@ const ziel=(x,y)=>{
   return{...n,h:true}};
 const heben=()=>{
   const g=griff;if(!g.el.isConnected)g.el=app.querySelector(`.stein[data-v="${g.el.dataset.v}"]`);if(!g.el){griff=null;return} // Die Anzeige kann zwischendurch neu gezeichnet worden sein.
-  const r=g.el.getBoundingClientRect(),c=g.geist=g.el.cloneNode(true);clearTimeout(g.uhr);
+  const r=g.el.getBoundingClientRect(),c=g.geist=g.el.cloneNode(true);clearTimeout(g.uhr);g.w=r.width;g.mx=r.left+r.width/2;g.my=r.top+r.height/2;
   c.className=c.className.replace(' neu','')+' geist';c.style.cssText+=`;--st:${r.width}px;left:${r.left}px;top:${r.top}px`;c.removeAttribute('data-do');
   if(g.L.length>1)c.insertAdjacentHTML('beforeend',`<em>${g.L.length}</em>`);
   app.querySelectorAll('.stein').forEach(s=>g.L.includes(+s.dataset.v)&&s.classList.add('gehoben'));document.body.append(c);
   if(meins()&&!spielt){const s=$('.ablage+.sag');s.classList.add('frei');s.textContent='Hier eine Reihe bauen, Stein für Stein'}
   if(g.halten)navigator.vibrate?.(15);
-  const rollen=()=>{if(griff!==g)return;const a=$('.ablage'),b=a.getBoundingClientRect(),k=30,v=g.x>b.left&&g.x<b.right&&g.y>b.top&&g.y<b.bottom?g.y<b.top+k?-5:g.y>b.bottom-k?5:0:0;if(!v)g.rand=0;else if(!g.rand)g.rand=performance.now();else if(performance.now()-g.rand>450){a.scrollTop+=v;fuehren()}requestAnimationFrame(rollen)};rollen();
+  // Hält man den Stein am oberen oder unteren Rand des Tischs oder darüber hinaus nach oben, rollt der Tisch von selbst.
+  const rollen=()=>{if(griff!==g)return;const a=$('.ablage'),b=a.getBoundingClientRect(),[x,y]=mitte(),k=b.height*.08,v=x<b.left||x>b.right?0:y<b.top+k?-Math.min(10,4+(b.top+k-y)/12):y>b.bottom-k&&y<b.bottom?5:0;
+    if(!v)g.rand=0;else if(!g.rand)g.rand=performance.now();else if(performance.now()-g.rand>(v<0?250:450)){const vor=a.scrollTop;a.scrollTop+=v;if(a.scrollTop!==vor)fuehren()}requestAnimationFrame(rollen)};rollen();
   fuehren()};
-const fuehren=()=>{const g=griff;g.geist.style.transform=`translate(${g.x-g.x0}px,${g.y-g.y0-(g.finger?g.geist.offsetHeight*.35:0)}px) scale(1.08)`;
+// Mitte des gezogenen Steins: beim Finger immer ein Stück darüber, egal wo der Stein angefasst wurde. Über dem Tisch ist er klein, damit man die Reihen darunter sieht.
+const mitte=()=>{const g=griff,st=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tisch'));return g.finger?[g.x,g.y-st*1.3]:[g.mx+g.x-g.x0,g.my+g.y-g.y0]};
+const fuehren=()=>{const g=griff;const[mx,my]=mitte(),h=$('.hand').getBoundingClientRect(),st=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tisch'));
+  g.geist.style.transform=`translate(${mx-g.mx}px,${my-g.my}px) scale(${meins()&&(my<h.top||mx<h.left)?Math.min(1.08,st*1.25/g.w):1.08})`;
   app.querySelectorAll('.ziel,.vor,.nach').forEach(e=>e.classList.remove('ziel','vor','nach'));app.querySelector('.hier')?.remove();const z=ziel(g.x,g.y);if(z?.o)$('.plan').insertAdjacentHTML('beforeend',`<i class="hier" style="--z:${z.o[0]};--s:${z.o[1]};--w:${Math.min(g.L.length,SPALTEN)}"></i>`);if(z?.e)z.e.classList.add(z.h?z.nach?'nach':'vor':'ziel')};
 const ablegen=z=>{
   const g=griff,du=meins()&&!spielt;griff=null;g.geist.remove();losgelassen=performance.now();
