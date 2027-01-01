@@ -23,8 +23,8 @@ function sauber($s, int $n): string {
 }
 // Für die Statistik: Ein Abend beginnt mit dem ersten Spiel und endet, wenn drei Stunden nichts passiert.
 function mitzaehlen(array &$d, $alt, int $handys): void {
-    $spiele = ['quiz', 'wissen', 'raten', 'jahr', 'klick', 'hang', 'mio', 'schar', 'brett', 'verb', 'film', 'toene', 'worte', 'schnell', 'spruch', 'lied', 'jugend', 'duell', 'stimmt', 'wenn', 'wilde', 'eher', 'lieber', 'wp', 'bombe', 'schw', 'rad', 'wolf', 'zahl', 'rede', 'wort', 'blei', 'video', 'musik', 'uhr', 'stall', 'reihe', 'paar'];
-    $sicht = fn($x) => is_string($x['view'] ?? null) ? (string)preg_replace('/^o(?=film|toene|klick|hang)/', '', rtrim($x['view'], '2')) : ''; // Online-Fassungen zählen zum selben Spiel
+    $spiele = ['quiz', 'wissen', 'raten', 'jahr', 'klick', 'hang', 'galg', 'mio', 'schar', 'brett', 'verb', 'film', 'toene', 'worte', 'schnell', 'spruch', 'lied', 'jugend', 'duell', 'stimmt', 'wenn', 'wilde', 'eher', 'lieber', 'wp', 'bombe', 'schw', 'rad', 'wolf', 'zahl', 'rede', 'wort', 'blei', 'video', 'musik', 'uhr', 'stall', 'reihe', 'paar'];
+    $sicht = fn($x) => is_string($x['view'] ?? null) ? (string)preg_replace('/^o(?=film|toene|klick|hang|galg)/', '', rtrim($x['view'], '2')) : ''; // Online-Fassungen zählen zum selben Spiel
     $v = $sicht($d['state']);
     $neu = in_array($v, $spiele, true) && $v !== $sicht($alt);
     $a = $d['abende'] ?? [];
