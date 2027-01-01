@@ -44,7 +44,7 @@ $brett = '<h2>Brettspiele</h2><p class="mitte">Für zwei bis sechs Leute, an ein
     ])) . '</div><p class="mitte"><a href="tisch.html">Zurück an einen offenen Spieltisch</a></p>';
 ?>
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'viel Spaß' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a0d2b"><link rel="icon" href="symbol/app192.png"><link rel="apple-touch-icon" href="symbol/voll180.png">
+<html lang="de"><head><meta charset="utf-8"><title>Spieleabend einrichten</title><meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen <?= time() < strtotime('2027-01-02 00:00 Europe/Berlin') ? 'einen guten Rutsch' : 'schöne Spiele' ?>!"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a0d2b"><link rel="icon" href="symbol/app192.png"><link rel="apple-touch-icon" href="symbol/voll180.png">
 <style>
 /* Great Vibes, freie Lizenz: schrift/OFL-gruss.txt */
 @font-face{font-family:Gruss;src:url(schrift/gruss.woff2) format('woff2');font-display:swap}

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <title>Spieleabend</title>
-<meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen viel Spaß!">
+<meta property="og:title" content="Spieleabend"><meta property="og:description" content="Spaß und Unterhaltung für zwischendurch, ob online oder zusammen miteinander. Chris und 3DIB wünschen schöne Spiele!">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a0d2b"><link rel="icon" href="symbol/app192.png"><link rel="apple-touch-icon" href="symbol/voll180.png">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
@@ -2048,6 +2048,7 @@ blei:"Einmal tippen, und eine Figur entsteht. Erst raten alle, was sie zeigt, da
 uhr:"Zeigt, wie lange es noch bis Mitternacht dauert. Ist die App dann offen, starten Feuerwerk und Glocken von selbst."};
 // Muster 1.2.3: große Umbauten, neue Funktionen, Korrekturen. Welcher Commit zu welcher Version gehört, steht in README.md.
 const STAND=[
+['1.50.0','1.1.2027','Ab dem 6. Januar steht „Schöne Spiele!“ statt des Neujahrsgrußes da, mit einem Spieltisch als Bild.'],
 ['1.49.0','1.1.2027','Online geht das Spiel weiter, auch wenn das Master-Handy aus ist oder das Spiel im Hintergrund hat. Pause hält das Spiel für alle an, mit Benachrichtigung am Ende. Neu: Aussteigen, dann wird ein anderes Handy Spielmacher.'],
 ['1.48.0','1.1.2027','Drei Brettspiele: Ab in den Stall!, Rummeln und Pärchen finden. An einem Handy oder jeder am eigenen, ohne Master-Handy'],
 ['1.47.0','1.1.2027','Feste Leiste oben mit Menü, Vollbild, Pause und Chat. Buchstabenrad aufgeräumt: „Du bist dran“ steht immer da, das Rad leuchtet, Selbstlaute zählen wie alle Buchstaben. Nach dem Auflösen sieht man groß, was alle getippt haben. Das nächste Spiel sucht ihr reihum aus, und es startet von selbst'],
@@ -2141,16 +2142,27 @@ const num=s=>{s=String(s).trim().replace(/\s/g,'');if(/^\d{1,3}(\.\d{3})+(,\d+)?
 const near=(g,t)=>{const d=g.map(x=>Math.abs(num(x??'')-t)),m=Math.min(...d.filter(x=>!isNaN(x)));return d.flatMap((x,k)=>x===m?[k]:[])};
 const fmt=n=>n.toLocaleString('de-DE');
 const party=(d=new Date())=>{const now=d.getMonth()===0&&d.getDate()===1,y=d.getFullYear()+(now?0:1);return{now,y,left:now?0:Math.max(0,Math.ceil((new Date(y,0,1)-d)/1000))}};
-// Countdown und Feuerwerk zeigen sich nur vom 27. Dezember bis Neujahr.
-const fest=(d=new Date())=>d.getMonth()===11&&d.getDate()>26||d.getMonth()===0&&d.getDate()===1;
-const until=()=>{if(!fest())return'Quiz, Rätsel und Partyspiele';const p=party(),h=Math.floor(p.left/3600),m=Math.ceil(p.left%3600/60);return p.now?`Prosit Neujahr ${p.y}!`:h>=48?`Noch ${Math.floor(h/24)} Tage bis ${p.y}`:`Noch ${m===60?h+1:h} Std. ${m%60} Min. bis ${p.y}`};
+// Countdown, Neujahrsgruß und Feuerwerk zeigen sich vom 27. Dezember bis zum 5. Januar, sonst „Schöne Spiele!“ und der Spieltisch.
+const fest=(d=new Date())=>d.getMonth()===11&&d.getDate()>26||d.getMonth()===0&&d.getDate()<6;
+const until=()=>{const d=new Date();if(!fest(d))return'Schöne Spiele!';if(d.getMonth()===0)return`Prosit Neujahr ${d.getFullYear()}!`;const p=party(),h=Math.floor(p.left/3600),m=Math.ceil(p.left%3600/60);return h>=48?`Noch ${Math.floor(h/24)} Tage bis ${p.y}`:`Noch ${m===60?h+1:h} Std. ${m%60} Min. bis ${p.y}`};
 
 const burst=(x,y,r,c,n=14)=>Array.from({length:n},(_,k)=>{const w=k*2*Math.PI/n,p=(f)=>`${x+Math.cos(w)*r*f} ${y+Math.sin(w)*r*f}`;return`<path d="M${p(.3)}L${p(.82)}" stroke="${c}" stroke-width="4" stroke-linecap="round"/><circle cx="${x+Math.cos(w)*r}" cy="${y+Math.sin(w)*r}" r="5" fill="${c}"/>`}).join('');
 const house=(x,w,h,c,s,win)=>{const y=470-h,win2=[];for(let r=0;r<Math.floor((h-20)/58);r++)for(let k=0;k<Math.floor(w/48);k++)win2.push(`<rect x="${x+18+k*46}" y="${y+22+r*58}" width="22" height="32" rx="3" fill="${(r*3+k*win)%4?'#ffd98a':'#5a1735'}"/>`);
 return`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/><rect x="${x+w*.78}" y="${y}" width="${w*.22}" height="${h}" fill="${s}"/><path d="M${x-10} ${y}L${x+w/2} ${y-w*.5}L${x+w+10} ${y}Z" fill="#fff3e0"/><path d="M${x+w/2} ${y-w*.5}L${x+w+10} ${y}H${x+w*.62}Z" fill="#eebfc0"/>${win2.join('')}`};
-const hero=()=>{const d=new Date(),hm=d.getHours()%12*30+d.getMinutes()/2,mm=d.getMinutes()*6;
+const wuerfel=(x,y,w,dreh,farbe,P)=>`<g transform="translate(${x} ${y}) rotate(${dreh})"><rect x="${-w/2}" y="${-w/2}" width="${w}" height="${w}" rx="${w*.18}" fill="${farbe}"/>${P.map(([a,b])=>`<circle cx="${a*w*.27}" cy="${b*w*.27}" r="${w*.09}" fill="#34071d"/>`).join('')}</g>`;
+const karte=(x,y,dreh,farbe,bild)=>`<g transform="translate(${x} ${y}) rotate(${dreh})"><rect x="-58" y="-170" width="116" height="170" rx="12" fill="#fff6e8" stroke="#eebfc0" stroke-width="3"/><g transform="translate(0 -85)" fill="${farbe}">${bild}</g></g>`;
+const figur=(x,y,farbe,schatten)=>`<path d="M${x-34} ${y}Q${x-10} ${y-50} ${x-12} ${y-78}H${x+12}Q${x+10} ${y-50} ${x+34} ${y}Z" fill="${farbe}"/><path d="M${x+4} ${y}V${y-78}H${x+12}Q${x+10} ${y-50} ${x+34} ${y}Z" fill="${schatten}"/><circle cx="${x}" cy="${y-92}" r="25" fill="${farbe}"/>`;
+const spieltisch=()=>`<svg viewBox="0 0 1200 500" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+<path d="M0 300Q300 220 620 270T1200 250V500H0Z" fill="#6d1838"/><path d="M0 400Q300 340 640 372T1200 360V500H0Z" fill="#a5365a"/>
+<path d="M1000 0V70" stroke="#ffd98a" stroke-width="5"/><path d="M920 130Q930 70 1000 70T1080 130Z" fill="#ffd98a"/><path d="M920 130H1080L1170 372H830Z" fill="#ffd98a" opacity=".13"/>
+${karte(900,400,-20,'#8f2748','<path d="M0 32L-34 -4A18 18 0 0 1 0 -22A18 18 0 0 1 34 -4Z"/>')}${karte(945,392,-3,'#34071d','<path d="M0 -38L34 2A17 17 0 0 1 6 18L14 38H-14L-6 18A17 17 0 0 1 -34 2Z"/>')}${karte(990,402,15,'#1f6f66','<path d="M0 -38L28 0L0 38L-28 0Z"/>')}
+${figur(1110,420,'#86e6da','#4fb5a8')}${figur(780,425,'#ffd98a','#dcae55')}
+${wuerfel(1035,428,78,-10,'#fff3e0',[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]])}${wuerfel(855,436,62,14,'#ff9d8f',[[-1,-1],[0,0],[1,1]])}
+${wuerfel(330,402,80,12,'#ffd98a',[[-1,-1],[1,1]])}${figur(180,440,'#ff6a5c','#c9483c')}${figur(480,435,'#86e6da','#4fb5a8')}
+<path d="M0 462Q300 440 620 462T1200 456V500H0Z" fill="#fff3e0"/></svg>`;
+const hero=()=>{if(!fest())return spieltisch();const d=new Date(),hm=d.getHours()%12*30+d.getMinutes()/2,mm=d.getMinutes()*6;
 return`<svg viewBox="0 0 1200 500" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-${fest()?burst(700,120,92,'#ffd98a',16)+burst(1085,105,74,'#86e6da')+burst(520,215,50,'#ff9d8f',12):''}
+${burst(700,120,92,'#ffd98a',16)+burst(1085,105,74,'#86e6da')+burst(520,215,50,'#ff9d8f',12)}
 <path d="M0 420Q200 330 430 400T860 380T1200 400V500H0Z" fill="#a5365a"/>
 ${house(20,120,110,'#7a1c3f','#641334',2)}${house(180,150,140,'#8f2748','#74193b',1)}${house(380,110,100,'#6d1838','#570f2c',3)}${house(540,140,150,'#8f2748','#74193b',2)}${house(1010,150,130,'#7a1c3f','#641334',1)}
 <rect x="800" y="210" width="120" height="260" fill="#5a1032"/><rect x="890" y="210" width="30" height="260" fill="#470a26"/><path d="M788 210L860 60L932 210Z" fill="#fff3e0"/><path d="M860 60L932 210H880Z" fill="#eebfc0"/><path d="M860 60V30M850 41H870" stroke="#ffd98a" stroke-width="5"/>
@@ -2179,7 +2191,7 @@ const vollKnopf=()=>document.fullscreenEnabled?`<button class="line" id="full" d
 // Online steht oben eine feste Leiste mit allen Knöpfen, auch dem Chat (chatMalen hängt ihn ein).
 const top=()=>{const o=!!(fern()||raum()),p=fern()&&DECK[S.view];return`<div class="bar${o?' oben':''}"><button data-do="home">Menü</button><button class="line" data-do="ende">Abend beenden</button>${vollKnopf()}${p?pauseKnopf():''}${o?'</div><div class="bar stand">':''}${S.modus?`<strong class="modus">${modus()}</strong>`:''}${link()}</div>${p?pauseBox()+losText(erstes()):''}`};
 // Wer dran ist, sucht am eigenen Handy aus. Turnier und Online-Spiel richtet nur das Master-Handy ein.
-const angebot=()=>GAMES.filter(x=>x[2]&&x[0]!=='online'&&(x[0]!=='uhr'||fest())&&!(S.zwei&&(x[0]==='wolf'||x[0]==='schw'&&folk().length<3)));
+const angebot=()=>GAMES.filter(x=>x[2]&&x[0]!=='online'&&(x[0]!=='uhr'||party().now||party().left<6*86400)&&!(S.zwei&&(x[0]==='wolf'||x[0]==='schw'&&folk().length<3)));
 const gastWahl=()=>{if(S.modus||laeuft()||!joined.includes(person()))return null;if(S.view==='stufe')return[S.want,S.want+'2',...S.want==='hang'?SPASS.map(x=>'hang'+x[0]):[]];
 return S.view==='home'?angebot().map(x=>x[0]).filter(g=>!(g==='turnier'||g==='wolf'&&joined.length<5||g==='schw'&&folk().length<3||/^(eher|rad)$/.test(g)&&folk().length<2)):null};
 const gastNimmt=()=>{const L=S.schluss?null:gastWahl(),a=L&&given(person());if(!a||!L.some(g=>a===g||S.view==='home'&&zwei(g)&&(a===g+'2'||g==='hang'&&SPASS.some(x=>a===g+x[0]))))return false;DO.level(a);return true};
@@ -2663,7 +2675,7 @@ const HIER=()=>MASTER?'#m='+TOKEN:'#r='+ROUND_ID;let ZEIT=0,spieleOffen=false,sp
 const andere=()=>SPIELE.lies().filter(x=>x.h!==HIER());
 const spieleMalen=()=>{const L=andere(),k=$('#spielk'),D=L.map(x=>({...x,...SPIELE.stand(x)})),dran=D.filter(x=>x.dran);k.hidden=!L.length||spieleOffen;k.className=dran.length?'voll':'';
 k.textContent=dran.length?`Anderes Spiel${dran.length>1?`, ${dran.length}-mal`:''}: du bist dran`:`Andere Spiele: ${L.length}`;document.body.classList.toggle('hatspiele',!!L.length);$('#spiele').hidden=!spieleOffen;if(!spieleOffen)return;
-const eins=SPIELE.lies().find(x=>x.h===HIER()),h=(eins?`<div class="sp hier"><strong>Hier bist du gerade</strong>${esc(eins.d?SPIELE.stand(eins).mit:'')}</div>`:'')+D.map(x=>`<button class="sp${x.dran?' dran':''}" data-do="wechsel" data-v="${x.h}"><strong>${esc(x.mit||'Laufendes Spiel')}</strong>${esc(x.text)}</button>`).join('')+`<button class="line" data-do="nochmal">Noch ein Spiel gegen andere starten</button><p id="sn" role="status"></p><p>Diese Liste sieht nur dieses Handy. Ein Spiel, das du leitest, geht weiter, sobald du es wieder öffnest.</p>`,l=$('#sl');if(l.dataset.h!==h){l.dataset.h=h;l.innerHTML=h}};
+const eins=SPIELE.lies().find(x=>x.h===HIER()),h=(eins?`<div class="sp hier"><strong>Hier bist du gerade</strong>${esc(eins.d?SPIELE.stand(eins).mit:'')}</div>`:'')+D.map(x=>`<button class="sp${x.dran?' dran':''}" data-do="wechsel" data-v="${x.h}"><strong>${esc(x.mit||'Laufendes Spiel')}</strong>${esc(x.text)}</button>`).join('')+`<button class="line" data-do="nochmal">Noch ein Spiel gegen andere starten</button><p id="sn" role="status"></p><p>Diese Liste sieht nur dieses Handy. Ein Spiel, das du leitest, läuft weiter, solange ein anderes Handy die Seite offen hat.</p>`,l=$('#sl');if(l.dataset.h!==h){l.dataset.h=h;l.innerHTML=h}};
 const spieleHolen=async()=>{spieleNeu=Date.now();await SPIELE.frage();spieleMalen()};
 // Nach jeder Rückmeldung des Servers: eigenes Spiel eintragen, alle 15 Sekunden nach den anderen sehen.
 let gegangen=false;const spielStand=()=>{if(CODE||AMT||gegangen)return;if(MASTER?raum()||laeuft():S.me&&(G?.raum||G?.fern||G?.lauf||G?.view==='online'))SPIELE.merke(HIER(),laeuft()?S.tour.on.ich:chatIch());else if(MASTER||G)SPIELE.vergiss(HIER());if(andere().length&&Date.now()-spieleNeu>(spieleOffen?4000:15000))spieleHolen();else spieleMalen()};
@@ -2884,7 +2896,7 @@ if(S.schluss){if(S.schluss===2||p.now===was&&(p.now||p.left>60||jumped))return;S
 if(p.now&&!was){was=true;S.view='uhr';T=null;show();fire(60);for(let k=0;k<12;k++)bell(k*2);return}
 if(!p.now&&p.left<=60&&!jumped){jumped=true;if(S.view!=='uhr')return go('uhr')}
 if(S.view==='uhr'&&!p.now){const z=n=>String(n).padStart(2,'0'),h=Math.floor(p.left/3600);$('#big').textContent=p.left<=60?p.left:`${z(h)}:${z(Math.floor(p.left/60)%60)}:${z(p.left%60)}`}
-if(S.view==='home'){$('#until').textContent=until();const d=new Date();$('#hh').setAttribute('transform',`rotate(${d.getHours()%12*30+d.getMinutes()/2} 860 270)`);$('#mh').setAttribute('transform',`rotate(${d.getMinutes()*6} 860 270)`)}
+if(S.view==='home'){$('#until').textContent=until();const d=new Date();$('#hh')?.setAttribute('transform',`rotate(${d.getHours()%12*30+d.getMinutes()/2} 860 270)`);$('#mh')?.setAttribute('transform',`rotate(${d.getMinutes()*6} 860 270)`)}
 if(T&&!T.done){const s=Math.ceil((T.end-Date.now())/1000);if(s<=0){T.done=true;bell(0,440);if(S.view==='bombe'){navigator.vibrate?.(900);bell(.15,220)}show()}else if(S.view==='bombe'){if(T.s!==s){T.s=s;navigator.vibrate?.(40)}}else if($('#sec'))$('#sec').textContent=s+' Sekunden'}};
 
 const start=d=>{let o={};try{o=JSON.parse(localStorage.getItem(KEY))||{}}catch{}S={...fresh(),...o,...d?.S};if(AMT)return connect();VN=o.vn||0;if(d?.T)T=d.T;if(!DECK[S.view]&&!MEDIA[S.view]&&!V[S.view]||/^(card|media)$/.test(S.view)||S.view==='mio'&&!S.mio)S.view='home';if(CODE)return statSeite();if(!TOKEN&&!ROUND_ID)return wrong();paint();ticker=setInterval(tick,250);if(MASTER&&ART)artWahl();connect()};
