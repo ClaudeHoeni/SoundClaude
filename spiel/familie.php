@@ -79,6 +79,7 @@ $ziele = famtag($d, $neu);
 
 // Einladungen gelten einen Tag und nur, solange die Runde läuft.
 $d['einl'] = array_values(array_filter($d['einl'], function ($e) use ($jetzt) {
+    if (preg_match('/^tisch:([0-9a-f]{16}):/', $e['r'], $t)) return $jetzt - $e['t'] < 86400 && is_file(DATEN . '/tisch-' . $t[1] . '.php');
     $r = kennung($e['r']);
     $s = stand($r);
     return $jetzt - $e['t'] < 86400 && passt(schluessel($r)['r'] ?? null, $e['r']) && !isset($s['weiter']) && !in_array($s['state']['view'] ?? '', ['ende', 'tsieg'], true);
@@ -112,6 +113,16 @@ if ($do === 'info') {
         $ziele = [...$ziele, ...famsagen($d, $andere, $d['m'][$ich]['n'] . ' lädt zum Spielen ein', 'Familienrunde „' . $d['n'] . '“. Antippen, um mitzuspielen.')];
         $neu = true;
     }
+} elseif ($do === 'tisch') {
+    // Einladung an einen Spieltisch, den das Handy gerade in tisch.php angelegt hat. Ein neuer ersetzt den letzten derselben Person.
+    $namen = ['stall' => 'Ab in den Stall!', 'reihe' => 'Rummeln', 'paar' => 'Pärchen finden'];
+    $t = $j['t'] ?? null;
+    $g = $j['spiel'] ?? null;
+    if (!is_string($t) || !preg_match('/^[0-9a-f]{16}$/D', $t) || !is_string($g) || !isset($namen[$g]) || !is_file(DATEN . '/tisch-' . $t . '.php')) antwort(400, ['error' => 'Diesen Spieltisch gibt es nicht.']);
+    $alt = array_filter($d['einl'], fn($e) => $e['w'] === $ich && strncmp($e['r'], 'tisch:', 6) === 0);
+    $d['einl'] = array_slice([...array_diff_key($d['einl'], $alt), ['w' => $ich, 'r' => "tisch:$t:$g", 't' => $jetzt]], -5);
+    if ($jetzt - max([0, ...array_column($alt, 't')]) >= 30) $ziele = [...$ziele, ...famsagen($d, $andere, $d['m'][$ich]['n'] . ' lädt zu „' . $namen[$g] . '“ ein', 'Familienrunde „' . $d['n'] . '“. Antippen, um mitzuspielen.')];
+    $neu = true;
 } elseif ($do === 'foto') {
     $b = $j['b'] ?? null;
     if (!is_string($b) || !in_array($b, array_column($d['quiz'], 'b'), true) || ($x = @file_get_contents(famfoto($id, $b))) === false) antwort(404, ['error' => 'Das Foto gibt es nicht mehr.']);

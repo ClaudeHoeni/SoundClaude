@@ -14,6 +14,19 @@ const FAM = (() => {
     return d;
   };
   // Der Name aus der Familienrunde gilt gleich im Spiel, niemand muss ihn noch einmal eintippen.
+  // Einladung an einen Spieltisch (tisch.html): tisch:<Kennung>:<Spiel> statt des Codes einer Runde.
+  const BRETT = { stall: 'Ab in den Stall!', reihe: 'Rummeln', paar: 'Pärchen finden' };
+  const brett = r => BRETT[/^tisch:[0-9a-f]{16}:(\w+)$/.exec(r)?.[1]];
+  const antisch = (x, t, name) => { location.href = `tisch.html#t=${t}&zur=${encodeURIComponent('f=' + x.f)}&n=${encodeURIComponent(name)}` };
+  const spieltisch = async (x, spiel, name) => {
+    let g = localStorage.getItem('tisch-geraet');
+    if (!/^[0-9a-f]{32}$/.test(g || '')) { g = [...crypto.getRandomValues(new Uint8Array(16))].map(y => y.toString(16).padStart(2, '0')).join(''); localStorage.setItem('tisch-geraet', g) }
+    const q = await fetch('tisch.php', { method: 'POST', signal: AbortSignal.timeout?.(8000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ do: 'neu', spiel, g }) }), { t, fehler } = await q.json();
+    if (!t) throw Object.assign(Error(fehler), { code: q.status });
+    await frag(x, { do: 'tisch', t, spiel });
+    antisch(x, t, name);
+  };
+  const folgen = (x, r, name) => brett(r) ? antisch(x, r.split(':')[1], name) : spiele('r', r, name);
   const spiele = (art, link, name, fam) => {
     const ort = 'silvester-' + (art === 'm' ? 'master' : 'gast') + '-' + link.slice(0, 8);
     try { if (!localStorage.getItem(ort)) localStorage.setItem(ort, JSON.stringify(art === 'm' ? { onl: { ich: name, fam } } : { me: name })) } catch {}
@@ -33,13 +46,13 @@ const FAM = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   // Kasten für start.php: offene Einladungen zuerst, sonst der Weg in die Gruppe.
   const kasten = async (el, oben) => {
-    const ruf = D => oben.innerHTML = D.map(({ x, d }) => { const e = d?.einl.filter(e => !e.selbst).at(-1); return e ? `<button class="karte" data-r="${esc(e.r)}" data-n="${esc(d.m[d.ich])}"><strong>${esc(e.w)} lädt dich ein</strong><span>Familienrunde „${esc(x.n)}“</span><b>Mitspielen</b></button>` : '' }).join('');
+    const ruf = D => oben.innerHTML = D.map(({ x, d }) => { const e = d?.einl.filter(e => !e.selbst).at(-1); return e ? `<button class="karte" data-r="${esc(e.r)}" data-f="${esc(x.f)}" data-n="${esc(d.m[d.ich])}"><strong>${esc(e.w)} lädt dich ${brett(e.r) ? `zu „${brett(e.r)}“ ` : ''}ein</strong><span>Familienrunde „${esc(x.n)}“</span><b>Mitspielen</b></button>` : '' }).join('');
     const malen = D => { ruf(D); el.innerHTML = '<h2>Familienrunde</h2>' + (D.length ? '<div class="two">' + D.map(({ x, d }) =>
         `<a class="karte" href="familie.html#f=${x.f}"><strong>${esc(x.n)}</strong><span>${d ? esc(Object.values(d.m).join(', ')) : 'Eure Familienrunde'}</span><b>${d?.tage[0] && !d.tage[0].z && d.tage[0].ich == null ? 'Frage des Tages beantworten' : 'Öffnen'}</b></a>`).join('') + '</div>' : '<div class="two"><a class="karte" href="familie.html"><strong>Einmal anlegen, immer einladen</strong><span>Trag deine Familie oder Freunde einmal ein. Danach lädst du alle mit einem Tipp ein, ohne Link.</span><b>Familienrunde anlegen</b></a></div>') };
     const hol = async () => { if (document.hidden) return; const D = await Promise.all(lies().map(async x => ({ x, d: await frag(x, { do: 'stand' }).catch(() => null) }))); malen(D.filter(({ x }) => lies().some(y => y.f === x.f))) };
     malen(lies().map(x => ({ x })));
-    oben.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) spiele('r', b.dataset.r, b.dataset.n) });
+    oben.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) folgen({ f: b.dataset.f }, b.dataset.r, b.dataset.n) });
     if (lies().length) { hol(); setInterval(hol, 15000); document.addEventListener('visibilitychange', hol) }
   };
-  return { lies, merke, vergiss, frag, spiele, melden, kasten, KANN, esc };
+  return { lies, merke, vergiss, frag, spiele, spieltisch, folgen, brett, BRETT, melden, kasten, KANN, esc };
 })();

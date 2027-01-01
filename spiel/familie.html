@@ -17,6 +17,8 @@ label{display:grid;gap:6px;font-weight:700}input,textarea{width:100%;min-height:
 .qr{text-align:center}.qr svg{width:min(70%,240px);height:auto;background:#fff;border-radius:10px}summary{cursor:pointer;font-weight:700;padding:8px 0}details[open]>summary{margin-bottom:10px}details>div{display:grid;gap:14px}
 .foto{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:14px;background:#0002;min-height:80px}.wahl{display:grid;gap:10px}.wahl>*{text-align:left;font-weight:700}.wahl>div{border:2px solid #d9b9ae;border-radius:14px;padding:.6rem .8rem}.wahl .ok{background:#0a7a3c;border-color:#0a7a3c;color:#fff}.wahl small{display:block;font-weight:400;font-size:.9rem}.datei{border:3px dashed #8a1f45;border-radius:14px;padding:14px;cursor:pointer}.datei input{border:0;padding:0;font-size:.9rem;min-height:44px}#vor:empty{display:none}#quiz{scroll-margin-top:12px}
 #sag{position:sticky;top:8px;z-index:3;background:var(--a);color:var(--dark);border-radius:12px;padding:.6rem .8rem;font-weight:700;box-shadow:0 4px 14px #0008}#sag:empty{display:none}
+/* Handy mit „Desktopwebsite“: Das Fenster tut breit, die Schrift muss mitwachsen. */
+@media(orientation:portrait) and (min-width:600px){html{font-size:4.85vw}main{max-width:none}}
 </style></head><body><main><p id="sag" role="status"></p><div id="app" style="display:grid;gap:16px"></div></main>
 <script src="qrcode.js"></script><script src="teilen.js"></script><script src="familie.js"></script><script src="vorlesen.js"></script><script>
 {
@@ -42,9 +44,9 @@ if(!X){const L=FAM.lies(),tot=H().get('f')||H().get('g');return`<h1>Familienrund
 if(!D)return`<h1>${esc(X.n)}</h1><p>Einen Augenblick …</p>${heim}`;
 const ichn=D.m[D.ich],andere=Object.entries(D.m).filter(([k])=>k!==D.ich),E=D.einl.filter(e=>!e.selbst).reverse(),darf=FAM.KANN&&Notification.permission!=='denied';
 return`<h1>${esc(D.n)}</h1>
-${E.map((e,i)=>`<section class="karte ruf"><h2>${esc(e.w)} lädt dich zum Spielen ein</h2><p>Um ${new Date(e.t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr.</p><button class="go" data-do="mit" data-v="${esc(e.r)}">Mitspielen</button></section>`).join('')}
+${E.map((e,i)=>`<section class="karte ruf"><h2>${esc(e.w)} lädt dich ${FAM.brett(e.r)?`zu „${FAM.brett(e.r)}“`:'zum Spielen'} ein</h2><p>Um ${new Date(e.t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr.</p><button class="go" data-do="mit" data-v="${esc(e.r)}">Mitspielen</button></section>`).join('')}
 ${!D.an&&darf?`<section class="karte"><h2>Einladungen aufs Handy</h2><p>Damit du Bescheid bekommst, auch wenn diese Seite zu ist.</p><button class="${E.length?'line':'go'}" data-do="melden">Benachrichtigung einschalten</button></section>`:''}
-<section class="karte"><h2>Zusammen spielen</h2>${andere.length?`<p>Lädt ${esc(und(andere.map(x=>x[1])))} ein. Du stellst ein, was ihr spielt, und startest.</p><button class="go" data-do="laden">Alle zum Spielen einladen</button>`:'<p>Noch bist du allein hier. Hol zuerst jemanden dazu.</p>'}</section>
+<section class="karte"><h2>Zusammen spielen</h2>${andere.length?`<p>Lädt ${esc(und(andere.map(x=>x[1])))} ein. Du stellst ein, was ihr spielt, und startest.</p><button class="go" data-do="laden">Alle zum Spielen einladen</button><p>Oder gleich ein Brettspiel, für zwei bis sechs Leute:</p>${Object.entries(FAM.BRETT).map(([g,t])=>`<button class="line" data-do="brett" data-v="${g}">${t}</button>`).join('')}`:'<p>Noch bist du allein hier. Hol zuerst jemanden dazu.</p>'}</section>
 ${tagesKasten()}${quizKasten()}
 <section class="karte"><h2>Wer dabei ist</h2><ul class="leute">${Object.entries(D.m).map(([k,n])=>`<li><span>${esc(n)}${k===D.ich?' (du)':''}</span>${D.ich===D.chef&&k!==D.ich?frage==='weg:'+k?`<button class="klein go" data-do="weg" data-v="${k}">Wirklich entfernen</button>`:`<button class="klein line" data-do="frage" data-v="weg:${k}">Entfernen</button>`:''}</li>`).join('')}</ul>
 <button class="${andere.length?'line':'go'}" data-do="teilen">Jemanden dazuholen</button><p id="tm" role="status"></p><details id="qrauf"><summary>QR-Code zeigen</summary><div><p>Wer neben dir sitzt, scannt ihn mit der Kamera.</p><div id="qr" class="qr"></div></div></details></section>
@@ -81,7 +83,8 @@ async rein(v){const d=await FAM.frag({f:schau.f},{do:'rein',c:schau.c,...(v?{ich
 ich(v){return DO.rein(v)},
 async melden(){if(!await FAM.melden(X))sag('Der Browser hat das nicht erlaubt.');await holen()},
 async laden(){const d=await FAM.frag(X,{do:'einladen'});FAM.spiele('m',d.m,D.m[D.ich],D.n)},
-mit(v){FAM.spiele('r',v,D.m[D.ich])},
+mit(v){FAM.folgen(X,v,D.m[D.ich])},
+brett(v){return FAM.spieltisch(X,v,D.m[D.ich])},
 teilen(){return teilen(`Komm in unsere Familienrunde „${D.n}“. Link öffnen, Namen eintragen, fertig:`,link(),$('#tm'))},
 frage(v){frage=v;malen()},
 quizneu(){quizNeu=!quizNeu;bild=null;quizNr=null;malen();$('#quiz').scrollIntoView();$('#fq')?.focus({preventScroll:true})},
