@@ -160,11 +160,9 @@ function legen(array &$d, $R): string {
     if (count(array_unique($alle)) !== count($alle) || array_diff($alt, $alle) || array_diff($neu, $d['hand'][$d['dran']])) return 'Das geht nicht';
     if (!$neu) return 'Leg mindestens einen eigenen Stein';
     if (drin($d)) {
-        $form = function (array $r) { sort($r); return implode(',', $r); };
-        $liegt = array_map($form, $d['tisch']);
-        $eigen = array_filter($R, fn($r) => !in_array($form($r), $liegt, true));
-        if (array_intersect(array_merge([], ...array_values($eigen)), $alt)) return 'Erst mit ' . RAUS . ' herauskommen, dann darfst du an andere Reihen anlegen';
-        if (($w = array_sum(array_map('wert', $eigen))) < RAUS) return "Das sind erst $w. Zum Herauskommen brauchst du " . RAUS;
+        // Es zählen nur Reihen ganz aus eigenen Steinen. Reichen sie, darf man im selben Zug auch anbauen und umbauen.
+        $w = array_sum(array_map('wert', array_filter($R, fn($r) => !array_intersect($r, $alt))));
+        if ($w < RAUS) return ($w ? "Das sind erst $w. " : '') . 'Zum Herauskommen brauchst du eigene Reihen mit zusammen ' . RAUS;
         $d['raus'][$d['dran']] = true;
     }
     $d['tisch'] = array_values(array_map('array_values', $R));
