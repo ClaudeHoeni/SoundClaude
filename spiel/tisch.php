@@ -247,10 +247,17 @@ function vertreten(array &$d): void {
 }
 // Wer weg ist, wird vertreten, bis sein Handy sich wieder meldet. Sind alle weg, bleibt das Spiel stehen.
 function weg(array $d, int $s): bool { return time() - ($d['da'][$d['sp'][$s]['g']] ?? 0) > 60; }
+function aus(array $d): bool { return time() - ($d['da'][$d['sp'][$d['dran']]['g']] ?? 0) > 15; }
+// So viele Sekunden hat die Person noch, die dran ist. Die Zeit zählt immer erst ab Beginn ihres Zugs: drei Minuten, mit dunklem oder geschlossenem Handy eine.
+function frist(array $d): int {
+    $ende = $d['t0'] + 180;
+    if (aus($d)) $ende = min($ende, 60 + max($d['t0'], $d['da'][$d['sp'][$d['dran']]['g']] ?? 0));
+    return max(0, $ende - time());
+}
 function vertretung(array &$d): void {
-    for ($i = 0; $i < 60 && $d['phase'] === 'spiel' && !empty($d['sp'][$d['dran']]['auto']) && weg($d, $d['dran']); $i++) {
+    for ($i = 0; $i < 60 && $d['phase'] === 'spiel' && !empty($d['sp'][$d['dran']]['auto']) && weg($d, $d['dran']) && !frist($d);) {
         if (!array_filter($d['sp'], fn($x) => empty($x['auto']))) return;
-        vertreten($d);
+        for ($s = $d['dran']; $i < 60 && $d['phase'] === 'spiel' && $d['dran'] === $s; $i++) vertreten($d);
     }
 }
 function start(array &$d, string $spiel, int $stufe = 1): void {
@@ -277,16 +284,14 @@ function start(array &$d, string $spiel, int $stufe = 1): void {
 function sicht(array $d, string $g): array {
     $ich = array_keys(array_filter($d['sp'], fn($x) => $x['g'] === $g));
     $o = ['v' => $d['v'], 'z' => $d['z'], 'nr' => $d['nr'] ?? 0, 'spiel' => $d['spiel'], 'phase' => $d['phase'], 'ich' => $ich, 'leiter' => $d['leiter'] === $g,
-        'sp' => array_map(fn($x) => ['n' => $x['n'], 'auto' => !empty($x['auto']), 'frei' => $x['g'] === ''], $d['sp']), 'dran' => $d['dran'] ?? 0, 'sieger' => $d['sieger'] ?? [], 'ev' => $d['ev'] ?? [], 'fuer' => darfVertreten($d)];
+        'sp' => array_map(fn($x) => ['n' => $x['n'], 'auto' => !empty($x['auto']), 'frei' => $x['g'] === ''], $d['sp']), 'dran' => $d['dran'] ?? 0, 'sieger' => $d['sieger'] ?? [], 'ev' => $d['ev'] ?? []] + zeit($d);
     if (isset($d['pos'])) $o += ['pos' => $d['pos'], 'platz' => $d['platz'], 'w' => $d['w'], 'wahl' => $d['phase'] === 'spiel' && $d['w'] ? (object)laufbar($d, $d['w']) : null];
     if (isset($d['karten'])) $o += ['fort' => $d['fort'], 'stufe' => $d['stufe'], 'karten' => array_map(fn($m, $f, $k) => $f >= 0 || $k === $d['auf'] ? $m : -1, $d['karten'], $d['fort'], array_keys($d['karten']))]; // Verdeckte Bilder verrät der Server nicht
     if (isset($d['hand'])) $o += ['raus' => $d['raus'] ?? null, 'ort' => $d['ort'] ?? [], 'tisch' => $d['tisch'], 'neu' => $d['neu'], 'sack' => count($d['sack']), 'zahl' => array_map('count', $d['hand']), 'hand' => (object)($d['phase'] === 'ende' ? $d['hand'] : array_intersect_key($d['hand'], array_flip($ich)))];
     return $o;
 }
-// Nach einer Minute ohne Lebenszeichen oder drei Minuten Bedenkzeit dürfen die anderen weitermachen.
-function darfVertreten(array $d): bool {
-    return $d['phase'] === 'spiel' && (weg($d, $d['dran']) || time() - $d['t0'] > 180);
-}
+function darfVertreten(array $d): bool { return $d['phase'] === 'spiel' && !frist($d); }
+function zeit(array $d): array { return $d['phase'] === 'spiel' ? ['fuer' => darfVertreten($d), 'rest' => frist($d), 'aus' => aus($d)] : ['fuer' => false]; }
 
 if (PHP_SAPI === 'cli') return; // für tisch_test.php
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') raus(405, ['fehler' => 'Nur POST']);
@@ -378,8 +383,10 @@ if ($do === 'dazu') {
     if ($meins && $frisch && $d['spiel'] === 'reihe') { ziehen($d); $neu = true; }
 } elseif ($do !== 'poll' && $do !== 'tipp') raus(400, ['fehler' => 'Ungültige Anfrage']);
 
+// Die Frist läuft ab, ohne dass jemand tippt: Dann stößt die nächste Abfrage die Vertretung an.
+if (!$neu) { $w = $d['ev'] ?? []; vertretung($d); $neu = ($d['ev'] ?? []) !== $w; }
+else vertretung($d);
 if ($neu) {
-    vertretung($d);
     $d['v']++;
     $d['z']++;
     $schreib = true;
@@ -390,7 +397,7 @@ if ($schreib) {
     if (fwrite($f, $s) !== strlen($s) || !ftruncate($f, strlen($s)) || !fflush($f)) raus(500, ['fehler' => 'Speichern hat nicht geklappt']);
 }
 flock($f, LOCK_UN);
-$o = $do === 'poll' && ($j['v'] ?? 0) === $d['v'] ? ['v' => $d['v'], 'fuer' => darfVertreten($d)] : sicht($d, $g);
+$o = $do === 'poll' && ($j['v'] ?? 0) === $d['v'] ? ['v' => $d['v']] + zeit($d) : sicht($d, $g);
 if ($do === 'tipp' && $meins && $d['spiel'] === 'reihe') $o['tipp'] = drin($d) ? ['raus' => erstes($d['hand'][$d['dran']])] : vorschlag($d['hand'][$d['dran']], $d['tisch']);
 if ($fehler !== '') $o['fehler'] = $fehler;
 $o['seite'] = (int)@filemtime(__DIR__ . '/tisch.html');
